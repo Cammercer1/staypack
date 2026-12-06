@@ -11,6 +11,7 @@ import { DEFAULT_PROPOSAL_DRAFT, validateProposalDraft, type ProposalDraft } fro
 import type { ProposalWorkspace } from "@/lib/digital-proposals/workspace";
 import { MultiPageProposal } from "./MultiPageProposal";
 import { ProposalDocumentsEditor, ProposalPagesEditor, ProposalSharePanel, proposalFetch } from "./ProposalWorkspaceControls";
+import { currentProposalPublication } from "@/lib/digital-proposals/shareState";
 import { ProposalActivity } from "./ProposalActivity";
 import { ProposalAgentPicker } from "./ProposalAgentPicker";
 import { withProposalAgents } from "@/lib/digital-proposals/agents";
@@ -191,7 +192,7 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
         <ProposalSharePanel reportId={reportId} workspace={workspace} customerPanel={customerPanel} onSave={save} onWorkspaceChange={updateWorkspace} hasUnsavedChanges={form.formState.isDirty} valid={Boolean(validation.draft) && !disabled && !workspace.needsEvidenceReview} disabled={disabled || busy} onBusyChange={setSharing} onPreviewDraft={() => setSection(section === "preview" ? "content" : "preview")} previewingDraft={section === "preview"} draftPreview={section === "preview" ? <div className="mx-auto w-full max-w-5xl overflow-hidden rounded-xl border border-base-300">{validation.draft ? preview : <p className="p-5">{validation.errors.join(" ")}</p>}</div> : undefined} />
       </AppraisalStepPanel>
       <AppraisalStepPanel value="activity" keepMounted={false}>
-        <ProposalActivity reportId={reportId} refreshKey={workspace.versions.map(item => `${item.id}:${item.revoked_at ?? "active"}`).join()} />
+        <ProposalActivity reportId={reportId} hasLiveLink={Boolean(currentProposalPublication(workspace))} onShare={() => setShareTab("share")} refreshKey={workspace.versions.map(item => `${item.id}:${item.revoked_at ?? "active"}`).join()} />
       </AppraisalStepPanel>
     </AppraisalStepTabs>}
   </section>;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { agencyContactActions, contactActions, contactTargetLabels } from "./contacts";
 import { comparablesByEstimate } from "./data";
 import type { ProposalSnapshot } from "./workspace";
 export const proposalEventSchema = z.object({
@@ -19,7 +20,14 @@ export function allowedProposalEvent(event: ProposalEvent, snapshot: ProposalSna
     case "comparable": return (snapshot.data.appraisal?.comparables ?? comparablesByEstimate(snapshot.data)).some((_, index) => String(index) === event.target) && snapshot.draft.pages.some(page => page.enabled && page.kind === "evidence");
     case "pdf": return event.target === "proposal";
     case "document": return snapshot.attachments.some(item => item.id === event.target);
-    case "action": case "agreement": return snapshot.draft.links.some(link => link.id === event.target && (link.kind === "sign" ? "agreement" : "action") === event.kind);
+    case "action": {
+      if (!contactTargetLabels.has(event.target)) return snapshot.draft.links.some(link => link.kind === "link" && link.id === event.target);
+      if (!snapshot.draft.pages.some(page => page.enabled && page.kind === "next_steps")) return false;
+      const agents = snapshot.data.agents.flatMap(contactActions);
+      const shown = agents.length ? agents : agencyContactActions(snapshot.data.agency);
+      return shown.some(action => action.target === event.target);
+    }
+    case "agreement": return snapshot.draft.links.some(link => link.kind === "sign" && link.id === event.target);
   }
 }
 export function isAutomatedProposalRequest(userAgent: string) {
