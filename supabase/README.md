@@ -211,6 +211,16 @@ Forwarded links can contribute activity. Labels are resolved against the exact
 published version viewed. The dashboard shows opens; Customer & share includes
 the activity breakdown. Signing completion is not inferred from clicks.
 
+The **Client activity** tab and the dashboard’s **View activity** shortcut use
+`20261206090243_proposal_visit_activity.sql`. Production applied and recorded this migration
+on 6 December 2026. The read-only function uses the caller’s existing RLS policies.
+It reads existing events, returns five visits per page at a fixed cutoff, and
+includes up to 80 recent actions per visit. Page and click rankings show up to
+eight targets per group, labelled from their published snapshots. Selecting a
+target shows its matching visits in the selected time and version scope. The
+timeline includes the selected action even when it precedes the 80 most recent. Phone, email and website clicks store only the
+channel. Earlier untracked interactions cannot be backfilled.
+
 ### Validation
 
 Run `lib/digital-proposals`, `components/digital-proposals`, and
