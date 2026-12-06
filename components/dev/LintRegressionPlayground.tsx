@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useForm } from "react-hook-form";
 import { createLintRegressionFixtures, installRegressionMocks, type RegressionFixtures } from "./lintRegressionFixtures";
 import { DashboardAnalytics } from "@/components/dashboard/DashboardAnalytics";
-import { DashboardOverview } from "@/components/dashboard/DashboardOverview";
+import { AppraisalListExamples, appraisalListScreens } from "./AppraisalListExamples";
 import { LeadsInbox } from "@/components/leads/LeadsInbox";
 import { ListingImageGallery } from "@/components/listings/ListingImageGallery";
 import { ListingAgentsStrip } from "@/components/listings/ListingAgentsStrip";
@@ -35,14 +35,14 @@ import { REPORT_TEMPLATES } from "@/lib/reports/templates/registry";
 import { Button } from "@/components/ui/button";
 import type { AgencyInput } from "@/lib/validation/schemas";
 
-const cases = ["proposal-activity", "proposal-first-visit", "brochure", "sales-brochure-new", "lease-brochure-new", "brochure-generation", "editor", "wizard", "report", "gallery", "landing", "agents", "unknown-agents", "branding", "analytics", "leads", "progress", "social", "report-wizard", "str-new", "str-first", "lease-wizard", "sales-wizard", "lease-new", "sales-new", "appraisal-generation", "workspace", "business-card"] as const;
+const cases = [...appraisalListScreens, "proposal-activity", "proposal-first-visit", "brochure", "sales-brochure-new", "lease-brochure-new", "brochure-generation", "editor", "wizard", "report", "gallery", "landing", "agents", "unknown-agents", "branding", "analytics", "leads", "progress", "social", "report-wizard", "str-new", "str-first", "lease-wizard", "sales-wizard", "lease-new", "sales-new", "appraisal-generation", "workspace", "business-card"] as const;
 const subscribeToHydration = () => () => {};
 
-export function LintRegressionPlayground({ branchPreview = false, initialActivityScreen }: { branchPreview?: boolean; initialActivityScreen?: "proposal-activity" | "proposal-first-visit" }) {
+export function LintRegressionPlayground({ branchPreview = false, initialScreen }: { branchPreview?: boolean; initialScreen?: string }) {
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const [fixtures] = useState(createLintRegressionFixtures);
   const [started, setStarted] = useState(false);
-  const [selected, setSelected] = useState<string>(initialActivityScreen ?? (branchPreview ? "dashboard" : "brochure"));
+  const [selected, setSelected] = useState<string>(initialScreen && cases.some(name => name === initialScreen) ? initialScreen : branchPreview ? "dashboard" : "brochure");
   const [requests, setRequests] = useState<string[]>([]);
   const restore = useRef<(() => void) | null>(null);
   useEffect(() => () => restore.current?.(), []);
@@ -89,11 +89,7 @@ function RegressionCase({ name, fixtures }: { name: string; fixtures: Regression
   const document = { ...fixtures.document, template_id: templateId };
   const report = { ...salesBrochureToReportShape(fixtures.document), template_id: reportTemplate };
 
-  if (name === "dashboard") return <DashboardOverview agencyName="Preview Agency" appraisals={[{
-    ...fixtures.appraisal, kind: "str", recipient_name: "Preview Client", proposal_status: "Draft",
-    report: { id: fixtures.report.id, listing_id: listing.id, status: "draft", updated_at: fixtures.report.updated_at, pdf_url: null,
-      listing: { id: listing.id, property_address: listing.property_address, hero_image_url: listing.hero_image_url, suburb: listing.suburb, status: "active" } },
-  }]} counts={{ draft: 1, ready: 0, published: 0 }} loadError={false} />;
+  if (name === "dashboard" || appraisalListScreens.some(screen => screen === name)) return <AppraisalListExamples screen={name} fixtures={fixtures} />;
   if (name === "proposal-activity") return <section data-theme="staypack-workspace"><ProposalActivity reportId={fixtures.report.id} hasLiveLink /></section>;
   if (name === "str-workspace" || name === "proposal-first-visit") return <ReportEditor hasPublishedProposal={name === "proposal-first-visit"} appraisal={fixtures.appraisal} agency={agency} initialListing={listing} initialReport={fixtures.report} />;
   if (name === "sales-brochure-new" || name === "lease-brochure-new") return <SalesBrochureWizard agency={agency} initialListing={listing} initialCollateral={brochureDraft} collateralType={brochureDraft.type} initialAgencyAgents={[fixtures.agent]} />;

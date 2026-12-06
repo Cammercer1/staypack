@@ -6,5 +6,5 @@ export const metadata = { title: "Private branch preview", robots: { index: fals
 export default async function BranchPreviewPage({ searchParams }: { searchParams: Promise<{ screen?: string }> }) {
   if (process.env.STAYPACK_BRANCH_PREVIEW !== "1") notFound();
   const { screen } = await searchParams;
-  return <LintRegressionPlayground branchPreview initialActivityScreen={screen === "proposal-activity" || screen === "proposal-first-visit" ? screen : undefined} />;
+  return <LintRegressionPlayground branchPreview initialScreen={screen} />;
 }
