@@ -212,8 +212,8 @@ published version viewed. The dashboard shows opens; Customer & share includes
 the activity breakdown. Signing completion is not inferred from clicks.
 
 The **Client activity** tab and the dashboard’s **View activity** shortcut use
-`20261206074739_proposal_visit_activity.sql`. Apply it before releasing the
-updated app. The read-only function uses the caller’s existing RLS policies.
+`20261206090243_proposal_visit_activity.sql`. Production applied and recorded this migration
+on 6 December 2026. The read-only function uses the caller’s existing RLS policies.
 It reads existing events, returns five visits per page at a fixed cutoff, and
 includes up to 80 recent actions per visit. Page and click rankings show up to
 eight targets per group, labelled from their published snapshots. Selecting a

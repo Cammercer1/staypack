@@ -33,7 +33,7 @@ const files = [
   'tests/proposal_link_history_api_fixture.sql',
   'migrations/20261021084230_proposal_link_history_api_compatibility.sql',
   'tests/proposal_link_history_api_assertions.sql',
-  'migrations/20261206074739_proposal_visit_activity.sql',
+  'migrations/20261206090243_proposal_visit_activity.sql',
   'tests/proposal_visit_activity_assertions.sql',
 ];
 for (const file of files) { sql(await readFile(`supabase/${file}`, 'utf8')); console.log(`Passed ${file}`); }
