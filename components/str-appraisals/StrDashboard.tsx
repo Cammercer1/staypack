@@ -34,9 +34,30 @@ export function StrDashboard({ rows, total, counts, filters, pageSize, propertyN
   }
   return <div data-theme="staypack-workspace" className="space-y-7 text-base-content">
     <header><h1 className="font-display text-3xl sm:text-4xl">{copy.title}</h1><p className="mt-3 max-w-2xl text-base-content/65">{copy.description}</p></header>
-    <div className={kind === "str" ? "grid gap-5 lg:grid-cols-[1.7fr_1fr]" : "grid gap-5"}>
+    <div className={kind === "str" ? "grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-[1.4fr_1fr]" : "grid gap-5"}>
       <section className="du-card border border-base-300 bg-base-100"><div className="du-card-body gap-4 p-6 sm:p-7"><h2 className="du-card-title font-display text-2xl">Create an appraisal for a contact</h2><p className="max-w-lg text-sm leading-relaxed text-base-content/65">{copy.create}</p><div className="du-card-actions mt-2"><Link href={newHref} className="du-btn du-btn-sm du-btn-primary min-h-11"><Plus className="size-4" aria-hidden="true" />Create appraisal</Link></div></div></section>
-      {kind === "str" && <section className="flex flex-col justify-center gap-3 rounded-2xl border border-dashed border-base-300 p-6 sm:p-7"><div className="flex items-center gap-3"><Calculator className="size-5" aria-hidden="true" /><h2 className="font-display text-xl">Calculator widget</h2></div><span className="du-badge du-badge-sm">Coming soon</span><p className="text-sm leading-relaxed text-base-content/65">Let property owners explore rental potential on your website, then turn their enquiry into a customer appraisal.</p></section>}
+      {kind === "str" && (
+        <section aria-labelledby="str-calculator-title" className="du-card border border-accent-content/15 bg-accent">
+          <div className="du-card-body gap-4 p-6 sm:p-7">
+            <h2 id="str-calculator-title" className="du-card-title flex-wrap justify-between gap-x-3 gap-y-1 font-display text-2xl">
+              STR calculator
+              <Calculator aria-hidden="true" strokeWidth={1.6} className="size-6 shrink-0 text-accent-content" />
+            </h2>
+            <p className="max-w-md text-sm leading-relaxed text-base-content/75">
+              Show owners their property’s estimated gross STR revenue and collect enquiries through your website.
+            </p>
+            <div className="du-card-actions mt-2 items-center gap-x-4 gap-y-1">
+              <Link href="/marketing/str-calculator?tab=setup" className="du-btn du-btn-sm du-btn-outline du-btn-primary h-auto min-h-11 max-w-full whitespace-normal py-2">
+                Preview calculator
+                <ArrowRight aria-hidden="true" className="size-4" />
+              </Link>
+              <Link href="/marketing/str-calculator" className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium underline underline-offset-4 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                View enquiries
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
     <div className="du-stats du-stats-horizontal w-full border-y border-base-300 bg-transparent" aria-label="Appraisal summary">
       {(["draft","ready","published"] as const).map((status) => <Link key={status} href={filterHref({ status, page:1 })} className="du-stat min-w-0 px-3 py-4 hover:bg-base-200 sm:px-4"><div className="du-stat-title">{appraisalStatuses[status].label}</div><div className="du-stat-value font-display text-3xl tabular-nums">{counts[status]}</div><div className="du-stat-desc hidden sm:block">View {status === "draft" ? "draft appraisals" : `${status} appraisals`}</div></Link>)}
