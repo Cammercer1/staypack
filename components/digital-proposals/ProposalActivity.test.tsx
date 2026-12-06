@@ -51,3 +51,16 @@ it("offers retry on failure and sends an unshared proposal back to sharing", asy
   expect(share).toHaveBeenCalledOnce();
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 });
+
+it("keeps separately timed steps and agreement clicks visible in a single visit", async () => {
+  const data = fixture()(new URLSearchParams(), true);
+  const visit = data.visits[0];
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ ...data, visitCount: 1, matchingVisits: 1, visits: [visit] })));
+  render(<ProposalActivity reportId="one-visit" hasLiveLink />);
+  const history = await screen.findByRole("region", { name: "Visit history" });
+  const steps = within(history).getByRole("list", { name: "Actions in time order" });
+  expect(within(steps).getAllByRole("listitem")).toHaveLength(visit.eventCount);
+  expect(within(steps).getByText("Opened the proposal")).toBeTruthy();
+  expect(within(steps).getByText("Clicked agreement link “Review management agreement”")).toBeTruthy();
+  expect(screen.queryByText("No link or file clicks recorded.")).toBeNull();
+});

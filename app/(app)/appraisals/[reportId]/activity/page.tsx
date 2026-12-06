@@ -24,6 +24,6 @@ export default async function AppraisalActivityPage({ params }: { params: Promis
     <Link href={appraisalPath(report.id, appraisal.kind)} className="du-btn du-btn-sm du-btn-ghost min-h-11"><ArrowLeft size={16} aria-hidden="true" />Back to appraisal</Link>
     <header><h1 className="font-display text-3xl">{workingListing.property_address || "Untitled property"}</h1>
       <p className="mt-1 text-sm text-base-content/75">{appraisalKindLabels[appraisal.kind]} appraisal</p></header>
-    <div className="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-6"><AppraisalRoutes><ProposalActivity reportId={report.id} hasLiveLink={live} /></AppraisalRoutes></div>
+    <AppraisalRoutes><ProposalActivity reportId={report.id} hasLiveLink={live} /></AppraisalRoutes>
   </div>;
 }

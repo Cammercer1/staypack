@@ -96,10 +96,10 @@ export function createLintRegressionFixtures() {
 export type RegressionFixtures = ReturnType<typeof createLintRegressionFixtures>;
 
 /** Intercepts every app API request before the real components mount. No fall-through for APIs. */
-export function installRegressionMocks(fixtures: RegressionFixtures, onRequest: (label: string) => void, draftAppraisal?: "lease" | "sales" | "sales_brochure" | "rental_brochure" | "str", activityExample = false) {
+export function installRegressionMocks(fixtures: RegressionFixtures, onRequest: (label: string) => void, draftAppraisal?: "lease" | "sales" | "sales_brochure" | "rental_brochure" | "str", activityScreen?: string) {
   const original = window.fetch;
   const data = structuredClone(fixtures);
-  const exampleActivity = createActivityExample(Date.now());
+  const exampleActivity = createActivityExample(Date.now(), activityScreen === "proposal-first-visit");
   let proposalDraft: ProposalDraft | null = null;
   let proposalRevision = 0;
   if (draftAppraisal === "str") data.report = { ...data.report, template_id: null, original_estimate_json: null, user_overrides_json: null, final_estimate_json: null, ai_copy_json: null, final_report_json: null, str_enrichment_json: null, status: "draft" };
@@ -125,7 +125,7 @@ export function installRegressionMocks(fixtures: RegressionFixtures, onRequest: 
     if (url.pathname === "/api/str/contacts") return Response.json({ contacts: [] });
     if (url.pathname === "/api/clients") return Response.json({ clients: [], total: 0, page: 1, pageSize: 25 });
     if (url.pathname === "/api/str/appraisals/mock-report/proposal/activity") {
-      if (url.searchParams.get("view") === "visits") return Response.json(exampleActivity(url.searchParams, activityExample));
+      if (url.searchParams.get("view") === "visits") return Response.json(exampleActivity(url.searchParams, activityScreen === "proposal-activity" || activityScreen === "proposal-first-visit"));
       return Response.json({ opens: 0, sessions: 0, lastOpened: null, items: [] });
     }
     if (url.pathname === "/api/str/appraisals/mock-report/proposal") {

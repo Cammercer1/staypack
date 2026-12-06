@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Activity, AlertCircle, Clock3, Eye, Info, Loader2, RefreshCw } from "lucide-react";
 import { useAppraisalRoutes } from "@/components/appraisals/AppraisalRoutes";
 import { describeVisitEvent, type ActivityPeriod, type VisitActivity, type VisitTarget } from "@/lib/digital-proposals/visitActivity";
-import { ActivityBreakdown, activityDate, activityDateTime, ProposalVisitHistory } from "./ProposalVisitHistory";
+import { ActivityBreakdown, activityDate, activityDateTime, ProposalVisitHistory, SingleVisitActivity } from "./ProposalVisitHistory";
 import { proposalFetch } from "./proposalFetch";
 
 type Query = { period: ActivityPeriod; version: string; page: number; through?: string; target?: VisitTarget };
@@ -53,6 +53,9 @@ function ActivityWorkspace({ api, refreshKey, hasLiveLink, onShare }: { api: str
     setMobileView("visits");
     setQuery(current => ({ ...current, target, page: 1, through: data?.through }));
   }
+  const firstVisit = data?.visits[0];
+  const singleVisit = data?.visitCount === 1 && !result?.query.target && firstVisit && firstVisit.eventCount > 0
+    && firstVisit.eventCount === firstVisit.events.length ? firstVisit : undefined;
   const error = !loading && result?.error;
   const filtered = Boolean(query.version || query.period !== "all");
   function refresh() {
@@ -60,7 +63,7 @@ function ActivityWorkspace({ api, refreshKey, hasLiveLink, onShare }: { api: str
     setQuery(current => ({ ...current, page: 1, through: undefined }));
     setReload(value => value + 1);
   }
-  return <section aria-label="Proposal activity" className="@container/activity min-w-0 bg-base-100 text-base-content">
+  return <section aria-label="Proposal activity" className="@container/activity min-w-0 rounded-2xl border border-base-300 bg-base-100 p-4 text-base-content sm:p-6">
     <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div><h2 className="text-2xl font-semibold tracking-tight">Proposal activity</h2>
         <p className="mt-1 text-sm text-base-content/75">Anonymous visits to the shared proposal, including forwarded links.</p></div>
@@ -89,7 +92,8 @@ function ActivityWorkspace({ api, refreshKey, hasLiveLink, onShare }: { api: str
       <div className="du-skeleton h-6 w-32 motion-reduce:animate-none" />
       <div className="du-skeleton h-14 w-full motion-reduce:animate-none" />
     </div>}
-    {data && result && (data.visitCount > 0 && data.latest ? <>
+    {data && singleVisit && <SingleVisitActivity activity={data} visit={singleVisit} />}
+    {data && result && !singleVisit && (data.visitCount > 0 && data.latest ? <>
       <div className="mt-4 grid items-center gap-5 rounded-2xl border border-base-300 bg-base-200/55 px-4 py-5 @min-[700px]/activity:grid-cols-[1.15fr_1fr] @min-[700px]/activity:px-6">
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 text-sm font-medium text-primary"><Activity size={16} aria-hidden="true" />Latest activity</h3>
@@ -124,7 +128,7 @@ function ActivityWorkspace({ api, refreshKey, hasLiveLink, onShare }: { api: str
       {filtered ? <button type="button" className="du-btn du-btn-sm mt-3 min-h-11" onClick={() => setQuery(initialQuery)}>Clear filters</button>
         : onShare && <button type="button" className="du-btn du-btn-sm mt-3 min-h-11" onClick={onShare}>Go to sharing</button>}
     </div>)}
-    {data && <footer className="mt-5 border-t border-base-300 pt-4 text-xs leading-relaxed text-base-content/75">
+    {data && <footer className="mt-4 border-t border-base-300 pt-1 text-xs leading-relaxed text-base-content/75">
       <details className="mt-1"><summary className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-primary"><Info size={14} aria-hidden="true" />How activity is counted</summary>
         <p className="max-w-2xl pb-2">A visit uses a browser tab on a shared link and expires after 30 minutes of inactivity. Each page or action counts once per visit and published version. File and agreement clicks record the click only. Confirm completed signatures with your signing service.</p>
         <p className="pb-2">{data.openCount} recorded proposal {data.openCount === 1 ? "open" : "opens"} in this selection. All times are shown in Sydney time.</p>
