@@ -1,6 +1,6 @@
 import { useState, type RefObject } from "react";
 import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Eye, FileDown, FileText, Link2, MousePointer2, Signature, X } from "lucide-react";
-import { describeVisitEvent, VISITS_PER_PAGE, type ActivityVersion, type ProposalVisit, type VisitActivity, type VisitTarget } from "@/lib/digital-proposals/visitActivity";
+import { describeVisitEvent, VISITS_PER_PAGE, type ActivityVersion, type ProposalVisit, type VisitActivity, type VisitEvent, type VisitTarget } from "@/lib/digital-proposals/visitActivity";
 
 const day = new Intl.DateTimeFormat("en-AU", { year: "numeric", month: "short", day: "numeric", timeZone: "Australia/Sydney" });
 const time = new Intl.DateTimeFormat("en-AU", { hour: "numeric", minute: "2-digit", timeZone: "Australia/Sydney" });
@@ -19,18 +19,75 @@ function sameTarget(event: Pick<VisitTarget, "versionId" | "kind" | "target">, s
   return event.versionId === selected?.versionId && event.kind === selected.kind && event.target === selected.target;
 }
 
-function VisitRow({ visit, versions, expanded, target }: { visit: ProposalVisit; versions: ActivityVersion[]; expanded: boolean; target?: VisitTarget }) {
-  const last = visit.events.at(-1)!;
+// The public viewer sends the open and its page together. Network arrival can be reversed.
+function visitSteps(visit: ProposalVisit) {
+  const steps: { event: VisitEvent; text: string }[] = [];
+  for (let index = 0; index < visit.events.length; index++) {
+    const event = visit.events[index];
+    const next = visit.events[index + 1];
+    if (index === 0 && visit.eventCount === visit.events.length && next && next.versionId === event.versionId
+      && ((event.kind === "open" && next.kind === "page") || (event.kind === "page" && next.kind === "open"))
+      && Math.abs(Date.parse(next.at) - Date.parse(event.at)) <= 2_000) {
+      const page = event.kind === "page" ? event : next;
+      steps.push({ event: page, text: `Opened the proposal on “${page.label}”` });
+      index++;
+    } else {
+      steps.push({ event, text: describeVisitEvent(event) });
+    }
+  }
+  return steps;
+}
+
+function VisitTimeline({ steps, visit, versions, target }: {
+  steps: ReturnType<typeof visitSteps>; visit: ProposalVisit; versions: ActivityVersion[]; target?: VisitTarget;
+}) {
   const crossesMidnight = activityDate(visit.firstAt) !== activityDate(visit.lastAt);
-  const singleVersion = visit.events.every(event => event.versionId === last.versionId) && visit.eventCount === visit.events.length;
+  return <ol aria-label="Actions in time order" className="space-y-1">
+    {steps.map(({ event, text }) => {
+      const Icon = eventIcons[event.kind];
+      return <li key={event.id} className="grid grid-cols-[4.25rem_1rem_minmax(0,1fr)] items-baseline gap-x-2 py-1 text-sm">
+        <time dateTime={event.at} className="text-xs tabular-nums text-base-content/70">{crossesMidnight && <>{activityDate(event.at)}<br /></>}{activityTime(event.at)}</time>
+        <Icon size={14} aria-hidden="true" className="mt-0.5 self-start text-base-content/65" />
+        <span className={sameTarget(event, target) ? "min-w-0 font-semibold text-primary [overflow-wrap:anywhere]" : "min-w-0 [overflow-wrap:anywhere]"}>{text}{versions.length > 1 && <span className="ml-2"><VersionLabel versions={versions} id={event.versionId} /></span>}</span>
+      </li>;
+    })}
+  </ol>;
+}
+
+export function SingleVisitActivity({ visit, activity }: { visit: ProposalVisit; activity: VisitActivity }) {
+  const steps = visitSteps(visit);
+  const only = steps.length === 1 ? steps[0] : null;
+  const Icon = only ? eventIcons[only.event.kind] : Eye;
+  const version = visit.events.every(event => event.versionId === visit.events[0].versionId) ? visit.events[0].versionId : undefined;
+  return <section aria-label="Visit history" className="mt-4 border-t border-base-300 pt-5">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 @min-[580px]/activity:grid-cols-[auto_minmax(0,1fr)_auto]">
+      <span aria-hidden="true" className="row-span-2 flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-content"><Icon size={19} /></span>
+      <div className="min-w-0">
+        <p className="text-xs font-semibold text-primary">1 visit</p>
+        <h3 className="mt-1 text-lg font-semibold leading-snug [overflow-wrap:anywhere]">{only ? only.text : "Actions during this visit"}</h3>
+        {only && (only.event.kind === "page" || only.event.kind === "open") && <p className="mt-1 text-sm text-base-content/70">No link or file clicks recorded.</p>}
+      </div>
+      <div className="col-start-2 text-xs leading-relaxed text-base-content/75 @min-[580px]/activity:col-start-3 @min-[580px]/activity:row-start-1 @min-[580px]/activity:text-right">
+        <time dateTime={visit.firstAt}>{activityDateTime(visit.firstAt)} Sydney time</time>
+        {version && activity.versions.length > 1 && <span className="ml-2"><VersionLabel versions={activity.versions} id={version} /></span>}
+      </div>
+    </div>
+    {!only && <div className="mt-3"><VisitTimeline steps={steps} visit={visit} versions={version ? [] : activity.versions} /></div>}
+  </section>;
+}
+
+function VisitRow({ visit, versions, expanded, target }: { visit: ProposalVisit; versions: ActivityVersion[]; expanded: boolean; target?: VisitTarget }) {
+  const steps = visitSteps(visit);
+  const last = steps.at(-1)!;
+  const singleVersion = visit.events.every(event => event.versionId === last.event.versionId) && visit.eventCount === visit.events.length;
   return <details open={expanded} className="group/visit border-t border-base-300">
     <summary className="flex min-h-16 cursor-pointer items-center justify-between gap-3 rounded-sm py-3 focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
       <span className="min-w-0">
         <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <time dateTime={visit.lastAt} className="text-sm font-semibold tabular-nums">{activityDateTime(visit.lastAt)}</time>
-          {singleVersion && versions.length > 1 && <VersionLabel versions={versions} id={last.versionId} />}
+          {singleVersion && versions.length > 1 && <VersionLabel versions={versions} id={last.event.versionId} />}
         </span>
-        <span className="mt-1 block text-sm leading-snug text-base-content/75 [overflow-wrap:anywhere]">{describeVisitEvent(last)}</span>
+        <span className="mt-1 block text-sm leading-snug text-base-content/75 [overflow-wrap:anywhere]">{last.text}</span>
       </span>
       <span className="flex shrink-0 items-center gap-2 text-xs text-base-content/70">
         <span className="hidden sm:inline">{visit.pageViews} page {visit.pageViews === 1 ? "view" : "views"}</span>
@@ -42,16 +99,7 @@ function VisitRow({ visit, versions, expanded, target }: { visit: ProposalVisit;
         {visit.eventCount > visit.events.length ? `Showing ${visit.events.length} of ${visit.eventCount} recorded actions` : `${visit.eventCount} recorded ${visit.eventCount === 1 ? "action" : "actions"}`}
         {" · "}{visit.pageViews} page {visit.pageViews === 1 ? "view" : "views"}
       </p>
-      <ol aria-label="Actions in time order" className="space-y-1">
-        {visit.events.map(event => {
-          const Icon = eventIcons[event.kind];
-          return <li key={event.id} className="grid grid-cols-[4.25rem_1rem_minmax(0,1fr)] items-baseline gap-x-2 py-1 text-sm">
-            <time dateTime={event.at} className="text-xs tabular-nums text-base-content/70">{crossesMidnight && <>{activityDate(event.at)}<br /></>}{activityTime(event.at)}</time>
-            <Icon size={14} aria-hidden="true" className="self-start mt-0.5 text-base-content/65" />
-            <span className={sameTarget(event, target) ? "min-w-0 font-semibold text-primary [overflow-wrap:anywhere]" : "min-w-0 [overflow-wrap:anywhere]"}>{describeVisitEvent(event)}{!singleVersion && versions.length > 1 && <span className="ml-2"><VersionLabel versions={versions} id={event.versionId} /></span>}</span>
-          </li>;
-        })}
-      </ol>
+      <VisitTimeline steps={steps} visit={visit} versions={singleVersion ? [] : versions} target={target} />
     </div>
   </details>;
 }

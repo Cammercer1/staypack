@@ -19,20 +19,20 @@ const actions = {
 } as const;
 type Action = keyof typeof actions;
 
-export function createActivityExample(time: number) {
+export function createActivityExample(time: number, firstVisitOnly = false) {
   const versions = [
     { id: version2, number: 2, createdAt: new Date(time - 11 * 24 * hour).toISOString() },
     { id: version1, number: 1, createdAt: new Date(time - 40 * 24 * hour).toISOString() },
   ];
-  function visit(hoursAgo: number, versionId: string, keys: Action[]): VisitEvent[] {
+  function visit(hoursAgo: number, versionId: string, keys: Action[], spacing = 64_000): VisitEvent[] {
     return keys.map((key, index) => {
       const [kind, target, label] = actions[key];
       return { id: `visit-${hoursAgo}-${index}`, versionId, kind, target,
         label: versionId === version1 && key === "estimate" ? "Rental comparison" : label,
-        at: new Date(time - hoursAgo * hour + index * 64_000).toISOString() };
+        at: new Date(time - hoursAgo * hour + index * spacing).toISOString() };
     });
   }
-  const history = [
+  const history = firstVisitOnly ? [visit(1, version1, ["cover", "open"], 134)] : [
     visit(1, version2, ["open", "cover", "estimate", "monthly", "next", "file", "agreement"]),
     visit(4, version2, ["open", "cover", "evidence", "comp", "estimate", "pdf"]),
     visit(28, version2, ["open", "estimate", "forecast", "next", "email"]),
@@ -61,7 +61,7 @@ export function createActivityExample(time: number) {
     const matching = target ? visits.filter(visit => visit.events.some(event => event.target === target
       && event.kind === params.get("kind") && event.versionId === params.get("targetVersion"))) : visits;
     const offset = (Number(params.get("page") ?? 1) - 1) * VISITS_PER_PAGE;
-    return { through, versions: published ? versions : [], visitCount: visits.length, matchingVisits: matching.length, latest: visits[0]?.events.at(-1) ?? null,
+    return { through, versions: published ? versions.filter(version => !firstVisitOnly || version.id === version1) : [], visitCount: visits.length, matchingVisits: matching.length, latest: visits[0]?.events.at(-1) ?? null,
       openCount: all.filter(e => e.kind === "open").length, agreementClicks: all.filter(e => e.kind === "agreement").length,
       fileClicks: all.filter(e => e.kind === "pdf" || e.kind === "document").length,
       targets: [...targets.values()].sort((a, b) => b.visits - a.visits || a.label.localeCompare(b.label)),
