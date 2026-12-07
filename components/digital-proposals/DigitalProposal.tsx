@@ -1,5 +1,6 @@
 "use client";
 
+import { proposalAppraisalLabel } from "@/lib/digital-proposals/presentation";
 import { AppraisalSummary, AppraisalComparables } from "./AppraisalSections";
 import { memo, type ComponentType } from "react";
 import dynamic from "next/dynamic";
@@ -92,7 +93,7 @@ export const DigitalProposal = memo(function DigitalProposal({ data, brand, draf
     <div className={cn(immersiveCover ? "relative" : fullViewport ? "mx-auto w-full max-w-[100rem] px-[clamp(1.25rem,5vw,5rem)] pt-[clamp(1.5rem,4vh,3rem)] pb-12" : "px-5 pt-6 @min-[600px]/proposal:px-10 @min-[900px]/proposal:px-14", coverOnly ? "[&>section]:mb-0" : !fullViewport && "pb-8")}>
       <header className={cn("flex flex-wrap items-center justify-between gap-3", immersiveCover ? "absolute inset-x-0 top-0 z-20 px-[clamp(1.5rem,5vw,5rem)] pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 text-white @min-[680px]/proposal:pt-8" : "pb-5", (draft.heroLayout !== "overlay" || (page && page.kind !== "hero")) && "mb-10 border-b border-current/15")}>
         {data.agency.logoUrl ? <Image unoptimized loading="eager" data-proposal-critical-image src={data.agency.logoUrl} alt={data.agency.name} width={160} height={48} className={cn("h-10 max-w-44 object-contain", immersiveCover && "brightness-0 invert")} /> : <span className="font-[family-name:var(--proposal-heading)] text-xl font-semibold">{data.agency.name}</span>}
-        <span className={cn("text-xs", immersiveCover ? "text-white/80" : "text-(--proposal-muted)")}>{data.appraisal?.kind === "sales" ? "Sales appraisal" : "Rental appraisal"} · {new Intl.DateTimeFormat("en-AU", { month: "short", year: "numeric", timeZone: "Australia/Sydney" }).format(new Date(data.generatedAt))}</span>
+        <span className={cn("text-xs", immersiveCover ? "text-white/80" : "text-(--proposal-muted)")}>{proposalAppraisalLabel(data.appraisal?.kind)} · {new Intl.DateTimeFormat("en-AU", { month: "short", year: "numeric", timeZone: "Australia/Sydney" }).format(new Date(data.generatedAt))}</span>
       </header>
       {(!page || page.kind === "hero") && <Hero fullViewport={immersiveCover} data={data} brand={brand} draft={draft} />}
       {(!page || page.kind === "comparison") && (data.appraisal ? <AppraisalSummary data={data} /> : <Comparison key={draft.initialComparisonMode} data={data} brand={brand} draft={draft} />)}

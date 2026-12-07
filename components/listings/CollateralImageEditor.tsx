@@ -9,9 +9,9 @@ import {
   buildDefaultMasterSelection,
   getDedupedScrapedImages,
   getListingImagePool,
-  getMasterSelectionLimit,
   normalizeSelectionToPool,
 } from "@/lib/listings/collateralImages";
+import { MAX_LANDING_IMAGES } from "@/lib/listings/collateralImageLimits";
 import { resolveListingImageMetaForPool } from "@/lib/listings/syncListingImageMeta";
 import type { Listing, ListingImageMetaMap } from "@/lib/types";
 
@@ -51,10 +51,6 @@ export function CollateralImageEditor({
     [listing],
   );
   const rawScrapedCount = listing.scraped_listing_json?.images?.length ?? 0;
-  const maxSelected = getMasterSelectionLimit({
-    ...listing,
-    uploaded_image_urls: uploadedImages,
-  });
 
   const currentSelection = useMemo(
     () =>
@@ -196,7 +192,7 @@ export function CollateralImageEditor({
         heroImageUrl={currentSelection.hero_image_url ?? ""}
         selectedImageUrls={currentSelection.selected_image_urls}
         listingId={listing.id}
-        maxSelected={maxSelected}
+        maxSelected={MAX_LANDING_IMAGES}
         onUploaded={setUploadedImages}
         onBusyChange={setUploading}
         onChange={updateSelection}

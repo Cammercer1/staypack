@@ -71,3 +71,13 @@ it("keeps all three comparison columns when LTR is available", () => {
   expect(JSON.parse(chart.getAttribute("data-options")!).colors).toEqual([BRAND_DEFAULTS.chartLtr, BRAND_DEFAULTS.chartMarket, BRAND_DEFAULTS.chartManaged]);
   expect(JSON.parse(chart.getAttribute("data-series")!)[0].data).toEqual([59800, 98500, 113275]);
 });
+
+it.each([null, 0])("uses the annual view when a saved yield preference has no positive property value (%s)", estimatedValue => {
+  const data = createProposalFixture();
+  data.property.estimatedValue = estimatedValue;
+  render(<ProposalComparison data={data} brand={BRAND_DEFAULTS} draft={{ ...DEFAULT_PROPOSAL_DRAFT, initialComparisonMode: "yield" }} />);
+  expect(screen.queryByRole("button", { name: "Gross yield" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Annual" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Monthly" }));
+  expect(screen.getByTestId("scenario-managed").textContent).toContain("$9,440");
+});

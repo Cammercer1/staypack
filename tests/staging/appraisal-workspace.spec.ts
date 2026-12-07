@@ -90,7 +90,7 @@ for (const kind of ["lease", "sales"] as const) {
       expect(pdfResponse.status()).toBe(503);
       expect(await pdfResponse.json()).toEqual({ error: "PDF tested separately." });
       await expect(page.getByText("PDF tested separately.", { exact: true })).toBeVisible({ timeout: 45_000 });
-      await expect(sharePanel.getByRole("heading", { name: "Ready to share", exact: true })).toBeVisible();
+      await expect(sharePanel.getByRole("heading", { name: "Link ready", exact: true })).toBeVisible();
       const publicUrl = await sharePanel.getByLabel("Client share link", { exact: true }).inputValue();
       const response = await context.request.get(`/api/appraisals/${reportId}/proposal`);
       expect(response.status()).toBe(200);

@@ -1,3 +1,4 @@
+import { proposalAppraisalLabel } from "@/lib/digital-proposals/presentation";
 import { assetBucket } from "@/lib/storage/bucket";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cachedProposalSnapshot, publishedProposalAccess, ProposalError } from "@/lib/digital-proposals/published";
@@ -10,7 +11,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     if (result.error || !result.data) throw new ProposalError("PDF unavailable. Please try again.", 503);
     const snapshot = await cachedProposalSnapshot(version.id, version.content_hash);
     const kind = snapshot.data.appraisal?.kind;
-    const filename = kind === "sales" ? "Sales appraisal.pdf" : kind === "lease" ? "Rental appraisal.pdf" : "Short-term rental proposal.pdf";
+    const filename = `${proposalAppraisalLabel(kind)}.pdf`;
     return new Response(result.data.stream(), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "sandbox" } });
   } catch (error) { return proposalApiError(error); }
 }

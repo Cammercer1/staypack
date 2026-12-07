@@ -35,6 +35,6 @@ export function ComparableContext({ data }: { data: ProposalData }) {
   const differs = data.property.bedrooms !== null && min !== null && max !== null && (data.property.bedrooms < min || data.property.bedrooms > max);
   return <p className="mb-5! max-w-3xl text-sm leading-relaxed text-base-content/70">
     {differs && <>This property has {data.property.bedrooms} bedrooms; the nearby listings shown have {min === max ? min : `${min}–${max}`}. </>}
-    The listing estimates below exclude the management uplift included in your rental appraisal.
+    The listing estimates below exclude the management uplift included in your short-term rental appraisal.
   </p>;
 }

@@ -81,6 +81,10 @@ for (const width of [1440, 390]) {
     await expect(page.getByTestId("mock-requests")).not.toContainText("generate-copy");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
+    const continueButton = page.getByRole("button", { name: "Continue to get link or PDF" });
+    const resources = page.getByText(/^Documents and links \(/);
+    expect((await continueButton.boundingBox())!.y).toBeLessThan((await resources.boundingBox())!.y);
+    await resources.click();
     // Exercise validation in the rendered modal and document card at both viewport sizes.
     await page.getByRole("region", { name: "Proposal links", exact: true }).getByRole("button", { name: "Add link", exact: true }).click();
     const linkDialog = page.getByRole("dialog", { name: "Add a link", exact: true });

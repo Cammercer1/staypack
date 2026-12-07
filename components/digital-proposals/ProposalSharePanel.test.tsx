@@ -236,7 +236,7 @@ it("offers copying and PDF download without another publish action when the draf
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   render(<ProposalSharePanel reportId="appraisal" valid workspace={savedWorkspace()} onSave={vi.fn()} onWorkspaceChange={vi.fn()} onPreviewDraft={vi.fn()} />);
-  expect(screen.getByText("Ready to share")).toBeTruthy();
+  expect(screen.getByText("Link ready")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Update published proposal|Publish proposal/ })).toBeNull();
   expect(screen.getAllByRole("button").filter(button => !button.closest("details"))).toHaveLength(1);
   expect(screen.getByRole("link", { name: "View published proposal" })).toBeTruthy();
@@ -277,7 +277,7 @@ it("does not claim legacy publications are current or definitely changed", () =>
   expect(screen.getByRole("button", { name: "Update published proposal" })).toBeTruthy();
   expect(screen.queryByText("Changes ready to publish")).toBeNull();
   expect(screen.queryByText("Changes to publish")).toBeNull();
-  expect(screen.queryByText("Ready to share")).toBeNull();
+  expect(screen.queryByText("Link ready")).toBeNull();
   expectInsideClosedDisclosure(screen.getByRole("link", { name: "Download PDF" }));
   openPreviousVersions();
   expect(screen.getByRole("textbox", { name: "Previously published share link" })).toBeTruthy();
@@ -290,17 +290,17 @@ it("prompts republishing after client details change and clears the prompt once 
   vi.stubGlobal("fetch", fetcher);
   const props = { reportId: "appraisal", valid: true, onSave: vi.fn().mockResolvedValue(1), onWorkspaceChange: vi.fn() };
   const { rerender } = render(<ProposalSharePanel {...props} workspace={savedWorkspace()} />);
-  expect(screen.getByText("Ready to share")).toBeTruthy();
+  expect(screen.getByText("Link ready")).toBeTruthy();
   rerender(<ProposalSharePanel {...props} workspace={savedWorkspace({ sourceFingerprint: "updated-client" })} />);
   expect(screen.getByRole("heading", { name: "Changes ready to publish" })).toBeTruthy();
-  expect(screen.queryByText("Ready to share")).toBeNull();
+  expect(screen.queryByText("Link ready")).toBeNull();
   expectInsideClosedDisclosure(screen.getByRole("textbox", { name: "Previously published share link" }));
   openPreviousVersions();
   expect(screen.getByLabelText("Previously published share link")).toHaveProperty("value", `${window.location.origin}${pendingVersion.path}`);
   fireEvent.click(screen.getByRole("button", { name: "Update published proposal" }));
   await waitFor(() => expect(props.onWorkspaceChange).toHaveBeenCalledWith({ revision: 1, versions: [version, savedWorkspace().versions[0]] }));
   rerender(<ProposalSharePanel {...props} workspace={savedWorkspace({ sourceFingerprint: "updated-client", versions: [version, savedWorkspace().versions[0]] })} />);
-  expect(await screen.findByText("Ready to share")).toBeTruthy();
+  expect(await screen.findByText("Link ready")).toBeTruthy();
   expect(screen.queryByText("Changes ready to publish")).toBeNull();
   expect(fetcher.mock.calls[0][1]).toEqual(expect.objectContaining({ body: JSON.stringify({ revision: 1, sourceFingerprint: "updated-client" }) }));
 });
@@ -309,7 +309,7 @@ it("confirms a successful publication even if the server reuses an identical old
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ version: { ...pendingVersion, pdf_status: "ready" } })));
   render(<StatefulPanel />);
   fireEvent.click(screen.getByRole("button", { name: "Update published proposal" }));
-  await screen.findByText("Ready to share");
+  await screen.findByText("Link ready");
   expect(screen.queryByRole("button", { name: "Update published proposal" })).toBeNull();
   expect(within(openLinkSettings()).queryByRole("listitem")).toBeNull();
 });
@@ -319,13 +319,13 @@ it("restores a successful reused-snapshot receipt after remount, without storing
   vi.stubGlobal("fetch", fetcher);
   const first = render(<StatefulPanel />);
   fireEvent.click(screen.getByRole("button", { name: "Update published proposal" }));
-  await screen.findByText("Ready to share");
+  await screen.findByText("Link ready");
   expect(JSON.parse(window.sessionStorage.getItem(publicationReceiptKey("/short-term-rentals/appraisals/appraisal"))!)).toEqual({
     versionId: pendingVersion.id, path: pendingVersion.path, revision: 1, sourceFingerprint: "current",
   });
   first.unmount();
   render(<StatefulPanel />);
-  expect(screen.getByText("Ready to share")).toBeTruthy();
+  expect(screen.getByText("Link ready")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Update published proposal" })).toBeNull();
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
@@ -337,7 +337,7 @@ it("invalidates a restored receipt when the fresh workspace changes or revokes i
   const props = { reportId: "appraisal", valid: true, onSave: vi.fn(), onWorkspaceChange: vi.fn() };
   const workspace = savedWorkspace({ versions: [{ ...pendingVersion, pdf_status: "ready" }] });
   const { rerender } = render(<ProposalSharePanel {...props} workspace={workspace} />);
-  expect(screen.getByText("Ready to share")).toBeTruthy();
+  expect(screen.getByText("Link ready")).toBeTruthy();
   rerender(<ProposalSharePanel {...props} workspace={{ ...workspace, revision: 2 }} />);
   expect(screen.getByText("Changes ready to publish")).toBeTruthy();
   rerender(<ProposalSharePanel {...props} workspace={{ ...workspace, sourceFingerprint: "new-source" }} />);
@@ -363,7 +363,7 @@ it("tolerates blocked session storage while confirming a successful publication 
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ version: { ...pendingVersion, pdf_status: "ready" } })));
   render(<StatefulPanel />);
   fireEvent.click(screen.getByRole("button", { name: "Update published proposal" }));
-  await screen.findByText("Ready to share");
+  await screen.findByText("Link ready");
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -386,7 +386,7 @@ it("refreshes a pending PDF automatically without generating another version or 
   render(<StatefulPanel current status="generating" onBusyChange={onBusyChange} />);
   await act(async () => { await vi.advanceTimersByTimeAsync(PDF_STATUS_POLL_DELAYS[0]); });
   expect(screen.getByRole("link", { name: "Download PDF" })).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "Ready to share" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Link ready" })).toBeTruthy();
   expect(screen.getByRole("status").textContent).toBe("The published version’s PDF is ready to download.");
   expect(fetcher).toHaveBeenCalledExactlyOnceWith("/api/str/appraisals/appraisal/proposal", expect.objectContaining({ signal: expect.any(AbortSignal) }));
   expect(onBusyChange).not.toHaveBeenCalledWith(true);
@@ -406,7 +406,7 @@ it("reconciles a replacement link for the same version before showing a ready PD
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   vi.stubGlobal("fetch", fetcher);
   render(<StatefulPanel status="generating" />);
-  expect(screen.getByText("Ready to share")).toBeTruthy();
+  expect(screen.getByText("Link ready")).toBeTruthy();
   await act(async () => { await vi.advanceTimersByTimeAsync(PDF_STATUS_POLL_DELAYS[0]); });
   expect(screen.getByText("Changes ready to publish")).toBeTruthy();
   expectInsideClosedDisclosure(screen.getByRole("link", { name: "Download PDF" }));
@@ -489,7 +489,7 @@ it("keeps a previous PDF's automatic success feedback inside its closed disclosu
   const previous = openPreviousVersions();
   expect(within(previous).getByRole("status").textContent).toBe("The published version’s PDF is ready to download.");
   expect(within(previous).getByRole("link", { name: "Download PDF" })).toBeTruthy();
-  expect(screen.queryByRole("heading", { name: "Ready to share" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Link ready" })).toBeNull();
 });
 
 it("keeps the optional client and draft preview inside the single sharing panel", () => {
@@ -540,7 +540,7 @@ it("updates the published proposal at the same share URL only after the publish 
   await waitFor(() => expect(onWorkspaceChange).toHaveBeenCalledWith(expect.objectContaining({ shareLink, revision: 2 })));
   expect(onSave).toHaveBeenCalledOnce();
   view.rerender(<ProposalSharePanel {...props} workspace={{ ...changed, shareLink, versions: [updatedVersion, ...initial.versions] }} />);
-  expect(screen.getByRole("heading", { name: "Ready to share" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Link ready" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
   await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
   expect(writeText).toHaveBeenLastCalledWith(`${window.location.origin}${stablePath}`);
@@ -556,7 +556,7 @@ it("recognises a reused older snapshot as current without a browser receipt", ()
   const newer = { ...older, id: "version-2", draft_revision: 2 };
   const workspace = { ...initial, revision: 3, sourceFingerprint: "current", shareLink: { ...initial.shareLink!, draft_revision: 3, source_fingerprint: "current" }, versions: [newer, older] };
   render(<ProposalSharePanel reportId="appraisal" valid workspace={workspace} onSave={vi.fn()} onWorkspaceChange={vi.fn()} />);
-  expect(screen.getByRole("heading", { name: "Ready to share" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Link ready" })).toBeTruthy();
   expect(screen.getAllByRole("link", { name: "View published proposal" }).find(link => !link.closest("details"))?.getAttribute("href")).toContain(`version=${older.id}`);
   expect(screen.getByLabelText("Client share link")).toHaveProperty("value", `${window.location.origin}${stablePath}`);
 });

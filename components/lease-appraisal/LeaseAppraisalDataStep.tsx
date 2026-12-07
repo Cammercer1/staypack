@@ -47,6 +47,7 @@ type Props = {
   onListingChange: (listing: Listing) => void;
   onJobChange?: (job: LeaseAppraisalJob | null) => void;
   onContinue: (listing?: Listing) => void;
+  onReviewProperty?: () => void;
   continueLabel?: string;
 };
 
@@ -64,6 +65,7 @@ export function LeaseAppraisalDataStep({
   onListingChange,
   onJobChange,
   onContinue,
+  onReviewProperty,
   continueLabel,
   onBusyChange,
 }: Props) {
@@ -99,6 +101,7 @@ export function LeaseAppraisalDataStep({
   const [query, setQuery] = useState("");
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [fetching, setFetching] = useState(false);
+  const requestingComps = useRef(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const pollErrorShownRef = useRef(false);
@@ -288,6 +291,8 @@ export function LeaseAppraisalDataStep({
   }
 
   async function fetchComps(options?: { silent?: boolean }) {
+    if (requestingComps.current || savingRef.current || jobProcessing || compsPrefetching || inputError) return;
+    requestingComps.current = true;
     pollErrorShownRef.current = false;
     setError("");
     setFetching(true);
@@ -318,6 +323,7 @@ export function LeaseAppraisalDataStep({
       setError(message);
       toast.error(message);
     } finally {
+      requestingComps.current = false;
       setFetching(false);
     }
   }
@@ -429,8 +435,8 @@ export function LeaseAppraisalDataStep({
           : "Review the estimate and comparables, then continue.")}
         guidanceAction={loading || inputError ? undefined
           : estimateError ? { label: "Review estimate", onClick: () => setSection("estimate") }
-          : fetchingComps ? undefined
-          : staleEvidence || !compsReady ? { label: "Find comparables", onClick: () => setSection("comparables") }
+          : fetchingComps || jobProcessing ? undefined
+          : staleEvidence || !compsReady ? { label: "Find comparables", onClick: () => { setSection("comparables"); void fetchComps(); } }
           : selectedIds.length === 0 ? { label: "Choose comparables", onClick: () => setSection("comparables") }
           : undefined}
         continueLabel={continueLabel}
@@ -542,9 +548,10 @@ export function LeaseAppraisalDataStep({
                 Finding comparables. This may take a few minutes.
               </p>
             ) : noCompsFound ? (
-              <p role="status" className="mt-3 text-sm leading-relaxed text-base-content/65">
-                No suitable rentals found. Check the property details, then try again.
-              </p>
+              <div className="mt-3 space-y-2">
+                <p role="status" className="text-sm leading-relaxed text-base-content/65">No suitable rentals found. Check the property details, then try again.</p>
+                {onReviewProperty && <button type="button" className="du-btn du-btn-sm min-h-11" onClick={onReviewProperty}>Review property details</button>}
+              </div>
             ) : null}
           </div>
 
@@ -598,11 +605,12 @@ export function LeaseAppraisalDataStep({
               />
             ) : null}
 
-            {compRows.length === 0 ? (
+            {compRows.length === 0 && (!noCompsFound || fetchingComps) && (
               <p role="status" className="rounded-xl border border-dashed border-base-300 bg-base-200/30 p-6 text-center text-sm leading-relaxed text-base-content/65">
                 {fetchingComps ? "Searching for comparables… Results will appear here automatically." : "No comparables yet. Fetch comparables to get started."}
               </p>
-            ) : visibleCompRows.length === 0 ? (
+            )}
+            {compRows.length > 0 && (visibleCompRows.length === 0 ? (
               <p role="status" className="rounded-xl border border-dashed border-base-300 bg-base-200/30 p-6 text-center text-sm leading-relaxed text-base-content/65">
                 No comparables match this view. Clear the search or choose All to see more.
               </p>
@@ -717,7 +725,7 @@ export function LeaseAppraisalDataStep({
                   ) : null,
                 )}
               </div>
-            )}
+            ))}
           </div>
         </AppraisalStepPanel>
       </AppraisalStepTabs>

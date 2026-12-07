@@ -68,7 +68,7 @@ it("keeps public page links and numbering consistent with enabled page order", (
     "/proposal/public-token?page=next-steps", "/proposal/public-token?page=evidence",
     "/proposal/public-token?page=forecast", "/proposal/public-token?page=appraisal", "/proposal/public-token?page=property",
   ]);
-  expect(contents.getByRole("link", { name: "04 Rental appraisal" }).getAttribute("aria-current")).toBe("page");
+  expect(contents.getByRole("link", { name: "04 Short-term rental appraisal" }).getAttribute("aria-current")).toBe("page");
 });
 
 it("changes public pages when prepared without fetching, and restores pages with browser history", async () => {
@@ -76,7 +76,8 @@ it("changes public pages when prepared without fetching, and restores pages with
   const push = vi.spyOn(window.history, "pushState");
   render(<MultiPageProposal {...props} publicPath="/proposal/public-token" fullViewport />);
   fireEvent.click(screen.getByRole("link", { name: "Next" }));
-  const heading = await screen.findByRole("heading", { name: "Your rental income potential" });
+  // Page preparation allows 1.8 seconds for critical images before navigation proceeds.
+  const heading = await screen.findByRole("heading", { name: "Your rental income potential" }, { timeout: 3000 });
   expect(window.location.search).toBe("?page=appraisal");
   expect(push).toHaveBeenCalledTimes(1);
   expect(request).not.toHaveBeenCalled();
@@ -87,7 +88,7 @@ it("changes public pages when prepared without fetching, and restores pages with
   expect(window.location.search).toBe("?page=next-steps");
   // Emulate the URL + popstate delivered by a browser Back/Forward traversal.
   act(() => { window.history.replaceState(null, "", "/proposal/public-token?page=appraisal"); window.dispatchEvent(new PopStateEvent("popstate")); });
-  expect(await screen.findByRole("heading", { name: "Your rental income potential" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Your rental income potential" }, { timeout: 3000 })).toBeTruthy();
   act(() => { window.history.replaceState(null, "", "/proposal/public-token"); window.dispatchEvent(new PopStateEvent("popstate")); });
   expect(screen.getByRole("heading", { name: props.data.property.address })).toBeTruthy();
   expect(push).toHaveBeenCalledTimes(2);
@@ -113,7 +114,7 @@ it("preserves the displayed version in public page links and browser history", a
   render(<MultiPageProposal {...props} publicPath={publicPath} />);
   expect(screen.getByRole("link", { name: "Next" }).getAttribute("href")).toBe(`${publicPath}&page=appraisal`);
   fireEvent.click(screen.getByRole("link", { name: "Next" }));
-  await screen.findByRole("heading", { name: "Your rental income potential" });
+  await screen.findByRole("heading", { name: "Your rental income potential" }, { timeout: 3000 });
   expect(window.location.search).toBe(`?version=${version}&page=appraisal`);
   openContents();
   expect(within(screen.getByRole("dialog")).getAllByRole("link").every(link => link.getAttribute("href")?.startsWith(`${publicPath}&page=`))).toBe(true);

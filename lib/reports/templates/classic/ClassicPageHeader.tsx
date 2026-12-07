@@ -6,7 +6,7 @@ import type { FinalReportJson } from "@/lib/types";
 export function ClassicPageHeader({ report }: { report: FinalReportJson }) {
   const logoUrl = getAgencyLogoUrl(report.agency, "light");
   const title = report.proposal_print_revision === 2
-    ? isLeaseAppraisalTemplateId(report.template_id) ? "Lease appraisal" : isSalesAppraisalTemplateId(report.template_id) ? "Sales appraisal" : null
+    ? report.proposal_appraisal_title ?? (isLeaseAppraisalTemplateId(report.template_id) ? "Lease appraisal" : isSalesAppraisalTemplateId(report.template_id) ? "Sales appraisal" : null)
     : null;
 
   return (

@@ -18,7 +18,7 @@ export function AppraisalList({ rows, kind, recent = false }: { rows: Row[]; kin
       {rows.map(row => {
         const product = kind ?? row.kind ?? "str";
         const address = row.report.listing.property_address || "Untitled property";
-        const status = row.proposal_status || appraisalStatusLabel(row.report.status);
+        const status = row.proposal_status === "Ready to share" ? "Ready to publish" : row.proposal_status || appraisalStatusLabel(row.report.status);
         const hasChanges = status === "Published · changes to share";
         const published = hasChanges || row.proposal_status === "Published";
         const updated = row.updated_at > row.report.updated_at ? row.updated_at : row.report.updated_at;

@@ -6,6 +6,11 @@ import type { CalculatorBrand } from "@/lib/str-calculator/brand";
 const brand: CalculatorBrand = { name: "Test Agency", logo: "", primary: "#095b42", onPrimary: "#ffffff", background: "#ffffff", text: "#172b26", surface: "#ffffff", heading_font_family: "fraunces", body_font_family: "inter", heading_font_file_url: null, body_font_file_url: null };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
+// Address suggestions may finish before the visitor advances to contact details.
+function stubEstimateRequests(submit: typeof globalThis.fetch) {
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).endsWith("/address-suggestions") ? Promise.resolve(Response.json({ suggestions: [] })) : submit(input, init));
+}
 async function fillJourney() {
   fireEvent.change(screen.getByLabelText("Property address"), { target: { value: "12 Test Street, Sydney NSW 2000" } });
   fireEvent.click(screen.getByRole("button", { name: "Increase bedrooms" }));
@@ -16,7 +21,7 @@ async function fillJourney() {
   fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "owner@example.com" } });
 }
 it("requires valid steps and explicit consent, then previews without an estimate call", async () => {
-  const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
+  const fetch = vi.fn(); stubEstimateRequests(fetch);
   render(<StrCalculatorWidget brand={brand} country="AU" preview />);
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   await screen.findByText("Enter the full street address, suburb and postcode.");
@@ -35,6 +40,7 @@ it("requires valid steps and explicit consent, then previews without an estimate
 });
 
 it("lets visitors skip the phone field when the account enables it", async () => {
+  stubEstimateRequests(vi.fn());
   render(<StrCalculatorWidget brand={brand} country="AU" askPhone preview />);
   await fillJourney();
   expect(screen.getByLabelText("Phone number (optional)")).toBeTruthy();
@@ -44,7 +50,7 @@ it("lets visitors skip the phone field when the account enables it", async () =>
 });
 
 it("asks for a full name before delivering the estimate", async () => {
-  const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
+  const fetch = vi.fn(); stubEstimateRequests(fetch);
   render(<StrCalculatorWidget brand={brand} country="AU" preview />);
   await fillJourney();
   fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "   " } });
@@ -57,7 +63,7 @@ it("asks for a full name before delivering the estimate", async () => {
 
 it("validates optional phone numbers and includes a valid number in the lead submission", async () => {
   const fetch = vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error: "Please try again." }) });
-  vi.stubGlobal("fetch", fetch);
+  stubEstimateRequests(fetch);
   render(<StrCalculatorWidget brand={brand} country="AU" askPhone token="test-token" />);
   await fillJourney();
   fireEvent.change(screen.getByLabelText("Phone number (optional)"), { target: { value: "abc" } });
@@ -99,7 +105,7 @@ it("loads Places suggestions in the compact field and waits for the selected add
 });
 it("preserves property data when going back and keeps a retry's request ID", async () => {
   const fetch = vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error: "Please try again." }) });
-  vi.stubGlobal("fetch", fetch);
+  stubEstimateRequests(fetch);
   render(<StrCalculatorWidget brand={brand} country="AU" token="test-token" />);
   await fillJourney();
   fireEvent.click(screen.getByRole("button", { name: "Back" }));

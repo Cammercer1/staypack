@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { serializeTemplateForApi } from "@/lib/templates/serializeForApi";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireListingAccess } from "@/lib/auth/requireUser";
 import { SalesAppraisalEditor } from "@/components/sales-appraisal/SalesAppraisalEditor";
 import { Button } from "@/components/ui/button";
 import { SALES_APPRAISAL_LABEL } from "@/lib/listings/collateralTypes";
-import { collateralPhotoRequirementError } from "@/lib/listings/collateralPhotoRequirements";
 import { loadAgencyAgentProfiles } from "@/lib/reports/loadReportAgent";
 import { resolveAvailableTemplates } from "@/lib/templates/resolveAvailableTemplates";
 import type { CollateralItem, Report } from "@/lib/types";
@@ -86,8 +85,6 @@ export default async function ListingSalesAppraisalPage({
   }
 
   if (!report) {
-    if (collateralPhotoRequirementError(listing))
-      redirect(`/listings/${listingId}`);
     const { data: createdReport, error: reportError } = await supabase
       .from("reports")
       .insert({

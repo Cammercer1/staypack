@@ -240,7 +240,7 @@ export function ProposalSharePanel({ reportId, workspace, onSave, onWorkspaceCha
     <div className="du-card-body min-w-0 gap-5 p-5 sm:p-6">
       {customerPanel && <div className="min-w-0 border-b border-base-300 pb-5">{customerPanel}</div>}
       <div className="space-y-2" aria-live="polite">
-        <h2 className="du-card-title text-lg">{currentPublication ? "Ready to share" : publicationState === "changes" ? hasUnsavedChanges ? "Changes to publish" : "Changes ready to publish" : latest ? "Check before sharing" : "Publish your proposal"}</h2>
+        <h2 className="du-card-title text-lg">{currentPublication ? "Link ready" : publicationState === "changes" ? hasUnsavedChanges ? "Changes to publish" : "Changes ready to publish" : latest ? "Check before sharing" : "Publish your proposal"}</h2>
         <p className="text-sm leading-relaxed text-base-content/70">{currentPublication
           ? "Your link shows the latest published proposal."
           : publicationState === "changes"

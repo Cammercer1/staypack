@@ -154,7 +154,8 @@ it.each(["lease", "sales"] as const)("%s: keeps pending evidence in place until 
   const value = kind === "lease" ? "1250" : "2450000";
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
   fireEvent.click(screen.getByRole("button", { name: "1. Confirm property" }));
-  expect(screen.getByText(/Choose ‘Use this estimate’ to save your evidence changes/).getAttribute("role")).toBe("alert");
+  expect(screen.getByRole("dialog", { name: "Return to property details?" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
   expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe(value);
   expect(fetcher).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Use this estimate" }));
@@ -184,4 +185,24 @@ it.each(["lease", "sales"] as const)("%s: a failed evidence save keeps figures a
   fireEvent.click(screen.getByRole("button", { name: "3. Check proposal" }));
   expect(screen.getByText(/Choose ‘Use this estimate’ to save your evidence changes/).getAttribute("role")).toBe("alert");
   expect(screen.queryByText("Proposal editor")).toBeNull();
+});
+
+it.each(["lease", "sales"] as const)("%s: starts the comparable search from the toolbar and offers a route back after no matches", async kind => {
+  const fixture = createLintRegressionFixtures();
+  const listing = { ...fixture.listing, scraped_listing_json: null, appraisal_overrides_json: undefined };
+  const appraisal: WorkspaceAppraisal = { ...fixture.appraisal, kind, inputs_json: { version: 1, listing }, input_revision: 1, document_revision: null, document_json: null };
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ job: { id: "empty-search", status: "pending" } }, { status: 202 }))
+    .mockResolvedValueOnce(Response.json({ job: { id: "empty-search", status: "completed" }, listing }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<AppraisalWorkspace initialAppraisal={appraisal} initialListing={listing} archived={false} />);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "2. Review estimate" })); });
+  fireEvent.click(screen.getByRole("button", { name: "Find comparables" }));
+  expect(await screen.findByText(/No suitable (rentals|sales) found/)).toBeTruthy();
+  expect(screen.queryByText(/No comparables yet/)).toBeNull();
+  expect(fetcher.mock.calls.map(call => call[0])).toEqual([
+    `/api/appraisals/${appraisal.report_id}/evidence/enrich`,
+    `/api/appraisals/${appraisal.report_id}/evidence/jobs/empty-search`,
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "Review property details" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "1. Confirm property" }).getAttribute("aria-current")).toBe("step"));
 });

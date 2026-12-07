@@ -121,7 +121,6 @@ export function ListingWorkspace({
   const [photosDirty, setPhotosDirty] = useState(false);
   const allDocuments = listingDocuments(listing, reports, collateral, strReportIds, appraisalKinds);
   const documents = allDocuments.filter((document) => document.type !== "str_report");
-  const requirement = getCollateralPhotoRequirement(listing);
   const address = listing.property_address || "Untitled property";
   return (
     <div
@@ -364,27 +363,13 @@ export function ListingWorkspace({
             <p role="alert" className="text-sm">
               Save your property and photo changes first.
             </p>
-          ) : !requirement.met ? (
-            <div className="space-y-3">
-              <p>
-                Add {requirement.minimum - requirement.count} more photos to
-                create collateral.
-              </p>
-              <Button
-                onClick={() => {
-                  setCreateOpen(false);
-                  setTab("photos");
-                }}
-              >
-                Add photos
-              </Button>
-            </div>
           ) : (
             <ul className="divide-y divide-base-300">
               {collateralOrderForPurpose(listing.listing_purpose)
                 .filter((type) => type !== "str_report" && !COLLATERAL_TYPE_META[type].comingSoon)
                 .map((type) => {
                   const existing = documents.find((doc) => doc.type === type);
+                  const photos = getCollateralPhotoRequirement(listing, type);
                   return (
                     <li key={type} className="flex items-center gap-4 py-4">
                       <div className="min-w-0 flex-1">
@@ -405,15 +390,15 @@ export function ListingWorkspace({
                       ) : type === "sales_appraisal" ? (
                         <CreateSalesAppraisalButton
                           listingId={listing.id}
-                          photoRequirement={requirement}
                           label="Create"
                         />
                       ) : type === "lease_appraisal" ? (
                         <CreateLeaseAppraisalButton
                           listingId={listing.id}
-                          photoRequirement={requirement}
                           label="Create"
                         />
+                      ) : !photos.met ? (
+                        <Button variant="outline" onClick={() => { setCreateOpen(false); setTab("photos"); }}>Add {photos.minimum - photos.count} more {photos.minimum - photos.count === 1 ? "photo" : "photos"}</Button>
                       ) : (
                         <CreateMarketingDocument
                           listingId={listing.id}
