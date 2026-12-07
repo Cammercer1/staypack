@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { renderToString } from "react-dom/server";
 import Link from "next/link";
 import { BrandSettingsForm } from "./BrandSettingsForm";
 import { DEFAULT_BRAND_VALUES } from "@/lib/branding/normalize";
@@ -37,6 +38,16 @@ const agency = {
   brand_advanced_json: {},
 } as Agency;
 const fetchMock = vi.fn();
+
+it("renders the saved profile before hydration and waits for editing to be ready", () => {
+  const html = renderToString(<BrandSettingsForm agency={{ ...agency, country_code: "US" }} mode="details" />);
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  expect(doc.querySelector<HTMLInputElement>("#name")?.value).toBe(agency.name);
+  expect(doc.querySelector<HTMLSelectElement>("#country_code")?.value).toBe("US");
+  expect(doc.querySelector("form")?.getAttribute("aria-busy")).toBe("true");
+  expect(doc.querySelector("fieldset")?.disabled).toBe(true);
+});
+
 const saveButton = () =>
   screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement;
 const tab = (name: string) =>

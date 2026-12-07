@@ -9,11 +9,11 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 
-export function UnsavedListingGuard({ dirty, description = "Your property details or photo selections have unsaved changes. Stay to save them, or discard them and leave." }: { dirty: boolean; description?: string }) {
+export function UnsavedListingGuard({ dirty, busy = false, description = "Your property details or photo selections have unsaved changes. Stay to save them, or discard them and leave." }: { dirty: boolean; busy?: boolean; description?: string }) {
   const leaving = useRef(false);
   const [destination, setDestination] = useState<string | null>(null);
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty && !busy) return;
     function unload(event: BeforeUnloadEvent) {
       if (leaving.current) return;
       event.preventDefault();
@@ -37,13 +37,14 @@ export function UnsavedListingGuard({ dirty, description = "Your property detail
         return;
       const url = new URL(link.href, window.location.href);
       if (
+        url.origin === window.location.origin &&
         url.pathname === window.location.pathname &&
         url.search === window.location.search
       )
         return;
       event.preventDefault();
       event.stopPropagation();
-      setDestination(link.href);
+      if (!busy) setDestination(link.href);
     }
     window.addEventListener("beforeunload", unload);
     document.addEventListener("click", navigate, true);
@@ -51,7 +52,7 @@ export function UnsavedListingGuard({ dirty, description = "Your property detail
       window.removeEventListener("beforeunload", unload);
       document.removeEventListener("click", navigate, true);
     };
-  }, [dirty]);
+  }, [dirty, busy]);
   return (
     <Dialog
       open={!!destination}

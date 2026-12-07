@@ -15,7 +15,7 @@ export function countryCode(value: string | null | undefined): AgencyCountry | n
 }
 export function agencyCountry(agency: Pick<Agency, "country_code">): AgencyCountry {
   const country = countryCode(agency.country_code ?? "AU");
-  if (!country) throw new AgencyCountryError("Your agency country is not supported. Update Agency details before searching.");
+  if (!country) throw new AgencyCountryError("Your agency country is not supported. Update it in Agency settings before searching.");
   return country;
 }
 export function assertRequestedCountry(agency: Pick<Agency, "country_code">, requested?: string | null) {

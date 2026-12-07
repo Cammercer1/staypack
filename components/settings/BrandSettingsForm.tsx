@@ -1,6 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { AgencyProfileForm } from "./AgencyProfileForm";
+import { saveAgencySettings } from "@/lib/agencies/saveAgencySettings";
 import { cn } from "@/lib/utils";
 
 import { useEffect, useMemo, useState } from "react";
@@ -30,35 +31,21 @@ import {
 import { BRAND_COLOUR_FIELDS } from "@/lib/branding/presets";
 import { type AgencyInput } from "@/lib/validation/schemas";
 import {
-  agencyDetailsSchema,
   brandSettingsSchema,
   selectAgencySettings,
 } from "@/lib/agencies/settingsInput";
 import type { Agency } from "@/lib/types";
 
 const sections = ["Logo", "Colours", "Fonts"] as const;
-type Section = (typeof sections)[number] | "Agency";
-const agencyFields = [
-  ["name", "Agency name", "text"],
-  ["website_url", "Website", "url"],
-  ["email", "Contact email", "email"],
-  ["phone", "Contact phone", "tel"],
-  ["slug", "Public link name", "text"],
-] as const;
+type Section = (typeof sections)[number];
 
-export function BrandSettingsForm({
-  agency: initialAgency,
-  mode = "brand",
-}: {
-  agency: Agency;
-  mode?: "brand" | "details";
-}) {
-  const router = useRouter();
-  const detailsOnly = mode === "details";
+export function BrandSettingsForm({ agency, mode = "brand" }: { agency: Agency; mode?: "brand" | "details" }) {
+  return mode === "details" ? <AgencyProfileForm agency={agency} /> : <BrandForm agency={agency} />;
+}
+
+function BrandForm({ agency: initialAgency }: { agency: Agency }) {
   const [agency, setAgency] = useState(initialAgency);
-  const [section, setSection] = useState<Section>(
-    detailsOnly ? "Agency" : "Logo",
-  );
+  const [section, setSection] = useState<Section>("Logo");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -67,9 +54,7 @@ export function BrandSettingsForm({
   const [leaveUrl, setLeaveUrl] = useState<string | null>(null);
   const form = useForm<AgencyInput>({
     resolver: async (values) => {
-      const result = (
-        detailsOnly ? agencyDetailsSchema : brandSettingsSchema
-      ).safeParse(values);
+      const result = brandSettingsSchema.safeParse(values);
       if (result.success)
         return { values: { ...values, ...result.data }, errors: {} };
       const errors = Object.fromEntries(
@@ -145,25 +130,16 @@ export function BrandSettingsForm({
   function invalid(fieldErrors: FieldErrors<AgencyInput>) {
     const key = Object.keys(fieldErrors)[0] as keyof AgencyInput;
     setSection(
-      detailsOnly
-        ? "Agency"
-        : key.includes("colour")
-          ? "Colours"
-          : key.includes("font")
-            ? "Fonts"
-            : "Logo",
+      key.includes("colour") ? "Colours" : key.includes("font") ? "Fonts" : "Logo",
     );
     setSaveError("Please check the highlighted fields before saving.");
     requestAnimationFrame(() => document.getElementById(key)?.focus());
   }
   async function save(values: AgencyInput) {
     // Colours can also be CSS names (older brand kits use values such as “white”).
-    const invalidColour =
-      !detailsOnly &&
-      BRAND_COLOUR_FIELDS.find(
-        ({ key }) =>
-          !values[key]?.trim() || !CSS.supports("color", values[key]!),
-      );
+    const invalidColour = BRAND_COLOUR_FIELDS.find(
+      ({ key }) => !values[key]?.trim() || !CSS.supports("color", values[key]!),
+    );
     if (invalidColour) {
       form.setError(invalidColour.key, {
         message: "Enter a valid colour, such as #095b42.",
@@ -174,26 +150,10 @@ export function BrandSettingsForm({
     setSaving(true);
     setSaveError("");
     try {
-      const response = await fetch("/api/agencies", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...selectAgencySettings(values, mode),
-          settings_section: mode,
-        }),
-      });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok || !payload?.agency)
-        throw new Error(
-          payload?.error || "We couldn’t save your changes. Please try again.",
-        );
-      const countryChanged = (agency.country_code ?? "AU") !== payload.agency.country_code;
-      setAgency(payload.agency);
-      form.reset(agencyToFormInput(payload.agency));
-      if (detailsOnly && countryChanged) router.refresh();
-      toast.success(
-        detailsOnly ? "Agency details saved" : "Brand settings saved",
-      );
+      const saved = await saveAgencySettings("brand", selectAgencySettings(values, "brand"));
+      setAgency(saved);
+      form.reset(agencyToFormInput(saved));
+      toast.success("Brand settings saved");
     } catch (error) {
       setSaveError(
         error instanceof Error
@@ -254,70 +214,60 @@ export function BrandSettingsForm({
         onSubmit={form.handleSubmit(save, invalid)}
         className="pb-28"
       >
-        <div
-          className={cn(
-            "grid items-start gap-8",
-            detailsOnly
-              ? "max-w-2xl"
-              : "xl:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]",
-          )}
-        >
+        <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
           <div className="min-w-0 space-y-5">
-            {!detailsOnly && (
-              <div
-                data-theme="staypack-workspace"
-                className="grid grid-cols-3 gap-1 rounded-xl bg-base-200 p-1"
-                role="tablist"
-                aria-label="Brand settings sections"
-              >
-                {sections.map((item, index) => (
-                  <button
-                    key={item}
-                    id={`tab-${item}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={section === item}
-                    aria-controls={`panel-${item}`}
-                    tabIndex={section === item ? 0 : -1}
-                    disabled={busy}
-                    className={cn(
-                      "du-btn du-btn-sm min-h-11 border-0 px-2 shadow-none",
-                      section === item
-                        ? "bg-base-100 text-primary"
-                        : "du-btn-ghost text-base-content/65",
-                    )}
-                    onClick={() => setSection(item)}
-                    onKeyDown={(event) => {
-                      const next =
-                        event.key === "ArrowRight"
-                          ? (index + 1) % sections.length
-                          : event.key === "ArrowLeft"
-                            ? (index + sections.length - 1) % sections.length
-                            : event.key === "Home"
-                              ? 0
-                              : event.key === "End"
-                                ? sections.length - 1
-                                : -1;
-                      if (next >= 0) {
-                        event.preventDefault();
-                        setSection(sections[next]);
-                        document
-                          .getElementById(`tab-${sections[next]}`)
-                          ?.focus();
-                      }
-                    }}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-            )}
+            <div
+              data-theme="staypack-workspace"
+              className="grid grid-cols-3 gap-1 rounded-xl bg-base-200 p-1"
+              role="tablist"
+              aria-label="Brand settings sections"
+            >
+              {sections.map((item, index) => (
+                <button
+                  key={item}
+                  id={`tab-${item}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={section === item}
+                  aria-controls={`panel-${item}`}
+                  tabIndex={section === item ? 0 : -1}
+                  disabled={busy}
+                  className={cn(
+                    "du-btn du-btn-sm min-h-11 border-0 px-2 shadow-none",
+                    section === item
+                      ? "bg-base-100 text-primary"
+                      : "du-btn-ghost text-base-content/65",
+                  )}
+                  onClick={() => setSection(item)}
+                  onKeyDown={(event) => {
+                    const next =
+                      event.key === "ArrowRight"
+                        ? (index + 1) % sections.length
+                        : event.key === "ArrowLeft"
+                          ? (index + sections.length - 1) % sections.length
+                          : event.key === "Home"
+                            ? 0
+                            : event.key === "End"
+                              ? sections.length - 1
+                              : -1;
+                    if (next >= 0) {
+                      event.preventDefault();
+                      setSection(sections[next]);
+                      document
+                        .getElementById(`tab-${sections[next]}`)
+                        ?.focus();
+                    }
+                  }}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
             <fieldset
               disabled={busy}
-              role={detailsOnly ? undefined : "tabpanel"}
-              aria-label={detailsOnly ? "Agency details" : undefined}
+              role="tabpanel"
               id={`panel-${section}`}
-              aria-labelledby={detailsOnly ? undefined : `tab-${section}`}
+              aria-labelledby={`tab-${section}`}
               className="min-w-0 space-y-6 rounded-2xl border border-border/70 bg-card p-5 sm:p-6"
             >
               {section === "Logo" && (
@@ -430,136 +380,63 @@ export function BrandSettingsForm({
                   <FontPicker form={form} onUploadStateChange={setUploading} />
                 </>
               )}
-              {section === "Agency" && (
-                <>
-                  <div>
-                    <h2 className="font-display text-2xl">Agency details</h2>
-                    <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                      The name and contact details shown on your branded
-                      material.
-                    </p>
-                  </div>
-                  <div className="space-y-5">
-                    <div>
-                      <label htmlFor="country_code" className="mb-2 block text-sm font-medium">Agency country</label>
-                      <select id="country_code" className="du-select min-h-11 w-full" {...form.register("country_code")} aria-describedby="agency-country-hint"><option value="AU">Australia</option><option value="US">United States</option></select>
-                      <p id="agency-country-hint" className="mt-2 text-sm text-muted-foreground">Property searches are limited to this country. Australia uses AUD and weekly rent; the United States uses USD and monthly rent. Saved documents keep their original figures.</p>
-                    </div>
-                    {agencyFields.map(([key, label, type]) => (
-                      <div key={key}>
-                        <label
-                          htmlFor={key}
-                          className="mb-2 block text-sm font-medium"
-                        >
-                          {label}
-                          {key !== "name" && key !== "slug" && (
-                            <span className="font-normal text-muted-foreground">
-                              {" "}
-                              (optional)
-                            </span>
-                          )}
-                        </label>
-                        <input
-                          aria-label={label}
-                          id={key}
-                          type={type === "url" ? "text" : type}
-                          {...form.register(key)}
-                          aria-invalid={!!errors[key]}
-                          aria-describedby={
-                            errors[key]
-                              ? `${key}-error`
-                              : key === "slug"
-                                ? "slug-hint"
-                                : undefined
-                          }
-                          className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring aria-invalid:border-destructive"
-                        />
-                        {errors[key] && (
-                          <p
-                            id={`${key}-error`}
-                            role="alert"
-                            className="mt-2 text-sm text-destructive"
-                          >
-                            {errors[key]?.message}
-                          </p>
-                        )}
-                        {key === "slug" && (
-                          <p
-                            id="slug-hint"
-                            className="mt-2 break-all text-xs leading-5 text-muted-foreground"
-                          >
-                            Example listing link: staypack.app/
-                            {draft.slug || "your-agency"}/l/example-property
-                          </p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
             </fieldset>
-            {!detailsOnly && (
-              <fieldset disabled={busy} className="min-w-0">
-                {" "}
-                <details className="rounded-xl border border-border/60 p-4">
-                  <summary className="cursor-pointer font-medium">
-                    Report defaults{" "}
-                    <span className="font-normal text-muted-foreground">
-                      (optional)
-                    </span>
-                  </summary>
-                  <div className="mt-4 space-y-4">
-                    {(
-                      [
-                        ["default_report_title", "Default report title"],
-                        ["default_cta", "Call to action"],
-                        ["default_disclaimer", "Agency disclaimer"],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <div key={key}>
-                        <label
-                          className="mb-2 block text-sm font-medium"
-                          htmlFor={key}
-                        >
-                          {label}
-                        </label>
-                        <textarea
-                          aria-label={label}
-                          id={key}
-                          {...form.register(key)}
-                          rows={key === "default_disclaimer" ? 4 : 2}
-                          className="w-full rounded-lg border border-border bg-background p-3 text-sm"
-                        />
-                      </div>
-                    ))}
-                    <p className="text-xs leading-5 text-muted-foreground">
-                      Leave this blank to use StayPack’s standard report
-                      disclaimer. Every report includes a disclaimer.
-                    </p>
-                  </div>
-                </details>
-              </fieldset>
-            )}
+            <fieldset disabled={busy} className="min-w-0">
+              {" "}
+              <details className="rounded-xl border border-border/60 p-4">
+                <summary className="cursor-pointer font-medium">
+                  Report defaults{" "}
+                  <span className="font-normal text-muted-foreground">
+                    (optional)
+                  </span>
+                </summary>
+                <div className="mt-4 space-y-4">
+                  {(
+                    [
+                      ["default_report_title", "Default report title"],
+                      ["default_cta", "Call to action"],
+                      ["default_disclaimer", "Agency disclaimer"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <div key={key}>
+                      <label
+                        className="mb-2 block text-sm font-medium"
+                        htmlFor={key}
+                      >
+                        {label}
+                      </label>
+                      <textarea
+                        aria-label={label}
+                        id={key}
+                        {...form.register(key)}
+                        rows={key === "default_disclaimer" ? 4 : 2}
+                        className="w-full rounded-lg border border-border bg-background p-3 text-sm"
+                      />
+                    </div>
+                  ))}
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    Leave this blank to use StayPack’s standard report
+                    disclaimer. Every report includes a disclaimer.
+                  </p>
+                </div>
+              </details>
+            </fieldset>
             <p className="text-xs leading-5 text-muted-foreground">
-              {detailsOnly
-                ? "These details are shared across your agency’s branded material and public listing pages."
-                : "Saved branding is used for new documents and pages that use your agency brand. Published report snapshots stay unchanged."}
+              Saved branding is used for new documents and pages that use your agency brand. Published report snapshots stay unchanged.
             </p>
           </div>
-          {!detailsOnly && (
-            <aside
-              aria-label="Live brand preview"
-              className="sticky top-8 hidden min-w-0 space-y-4 xl:block"
-            >
-              <div>
-                <h2 className="font-display text-2xl">See it come together</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Your draft brand, before you save.
-                </p>
-              </div>
-              {!previewOpen && previewContent}
-            </aside>
-          )}
+          <aside
+            aria-label="Live brand preview"
+            className="sticky top-8 hidden min-w-0 space-y-4 xl:block"
+          >
+            <div>
+              <h2 className="font-display text-2xl">See it come together</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Your draft brand, before you save.
+              </p>
+            </div>
+            {!previewOpen && previewContent}
+          </aside>
         </div>
         <div
           data-theme="staypack-workspace"
@@ -588,16 +465,14 @@ export function BrandSettingsForm({
                       : "All changes saved"}
               </p>
               <div className="flex items-center gap-1 sm:gap-2">
-                {!detailsOnly && (
-                  <button
-                    type="button"
-                    className="du-btn du-btn-ghost du-btn-sm min-h-11 xl:hidden"
-                    onClick={() => setPreviewOpen(true)}
-                  >
-                    <Eye className="size-4" aria-hidden="true" />
-                    Preview
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="du-btn du-btn-ghost du-btn-sm min-h-11 xl:hidden"
+                  onClick={() => setPreviewOpen(true)}
+                >
+                  <Eye className="size-4" aria-hidden="true" />
+                  Preview
+                </button>
                 <button
                   type="button"
                   className="du-btn du-btn-ghost du-btn-sm min-h-11"

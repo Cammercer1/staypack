@@ -48,7 +48,7 @@ const navigationGroups = [
   {
     label: "Agency",
     items: [
-      { href: "/settings/agency", label: "Agency details", icon: Building2 },
+      { href: "/settings/agency", label: "Agency settings", icon: Building2 },
       { href: "/settings/brand", label: "Brand settings", icon: Palette },
       { href: "/settings/agents", label: "Agents", icon: Users },
       { href: "/settings/billing", label: "Billing", icon: CreditCard },

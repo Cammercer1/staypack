@@ -29,12 +29,19 @@ it("rejects impossible bookings without saving and can remove a preset", async (
   expect(screen.queryByLabelText("Preset name")).toBeNull();
 });
 
+it("summarises legacy fixed-rate presets in the agency currency, including cents", () => {
+  const preset = createLintRegressionFixtures().agency.str_management_presets!
+    .find(item => item.mode !== "relative" && item.mode !== "uplift")!;
+  render(<StrManagementPresetsForm country="US" presets={[{ ...preset, nightlyRate: 215.75 }]} />);
+  expect(screen.getByText(/US\$215\.75 per night/)).toBeTruthy();
+});
+
 it("starts with zero uplift and saves the company's chosen percentage", async () => {
   const fetcher = vi.fn(async (_url, init) => Response.json(JSON.parse(init.body))); vi.stubGlobal("fetch", fetcher);
   render(<StrManagementPresetsForm />);
   fireEvent.click(screen.getByRole("button", { name: "Set up company defaults" }));
   expect(screen.getByLabelText("Management uplift (%)")).toHaveProperty("value", "0");
-  expect(screen.queryByLabelText(/ADR adjustment/)).toBeNull();
+  expect(screen.queryByLabelText(/Nightly rate adjustment/)).toBeNull();
   expect(screen.getByLabelText("Apply automatically to new reports")).toHaveProperty("checked", true);
   fireEvent.change(screen.getByLabelText("Management uplift (%)"), { target: { value: "28" } });
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save management defaults" })); });
@@ -53,4 +60,25 @@ it("switches the automatic default without leaving two active defaults", async (
   fireEvent.click(screen.getAllByLabelText("Apply automatically to new reports")[1]);
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save management defaults" })); });
   expect(JSON.parse(fetcher.mock.calls[0][1].body).presets.map((preset: { isDefault: boolean }) => preset.isDefault)).toEqual([false, true]);
+});
+
+it("reveals an invalid field inside a saved preset and restores the saved list on discard", async () => {
+  const presets = createLintRegressionFixtures().agency.str_management_presets!;
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  render(<StrManagementPresetsForm presets={presets} />);
+
+  const basis = screen.getAllByLabelText("Basis for these assumptions")[0] as HTMLTextAreaElement;
+  fireEvent.change(basis, { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save management defaults" }));
+  await waitFor(() => expect(basis).toBe(document.activeElement));
+  expect(basis.closest("details")?.open).toBe(true);
+  expect(basis.parentElement?.closest("details")?.parentElement?.closest("details")?.open).toBe(true);
+  expect(basis.getAttribute("aria-invalid")).toBe("true");
+  expect(fetcher).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  expect((screen.getAllByLabelText("Basis for these assumptions")[0] as HTMLTextAreaElement).value).toBe(presets[0].assumptions.rationale);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect((screen.getByRole("button", { name: "Save management defaults" }) as HTMLButtonElement).disabled).toBe(true);
 });
