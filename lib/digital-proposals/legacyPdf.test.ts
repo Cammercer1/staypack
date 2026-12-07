@@ -77,7 +77,7 @@ it.each(["lease", "sales"] as const)("renders the actual %s PDF print route with
   const body = mocks.render.mock.calls[0][1] as { html: string; waitForFunction: { fn: string } };
   const $ = load(body.html);
   expect($(".report-page")).toHaveLength(2);
-  expect($("[data-proposal-appraisal-title]").toArray().map(node => $(node).text())).toEqual(Array(2).fill(kind === "lease" ? "Lease appraisal" : "Sales appraisal"));
+  expect($("[data-proposal-appraisal-title]").toArray().map(node => $(node).text())).toEqual(Array(2).fill(kind === "lease" ? "Rental appraisal" : "Sales appraisal"));
   expect($("[data-report-recipient]").text()).toBe("Prepared for Cameron Mercer");
   expect($("[data-report-agent-portrait]")).toHaveLength(2);
   expect($("[data-report-agent-portrait]").toArray().map(node => $(node).text())).toEqual(["CM", "CM"]);
@@ -114,4 +114,12 @@ it("does not fetch, render or overwrite an existing ready PDF", async () => {
   expect(fetch).not.toHaveBeenCalled();
   expect(mocks.render).not.toHaveBeenCalled();
   expect(mocks.upload).not.toHaveBeenCalled();
+});
+
+it("retains the heading of an already frozen rental PDF", async () => {
+  const saved = snapshot("lease");
+  delete saved.pdfReport!.proposal_appraisal_title;
+  await prepare(saved);
+  const $ = load((mocks.render.mock.calls[0][1] as { html: string }).html);
+  expect($("[data-proposal-appraisal-title]").first().text()).toBe("Lease appraisal");
 });

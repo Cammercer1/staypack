@@ -3,7 +3,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireAgency } from "@/lib/auth/requireUser";
 import { requireAppraisalAccess } from "@/lib/appraisals/access";
 import { ProposalError } from "@/lib/digital-proposals/errors";
-import { collateralPhotoRequirementError } from "@/lib/listings/collateralPhotoRequirements";
 import type { Agency, Listing, Report } from "@/lib/types";
 import { resolveAvailableTemplates } from "@/lib/templates/resolveAvailableTemplates";
 import { appraisalStatuses, type AgencyContact, type StrAppraisalRow } from "./types";
@@ -40,8 +39,6 @@ export async function createStrAppraisal({ supabase, agency, listing, requestId,
 }): Promise<Report> {
   if (listing.agency_id !== agency.id || listing.status === "archived") throw new Error("Choose an active property in your agency.");
   assertPropertyCountry(agency, listing);
-  const photoError = collateralPhotoRequirementError(listing);
-  if (photoError) throw new Error(photoError);
   const selectedTemplate = templateId ?? (await resolveAvailableTemplates(agency, "str")).defaultTemplateId;
   const { error } = await supabase.rpc("create_str_appraisal", {
     p_agency_id: agency.id, p_listing_id: listing.id, p_report_id: requestId,

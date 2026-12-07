@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { useAppraisalRoutes } from "@/components/appraisals/AppraisalRoutes";
 import { AlertCircle, ArrowUpRight, Check, Download, FileSignature, FileText, Link2, Loader2, Paperclip, Pencil, Plus, Trash2, Upload } from "lucide-react";
-import type { ProposalDraft } from "@/lib/digital-proposals/template";
+import { needsProposalNextSteps, type ProposalDraft } from "@/lib/digital-proposals/template";
 import { isSafeProposalUrl } from "@/lib/digital-proposals/links";
 import { MAX_PROPOSAL_PDF_BYTES, type ProposalWorkspace } from "@/lib/digital-proposals/workspace";
 import { ProposalLinkDialog } from "./ProposalLinkDialog";
@@ -44,7 +44,7 @@ export function ProposalDocumentsEditor({ reportId, form, draft, workspace, onWo
   const canUpload = Boolean(workspace && reportId);
   const uploadLimit = attachments.length >= MAX_UPLOADED_DOCUMENTS || draft.attachmentIds.length >= MAX_INCLUDED_DOCUMENTS;
   const nextSteps = draft.pages.find(page => page.kind === "next_steps");
-  const needsNextSteps = !nextSteps?.enabled && Boolean(draft.attachmentIds.length || draft.links.length || draft.agentIds.length);
+  const needsNextSteps = needsProposalNextSteps(draft);
 
   async function upload(file?: File) {
     if (!file || !workspace || !reportId || locked || uploading.current) return;

@@ -1,3 +1,4 @@
+import { proposalAppraisalLabel } from "@/lib/digital-proposals/presentation";
 import { formatCurrency, formatDistanceMeters } from "@/lib/reports/formatters";
 import { formatEvidenceDate as dateLabel } from "@/lib/appraisals/formatEvidenceDate";
 import { rentForPeriod } from "@/lib/property-market";
@@ -29,7 +30,7 @@ export function proposalPrintHtml(snapshot: ProposalSnapshot) {
   const lease = appraisal?.kind === "lease";
   const period = data.market?.rentPeriod ?? "week";
   const appraisalMoney = (value: number | null, rental = lease) => money(value === null ? null : rental ? rentForPeriod(value, data.market) : value);
-  const reportLabel = appraisal ? lease ? "Rental appraisal" : "Sales appraisal" : "Short-term rental proposal";
+  const reportLabel = proposalAppraisalLabel(appraisal?.kind);
   const printPage = (content: string) => `<section class="page"><header>${image(data.agency.logoUrl, data.agency.name, "logo") || escape(data.agency.name)}<span>${reportLabel}</span></header>${content}</section>`;
   const annual = `<div class="figures">${rows.map(row => `<div><span>${escape(row.label)}</span><strong>${money(row.value)}</strong><small>Estimated annual gross revenue</small></div>`).join("")}</div>`;
   const monthly = months ? `<h3>Monthly revenue estimates</h3><table><thead><tr><th>Month</th>${rows.map(row => `<th>${escape(row.label)}</th>`).join("")}</tr></thead><tbody>${months.map(month => `<tr><td>${month.month}</td>${rows.map(row => `<td>${money(month[row.id])}</td>`).join("")}</tr>`).join("")}</tbody></table>` : "";

@@ -31,7 +31,7 @@
     "motion": true,
     "pages": [
       { "id": "property", "kind": "hero", "title": "Your property", "body": "", "enabled": true },
-      { "id": "appraisal", "kind": "comparison", "title": "Rental appraisal", "body": "", "enabled": true },
+      { "id": "appraisal", "kind": "comparison", "title": "Short-term rental appraisal", "body": "", "enabled": true },
       { "id": "forecast", "kind": "forecast", "title": "Yearly forecast", "body": "", "enabled": true },
       { "id": "evidence", "kind": "evidence", "title": "Comparable listings", "body": "", "enabled": true },
       {

@@ -56,17 +56,13 @@ it("carries the address between saved-property search and import", () => {
   expect(screen.getByRole("searchbox", { name: "Search saved properties" })).toHaveProperty("value", `${address} Australia`);
   expect(fetch).not.toHaveBeenCalled();
 });
-it("requires the photo minimum before continuing and unlocks after photos are saved", async () => {
+it("starts an appraisal draft with no photos", async () => {
   const proceed = vi.fn();
   const listing = { ...fixtures.listing, hero_image_url: null, selected_image_urls: [], uploaded_image_urls: [], scraped_listing_json: null };
-  render(<PropertyStartFlow initialListing={listing} storageKey="test" enforcePhotoMinimum continueLabel="Create appraisal" onContinue={proceed} />);
-  expect(screen.getByRole("button", { name: "Create appraisal" })).toHaveProperty("disabled", true);
+  render(<PropertyStartFlow initialListing={listing} storageKey="test" minimumPhotos={0} continueLabel="Create appraisal" onContinue={proceed} />);
+  expect(screen.queryByText(/Add and save at least/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Create appraisal" }));
-  expect(proceed).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Add required photos" }));
-  expect(screen.getByRole("button", { name: "Create appraisal" })).toHaveProperty("disabled", false);
-  fireEvent.click(screen.getByRole("button", { name: "Create appraisal" }));
-  await waitFor(() => expect(proceed).toHaveBeenCalledWith(fixtures.listing));
+  await waitFor(() => expect(proceed).toHaveBeenCalledWith(listing));
 });
 it("allows other creation flows to reopen saved documents without enforcing new-document photo requirements", async () => {
   const proceed = vi.fn();

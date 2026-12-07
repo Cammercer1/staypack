@@ -7,7 +7,7 @@ import { ArrowRight, Eye, LayoutList, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { UnsavedListingGuard } from "@/components/listings/UnsavedListingGuard";
 import { applyAssignment, assignmentBrand } from "@/lib/digital-proposals/assignment";
-import { DEFAULT_PROPOSAL_DRAFT, validateProposalDraft, type ProposalDraft } from "@/lib/digital-proposals/template";
+import { DEFAULT_PROPOSAL_DRAFT, EMPTY_FORECAST_GUIDANCE, needsProposalNextSteps, proposalPagesForData, validateProposalDraft, type ProposalDraft } from "@/lib/digital-proposals/template";
 import type { ProposalWorkspace } from "@/lib/digital-proposals/workspace";
 import { MultiPageProposal } from "./MultiPageProposal";
 import { ProposalDocumentsEditor, ProposalPagesEditor, ProposalSharePanel, proposalFetch } from "./ProposalWorkspaceControls";
@@ -143,13 +143,17 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
   const validation = validateProposalDraft(draft, workspace.data);
   const previewData = withProposalPhotos(withProposalAgents(workspace.data, draft.agentIds ?? [], workspace.availableAgents ?? []), draft.propertyImages);
   const photoSelection = { heroImageUrl: previewData.property.heroImageUrl, gallery: [...new Set([...previewData.property.gallery, previewData.property.heroImageUrl].filter(Boolean))] };
-  const preview = <MultiPageProposal key={photoPreviewRevision} initialPage={photoPreviewRevision ? draft.pages.find(page => page.kind === "hero" && page.enabled)?.id : undefined} data={previewData} draft={draft} brand={assignmentBrand(workspace.assignment)} previewPdfDownload
+  const pages = proposalPagesForData(draft.pages, previewData);
+  const forecastOmitted = draft.pages.some(page => page.enabled && page.kind === "forecast" && !pages.includes(page));
+  const missingYieldValue = !previewData.appraisal && draft.templateId === "editorial-base" && (previewData.property.estimatedValue ?? 0) <= 0;
+  const preview = !pages.length ? <p className="p-5">{EMPTY_FORECAST_GUIDANCE}</p> : <MultiPageProposal key={photoPreviewRevision} initialPage={photoPreviewRevision ? draft.pages.find(page => page.kind === "hero" && page.enabled)?.id : undefined} data={previewData} draft={{ ...draft, pages }} brand={assignmentBrand(workspace.assignment)} previewPdfDownload
     attachments={workspace.attachments.filter(item => draft.attachmentIds.includes(item.id)).map(item => ({ ...item, href: `${paths.api}/proposal/attachments/${item.id}` }))} />;
   return <section data-theme="staypack-workspace" className="min-w-0 space-y-5 text-base-content">
     <UnsavedListingGuard dirty={form.formState.isDirty || savingDraft} description="Your latest proposal changes have not finished saving. Stay to save them, or discard them and leave." />
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-xl font-semibold">{stage === "proposal" ? "Check your proposal" : "Get link or PDF"}</h2>
       {stage === "proposal" && <div className="flex flex-wrap gap-2">
+        <button type="button" className="du-btn du-btn-sm du-btn-primary h-auto min-h-12 w-full whitespace-normal py-3 sm:w-auto" disabled={busy || savingDraft || disabled} onClick={onContinue}>Continue to get link or PDF<ArrowRight size={16} className="shrink-0" aria-hidden="true" /></button>
         <button type="button" disabled={busy || sharing || disabled} className="du-btn du-btn-sm min-h-11" onClick={() => setSection(section === "preview" ? "content" : "preview")}><Eye size={16} aria-hidden="true" />{section === "preview" ? "Close preview" : "Preview proposal"}</button>
       </div>}
     </div>
@@ -159,11 +163,23 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
     {saveError && !photoPickerOpen && !customising && <div role="alert" className="du-alert du-alert-error du-alert-soft flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1">{saveError}</span><button type="button" disabled={busy || disabled} className="du-btn du-btn-sm min-h-11" onClick={() => void save()}>Retry save</button></div>}
     {photoPickerOpen && <ProposalPhotoPicker open onOpenChange={setPhotoPickerOpen} availablePhotos={workspace.availablePhotos ?? photoSelection.gallery} value={photoSelection} onSave={savePhotos} error={saveError} coverPageIncluded={draft.pages.some(page => page.kind === "hero" && page.enabled)} disabled={busy || sharing || disabled} />}
     {stage === "proposal" && section !== "preview" && <>
-      <div className="grid gap-5 lg:grid-cols-2 lg:grid-rows-[1fr_1fr]">
-        <ProposalAgentPicker form={form} selected={draft.agentIds ?? []} agents={workspace.availableAgents ?? []} disabled={busy || disabled} />
+      <div className="grid items-start gap-5 lg:grid-cols-2">
         <ProposalCoverSummary data={previewData} onEditPhotos={editPhotos} disabled={busy || disabled} />
-        <ProposalDocumentsEditor layout="grid-items" form={form} draft={draft} reportId={reportId} workspace={workspace} onWorkspaceChange={updateWorkspace} disabled={busy || disabled} onBusyChange={setUploading} />
+        <div className="min-w-0 space-y-3">
+          <details className="du-collapse du-collapse-arrow border border-base-300">
+            <summary className="du-collapse-title font-medium">Proposal agents ({draft.agentIds?.length ?? 0})</summary>
+            <div className="du-collapse-content"><ProposalAgentPicker form={form} selected={draft.agentIds ?? []} agents={workspace.availableAgents ?? []} disabled={busy || disabled} /></div>
+          </details>
+          <details open={needsProposalNextSteps(draft) || undefined} className="du-collapse du-collapse-arrow border border-base-300">
+            <summary className="du-collapse-title font-medium">Documents and links ({draft.attachmentIds.length + draft.links.length})</summary>
+            <div className="du-collapse-content"><ProposalDocumentsEditor form={form} draft={draft} reportId={reportId} workspace={workspace} onWorkspaceChange={updateWorkspace} disabled={busy || disabled} onBusyChange={setUploading} /></div>
+          </details>
+        </div>
       </div>
+      {(forecastOmitted || missingYieldValue) && <div className="space-y-1 text-sm text-base-content/70">
+        {forecastOmitted && <p>The yearly forecast is hidden until monthly revenue or occupancy data is available.</p>}
+        {missingYieldValue && <p>Add an estimated property value under Confirm property to include gross yield.</p>}
+      </div>}
       <Dialog open={customising} onOpenChange={(open, details) => { if (!open && (busy || disabled)) { details.cancel(); return; } setCustomising(open); }}>
         <DialogTrigger render={<button type="button" disabled={busy || disabled} className="du-btn du-btn-sm min-h-11" />}><LayoutList size={16} aria-hidden="true" />Edit pages<span className="du-badge du-badge-sm">Optional</span></DialogTrigger>
         <DialogContent data-theme="staypack-workspace" showCloseButton={false} className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden rounded-2xl bg-base-100 p-0 text-base-content sm:max-w-3xl">
@@ -187,9 +203,9 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
       </Dialog>
     </>}
     {stage === "proposal" && section === "preview" && <div className="mx-auto max-w-5xl overflow-hidden rounded-xl border border-base-300">{validation.draft ? preview : <p className="p-5">{validation.errors.join(" ")}</p>}</div>}
-    {stage === "proposal" ? <div className="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 pt-5"><p className="text-sm text-base-content/65">Changes save automatically. Nothing is published or sent.</p><button type="button" className="du-btn du-btn-sm du-btn-primary h-auto min-h-12 w-full whitespace-normal py-3 sm:w-auto" disabled={busy || savingDraft || disabled} onClick={onContinue}>Continue to get link or PDF<ArrowRight size={16} className="shrink-0" aria-hidden="true" /></button></div> : <AppraisalStepTabs label="Sharing and activity" value={shareTab} onValueChange={setShareTab} disabled={busy || sharing || disabled} tabs={[{ value: "share", label: "Share proposal" }, { value: "activity", label: "Client activity" }]}>
+    {stage === "proposal" ? <p className="text-sm text-base-content/65">Changes save automatically. Nothing is published or sent.</p> : <AppraisalStepTabs label="Sharing and activity" value={shareTab} onValueChange={setShareTab} disabled={busy || sharing || disabled} tabs={[{ value: "share", label: "Share proposal" }, { value: "activity", label: "Client activity" }]}>
       <AppraisalStepPanel value="share">
-        <ProposalSharePanel reportId={reportId} workspace={workspace} customerPanel={customerPanel} onSave={save} onWorkspaceChange={updateWorkspace} hasUnsavedChanges={form.formState.isDirty} valid={Boolean(validation.draft) && !disabled && !workspace.needsEvidenceReview} disabled={disabled || busy} onBusyChange={setSharing} onPreviewDraft={() => setSection(section === "preview" ? "content" : "preview")} previewingDraft={section === "preview"} draftPreview={section === "preview" ? <div className="mx-auto w-full max-w-5xl overflow-hidden rounded-xl border border-base-300">{validation.draft ? preview : <p className="p-5">{validation.errors.join(" ")}</p>}</div> : undefined} />
+        <ProposalSharePanel reportId={reportId} workspace={workspace} customerPanel={customerPanel} onSave={save} onWorkspaceChange={updateWorkspace} hasUnsavedChanges={form.formState.isDirty} valid={Boolean(validation.draft) && pages.length > 0 && !disabled && !workspace.needsEvidenceReview} disabled={disabled || busy} onBusyChange={setSharing} onPreviewDraft={() => setSection(section === "preview" ? "content" : "preview")} previewingDraft={section === "preview"} draftPreview={section === "preview" ? <div className="mx-auto w-full max-w-5xl overflow-hidden rounded-xl border border-base-300">{validation.draft ? preview : <p className="p-5">{validation.errors.join(" ")}</p>}</div> : undefined} />
       </AppraisalStepPanel>
       <AppraisalStepPanel value="activity" keepMounted={false}>
         <ProposalActivity reportId={reportId} hasLiveLink={Boolean(currentProposalPublication(workspace))} onShare={() => setShareTab("share")} refreshKey={workspace.versions.map(item => `${item.id}:${item.revoked_at ?? "active"}`).join()} />

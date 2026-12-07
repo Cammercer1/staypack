@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 
 it.each([
-  [undefined, "Short-term rental proposal.pdf"],
+  [undefined, "Short-term rental appraisal.pdf"],
   ["lease", "Rental appraisal.pdf"],
   ["sales", "Sales appraisal.pdf"],
 ])("names a downloaded %s appraisal for its frozen report kind", async (kind, filename) => {

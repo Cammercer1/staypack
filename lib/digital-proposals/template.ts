@@ -18,7 +18,7 @@ export const proposalPageSchema = z.object({
 export type ProposalPage = z.infer<typeof proposalPageSchema>;
 export const DEFAULT_PROPOSAL_PAGES: ProposalPage[] = [
   { id: "property", kind: "hero", title: "Your property", body: "", enabled: true },
-  { id: "appraisal", kind: "comparison", title: "Rental appraisal", body: "", enabled: true },
+  { id: "appraisal", kind: "comparison", title: "Short-term rental appraisal", body: "", enabled: true },
   { id: "forecast", kind: "forecast", title: "Yearly forecast", body: "", enabled: true },
   { id: "evidence", kind: "evidence", title: "Comparable listings", body: "", enabled: true },
   { id: "service", kind: "text", title: "Our management service", body: "", enabled: false },
@@ -61,16 +61,33 @@ export const proposalDraftSchema = z.object({
 });
 export type ProposalDraft = z.infer<typeof proposalDraftSchema>;
 
+export function needsProposalNextSteps(draft: ProposalDraft) {
+  const hasResources = draft.attachmentIds.length || draft.links.length || draft.agentIds.length;
+  return Boolean(hasResources) && !draft.pages.some(page => page.enabled && page.kind === "next_steps");
+}
+
+export const EMPTY_FORECAST_GUIDANCE = "Include another page while monthly forecast data is unavailable.";
+
+/** Use the same page selection for the agent preview and the new client snapshot. */
+export function proposalPagesForData(pages: ProposalPage[], data: ProposalData) {
+  const hasMonthlyRevenue = Boolean(data.seasonality) && [data.ltr.annualRent, data.str.market.annualRevenue, data.str.managed.annualRevenue].some(value => value !== null);
+  const hasOccupancy = data.occupancy?.months.some(month => month.average !== null);
+  return pages.filter(page => page.enabled && (page.kind !== "forecast" || hasMonthlyRevenue || hasOccupancy || page.body.trim()));
+}
+
 /** Refresh retired default copy when opening an editable draft; never mutate published snapshots. */
 export function refreshProposalDraftDefaults(draft: ProposalDraft): ProposalDraft {
   return { ...draft,
     content: { ...draft.content,
       introduction: draft.content.introduction === "Short-term rental property report"
-        ? "Short-term rental property appraisal" : draft.content.introduction,
+        ? "Short-term rental property appraisal"
+        : draft.templateId === "appraisal-base" && draft.content.introduction === "Lease appraisal" ? "Rental appraisal" : draft.content.introduction,
       comparisonTitle: draft.content.comparisonTitle === "Three ways to see the potential."
       ? "Your rental income potential" : draft.content.comparisonTitle },
     pages: draft.pages.map(page => page.kind === "evidence" && page.title === "Supporting evidence"
-    ? { ...page, title: "Comparable listings" } : page) };
+    ? { ...page, title: "Comparable listings" }
+    : draft.templateId !== "appraisal-base" && page.kind === "comparison" && page.title === "Rental appraisal"
+    ? { ...page, title: "Short-term rental appraisal" } : page) };
 }
 
 export const DEFAULT_PROPOSAL_DRAFT: ProposalDraft = {

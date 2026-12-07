@@ -5,7 +5,6 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ProposalError } from "@/lib/digital-proposals/errors";
 import { resolveAvailableTemplates } from "@/lib/templates/resolveAvailableTemplates";
-import { collateralPhotoRequirementError } from "@/lib/listings/collateralPhotoRequirements";
 import { createStrAppraisal } from "@/lib/str-appraisals/service";
 import { recipientPayload, type RecipientValues } from "@/lib/str-appraisals/validation";
 import { captureAppraisalInputs } from "./workspaceInputs";
@@ -27,8 +26,6 @@ export async function createWorkspaceAppraisal({ supabase, agency, listing, requ
   assertPropertyCountry(agency, listing);
   if (kind === "str") return createStrAppraisal({ supabase, agency, listing, requestId, recipient });
   if (listing.status === "archived" || listing.agency_id !== agency.id) throw new ProposalError("Choose an active property in your agency.");
-  const photoError = collateralPhotoRequirementError(listing);
-  if (photoError) throw new ProposalError(photoError);
   const templates = await resolveAvailableTemplates(agency, kind === "lease" ? "lease" : "sales_appraisal");
   const result = await supabase.rpc("create_appraisal", { p_agency_id: agency.id, p_listing_id: listing.id, p_report_id: requestId, p_kind: kind,
     p_template_id: templates.defaultTemplateId, p_recipient: recipientPayload(recipient), p_inputs: captureAppraisalInputs(listing) });

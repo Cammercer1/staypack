@@ -223,9 +223,3 @@ export function resolveCollateralGalleryUrls(
 
   return urls;
 }
-
-export function getMasterSelectionLimit(
-  listing: Pick<Listing, "scraped_listing_json" | "uploaded_image_urls">,
-) {
-  return Math.min(getListingImagePool(listing).length, MAX_LANDING_IMAGES);
-}

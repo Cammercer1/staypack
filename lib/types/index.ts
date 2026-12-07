@@ -565,6 +565,7 @@ export type FinalReportJson = import("@/lib/documents/documentLink").DocumentLin
   recipient?: { displayName: string };
   /** Frozen opt-in for revised proposal PDF presentation; absent on legacy snapshots. */
   proposal_print_revision?: 2;
+  proposal_appraisal_title?: "Rental appraisal" | "Sales appraisal";
   /** An explicit proposal selection (including zero agents) overrides legacy brand defaults. */
   market?: import("@/lib/property-market").PropertyMarket;
   agent_selection?: "explicit";

@@ -1,3 +1,4 @@
+import { proposalAppraisalLabel } from "@/lib/digital-proposals/presentation";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProposalLoading } from "@/components/digital-proposals/ProposalLoading";
@@ -45,7 +46,7 @@ export function publicReportHandler(assets: ViewerAssets, fetcher: typeof fetch 
         const kind = version.snapshot.data.appraisal?.kind;
         payload = {
           snapshot: version.snapshot, publicPath: `/proposal/${token}?${query}`, initialPage: page,
-          title: kind === "sales" ? "Sales appraisal proposal" : kind === "lease" ? "Rental appraisal proposal" : "Short-term rental proposal",
+          title: proposalAppraisalLabel(kind),
           tracking: { token, versionId: version.id },
           pdfHref: version.pdf_status === "ready" ? `/api/proposals/${token}/pdf?${query}` : undefined,
           attachments: version.snapshot.attachments.map(item => ({ ...item, href: `/api/proposals/${token}/attachments/${item.id}?${query}` })),

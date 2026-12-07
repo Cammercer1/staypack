@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireListingAccess } from "@/lib/auth/requireUser";
 import { createSalesAppraisalDraft } from "@/lib/sales-appraisal/generateSalesAppraisalForListing";
-import { collateralPhotoRequirementError } from "@/lib/listings/collateralPhotoRequirements";
 
 export const maxDuration = 60;
 
@@ -12,11 +11,6 @@ export async function POST(
   try {
     const { id } = await params;
     const { supabase, agency, user, listing } = await requireListingAccess(id);
-
-    const photoError = collateralPhotoRequirementError(listing);
-    if (photoError) {
-      return NextResponse.json({ error: photoError }, { status: 400 });
-    }
 
     const result = await createSalesAppraisalDraft({
       supabase,

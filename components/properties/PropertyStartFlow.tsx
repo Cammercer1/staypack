@@ -11,11 +11,10 @@ import { getMasterPhotoCount } from "@/lib/listings/collateralPhotoRequirements"
 import type { Listing } from "@/lib/types";
 
 type PropertyOption = Pick<Listing, "id" | "property_address" | "suburb" | "hero_image_url">;
-export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 5, enforcePhotoMinimum = false, continueLabel, busy = false, onContinue }: {
+export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 5, continueLabel, busy = false, onContinue }: {
   initialListing: Listing | null;
   storageKey: string;
   minimumPhotos?: number;
-  enforcePhotoMinimum?: boolean;
   continueLabel: string | ((listing: Listing) => string);
   busy?: boolean;
   onContinue: (listing: Listing) => Promise<void>;
@@ -52,7 +51,7 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
     finally { pending.current = false; setLoading(false); }
   }
   async function proceed() {
-    if (!listing || disabled || dirty || pending.current || (enforcePhotoMinimum && getMasterPhotoCount(listing) < minimumPhotos)) return;
+    if (!listing || disabled || dirty || pending.current) return;
     pending.current = true; setLoading(true); setError("");
     try { await onContinue(listing); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to continue. Try again."); }
@@ -89,7 +88,7 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
         {photoCount < minimumPhotos && <p role="status" className="du-alert">Add and save at least {minimumPhotos} property photo{minimumPhotos === 1 ? "" : "s"} below before preparing a new document.</p>}
         {(editing || photoCount < minimumPhotos) && <PropertySetup key={listing.id} listing={listing} onUpdated={setListing} onDirtyChange={setDirty} />}
       </fieldset>
-      <button type="button" disabled={disabled || dirty || (enforcePhotoMinimum && photoCount < minimumPhotos)} className="du-btn du-btn-sm du-btn-primary min-h-12" onClick={() => void proceed()}>{disabled ? "Opening…" : typeof continueLabel === "function" ? continueLabel(listing) : continueLabel}<ArrowRight className="size-4" aria-hidden="true" /></button>
+      <button type="button" disabled={disabled || dirty} className="du-btn du-btn-sm du-btn-primary min-h-12" onClick={() => void proceed()}>{disabled ? "Opening…" : typeof continueLabel === "function" ? continueLabel(listing) : continueLabel}<ArrowRight className="size-4" aria-hidden="true" /></button>
     </>}
   </div>;
 }

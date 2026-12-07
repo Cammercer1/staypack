@@ -16,6 +16,25 @@ const suffixes: Record<string, string> = {
   circuit: "cct",
   close: "cl",
 };
+
+/** Build a literal Postgres search pattern, allowing the usual address punctuation and street suffixes. */
+export function propertyAddressSearchPattern(query: string) {
+  const address = query.trim().toLowerCase()
+    .replace(/^(?:unit|apartment|apt)\.?\s+(\d+[a-z]?)(?:\s*[,/]\s*|\s+(?=\d)|$)/, "$1/")
+    .replace(/\s*([/‐‑‒–—−-])\s*/g, "$1");
+  const tokens = address.match(/[\p{L}\p{N}]+\.?|[,\s]+|[^\p{L}\p{N},\s]/gu) ?? [];
+  const parts = tokens.map(token => {
+    if (token === "/") return "\\s*[/,]\\s*";
+    if (/^[‐‑‒–—−-]$/.test(token)) return "\\s*[-‐‑‒–—−]\\s*";
+    if (/^[,\s]+$/.test(token)) return "[,\\s]+";
+    const word = token.replace(/\.$/, "");
+    const suffix = Object.entries(suffixes).find(([name, short]) => word === name || word === short);
+    if (suffix) return `(${suffix.join("|")})\\.?(?=$|\\W)`;
+    return token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  });
+  // A complete unit number must not match the tail of another unit, e.g. 16/ vs 116/.
+  return (/^\d/.test(address) ? "(^|\\W)" : "") + parts.join("");
+}
 function normalize(value: string | null | undefined) {
   return (value ?? "")
     .toLowerCase()

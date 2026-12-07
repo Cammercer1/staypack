@@ -1,6 +1,12 @@
 import type { ProposalData } from "./data";
 
 export type ComparisonMode = "annual" | "monthly" | "yield";
+export function proposalAppraisalLabel(kind?: "lease" | "sales" | "str") {
+  if (kind === "lease") return "Rental appraisal";
+  if (kind === "sales") return "Sales appraisal";
+  return "Short-term rental appraisal";
+}
+
 export type ScenarioId = "ltr" | "market" | "managed";
 
 export function managedScenarioLabel(data: ProposalData): string {

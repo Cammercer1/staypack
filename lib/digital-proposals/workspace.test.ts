@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createProposalFixture } from "./fixtures";
-import { DEFAULT_PROPOSAL_DRAFT, proposalDraftSchema, proposalLinkSchema, refreshProposalDraftDefaults, validateProposalDraft } from "./template";
+import { DEFAULT_PROPOSAL_DRAFT, proposalPagesForData, proposalDraftSchema, proposalLinkSchema, refreshProposalDraftDefaults, validateProposalDraft } from "./template";
 import { isPdf, safeDocumentName, shareTokenSchema } from "./workspace";
 import { requestOriginAllowed } from "./requestOrigin";
 
@@ -60,4 +60,37 @@ describe("proposal pages and documents", () => {
     expect(shareTokenSchema.safeParse("a".repeat(64)).success).toBe(true);
     expect(shareTokenSchema.safeParse("../../private").success).toBe(false);
   });
+});
+
+it("includes forecast pages only when they carry data or an agent's commentary", () => {
+  const data = createProposalFixture();
+  const pages = structuredClone(DEFAULT_PROPOSAL_DRAFT.pages);
+  const { occupancy, seasonality } = data;
+  const hasForecast = () => proposalPagesForData(pages, data).some(page => page.kind === "forecast");
+  data.seasonality = null;
+  data.occupancy = null;
+  expect(hasForecast()).toBe(false);
+  data.seasonality = seasonality;
+  expect(hasForecast()).toBe(true);
+  data.seasonality = null;
+  data.occupancy = occupancy;
+  expect(hasForecast()).toBe(true);
+  data.occupancy = null;
+  const forecast = pages.find(page => page.kind === "forecast")!;
+  expect(proposalPagesForData([forecast], data)).toHaveLength(0);
+  expect(validateProposalDraft({ ...DEFAULT_PROPOSAL_DRAFT, pages: [forecast] }, data).draft).toBeTruthy();
+  forecast.body = "The property is only available during summer.";
+  expect(hasForecast()).toBe(true);
+  forecast.enabled = false;
+  expect(hasForecast()).toBe(false);
+});
+
+it("refreshes the STR default page name while preserving rental and custom names", () => {
+  const legacy = structuredClone(DEFAULT_PROPOSAL_DRAFT);
+  legacy.pages[1].title = "Rental appraisal";
+  expect(refreshProposalDraftDefaults(legacy).pages[1].title).toBe("Short-term rental appraisal");
+  expect(legacy.pages[1].title).toBe("Rental appraisal");
+  expect(refreshProposalDraftDefaults({ ...legacy, templateId: "appraisal-base" }).pages[1].title).toBe("Rental appraisal");
+  legacy.pages[1].title = "Ashcott income comparison";
+  expect(refreshProposalDraftDefaults(legacy).pages[1].title).toBe("Ashcott income comparison");
 });

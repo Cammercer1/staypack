@@ -1,4 +1,5 @@
 "use client";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { CreateAnother } from "@/components/properties/PropertyContext";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Listing, LeaseAppraisalJob } from "@/lib/types";
@@ -29,6 +30,7 @@ export function AppraisalWorkspace({ initialAppraisal, initialListing, initialJo
     }
   }, [error]);
   const disabled = busy || generating || navigating || editingCustomer;
+  const [confirmLeaveEvidence, setConfirmLeaveEvidence] = useState(false);
   const [evidenceDirty, setEvidenceDirty] = useState(false);
   const [job,setJob] = useState<LeaseAppraisalJob | null>(initialJob);
   const workflow = useRef<ProposalWorkflowHandle>(null);
@@ -40,6 +42,7 @@ export function AppraisalWorkspace({ initialAppraisal, initialListing, initialJo
   }
   async function changeStep(next: Step) {
     if (navigationPending.current || disabled || next === step) return;
+    if (step === "evidence" && evidenceDirty && next === "property") { setConfirmLeaveEvidence(true); return; }
     if (step === "evidence" && evidenceDirty) { setError("Choose ‘Use this estimate’ to save your evidence changes before switching steps."); return; }
     navigationPending.current = true; setNavigating(true); setError("");
     try {
@@ -72,10 +75,20 @@ export function AppraisalWorkspace({ initialAppraisal, initialListing, initialJo
   return <AppraisalRoutes><div data-theme="staypack-workspace" className="space-y-6 text-base-content">
     {archived ? <><AppraisalCustomerPanel initialAppraisal={appraisal} archived /><p>This appraisal is archived. Restore it to continue editing. Existing share links remain revoked.</p></> : <>
       <AppraisalWizardNavigation label="Appraisal steps" currentStep={step} onStepChange={next => void changeStep(next as Step)} steps={steps.map(([id, label]) => ({ id, label, disabled: disabled || ((id === "proposal" || id === "share") && !hasDocument) }))} />
+      <Dialog open={confirmLeaveEvidence} onOpenChange={setConfirmLeaveEvidence}>
+        <DialogContent>
+          <DialogTitle>Return to property details?</DialogTitle>
+          <DialogDescription>Your latest estimate and comparable selections have unsaved changes.</DialogDescription>
+          <DialogFooter>
+            <button type="button" className="du-btn min-h-11" onClick={() => setConfirmLeaveEvidence(false)}>Keep editing</button>
+            <button type="button" className="du-btn du-btn-primary min-h-11" onClick={() => { setConfirmLeaveEvidence(false); setEvidenceDirty(false); setError(""); openStep("property"); }}>Discard changes and review property</button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {error && <p ref={errorRef} tabIndex={-1} role="alert" className="du-alert du-alert-error du-alert-soft">{error}</p>}
       {generating && <p role="status" className="du-alert">Preparing your proposal…</p>}
       {step === "property" && <AppraisalPropertyStep ref={propertyStep} key={appraisal.report_id} listing={listing} appraisal={appraisal} onBusyChange={setBusy} onSaved={result => { setListing(result.listing); setAppraisal(result.appraisal); }} onContinue={() => openStep("evidence")} />}
-      {step === "evidence" && <fieldset disabled={generating || navigating} className="min-w-0">{appraisal.kind === "lease" ? <LeaseAppraisalDataStep appraisalEndpoint={`/api/appraisals/${appraisal.report_id}/evidence`} listing={listing} activeJob={job} onDirtyChange={setEvidenceDirty} onJobChange={setJob} onListingChange={evidenceChanged} onBusyChange={setBusy} onContinue={next => void prepare(next)} continueLabel="Use this estimate" /> : <SalesAppraisalDataStep appraisalEndpoint={`/api/appraisals/${appraisal.report_id}/evidence`} listing={listing} activeJob={job} onDirtyChange={setEvidenceDirty} onJobChange={setJob} onListingChange={evidenceChanged} onBusyChange={setBusy} onContinue={next => void prepare(next)} continueLabel="Use this estimate" />}</fieldset>}
+      {step === "evidence" && <fieldset disabled={generating || navigating} className="min-w-0">{appraisal.kind === "lease" ? <LeaseAppraisalDataStep appraisalEndpoint={`/api/appraisals/${appraisal.report_id}/evidence`} onReviewProperty={() => void changeStep("property")} listing={listing} activeJob={job} onDirtyChange={setEvidenceDirty} onJobChange={setJob} onListingChange={evidenceChanged} onBusyChange={setBusy} onContinue={next => void prepare(next)} continueLabel="Use this estimate" /> : <SalesAppraisalDataStep appraisalEndpoint={`/api/appraisals/${appraisal.report_id}/evidence`} onReviewProperty={() => void changeStep("property")} listing={listing} activeJob={job} onDirtyChange={setEvidenceDirty} onJobChange={setJob} onListingChange={evidenceChanged} onBusyChange={setBusy} onContinue={next => void prepare(next)} continueLabel="Use this estimate" />}</fieldset>}
 
       {(step === "proposal" || step === "share") && <ProposalWorkflow key={step} ref={workflow} reportId={appraisal.report_id} stage={step === "share" ? "share" : "proposal"} refreshKey={appraisal.updated_at} disabled={editingCustomer || generating || navigating} onBusyChange={setBusy} onContinue={() => void changeStep("share")} onReviewEvidence={() => void changeStep("evidence")}
         customerPanel={step === "share" ? <fieldset disabled={busy || generating || navigating} className="min-w-0"><AppraisalCustomerPanel key={appraisal.updated_at} initialAppraisal={appraisal} archived={false} layout="inline" onEditingChange={setEditingCustomer} onSaved={saved => { setAppraisal(current => ({ ...current, ...saved })); setListing(current => ({ ...current, updated_at: saved.updated_at })); }} /></fieldset> : undefined} />}

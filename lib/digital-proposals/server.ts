@@ -11,7 +11,7 @@ import { buildProposalPdfReport, withPdfAgents, withPdfPhotos } from "./pdfRepor
 import { proposalAgentOptions, withProposalAgents } from "./agents";
 import { resolveProposalBrand } from "./brand";
 import { applyAssignment, assignmentSchema, defaultAssignment } from "./assignment";
-import { validateProposalDraft, proposalDraftSchema } from "./template";
+import { EMPTY_FORECAST_GUIDANCE, needsProposalNextSteps, proposalPagesForData, validateProposalDraft, proposalDraftSchema } from "./template";
 import { attachmentSchema, proposalSnapshotSchema, type ProposalWorkspace, type ProposalShareLink } from "./workspace";
 import { availableProposalPhotos, withProposalPhotos, type ProposalPhotoSelection } from "./photos";
 
@@ -168,9 +168,11 @@ export async function publishProposal(context: Context, revision: number, source
   checkSelectedAgents(context, draft.agentIds);
   checkSelectedPhotos(context, draft.propertyImages);
   if (draft.pages.some(page => page.enabled && page.kind === "text" && !page.body.trim())) throw new ProposalError("Add content to each enabled text page before publishing.");
-  if ((draft.links.length || draft.attachmentIds.length || draft.agentIds.length) && !draft.pages.some(page => page.enabled && page.kind === "next_steps")) throw new ProposalError("Include the Next steps page to share agents, documents and action links.");
+  if (needsProposalNextSteps(draft)) throw new ProposalError("Include the Next steps page to share agents, documents and action links.");
   const data = withProposalPhotos(withProposalAgents(context.data, draft.agentIds, context.availableAgents), draft.propertyImages);
-  const sourceSnapshot = proposalSnapshotSchema.parse({ version: 1, data, draft: { ...draft, pages: draft.pages.filter(page => page.enabled) },
+  const pages = proposalPagesForData(draft.pages, data);
+  if (!pages.length) throw new ProposalError(EMPTY_FORECAST_GUIDANCE);
+  const sourceSnapshot = proposalSnapshotSchema.parse({ version: 1, data, draft: { ...draft, pages },
     brand: resolveProposalBrand({ presetId: draft.presetId, template: draft.brandOverrides }).values,
     attachments: await selectedAttachments(context, draft.attachmentIds),
     assignment: { name: context.assignment.name, version: context.assignment.version },

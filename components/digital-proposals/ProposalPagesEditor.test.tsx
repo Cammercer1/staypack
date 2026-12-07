@@ -56,15 +56,15 @@ it("previews pointer dragging and commits the complete page order only on drop",
 it.each(["pointercancel", "Escape", "window blur"])("cancels a touch drag on %s without changing the draft", cancellation => {
   render(<Editor />);
   const list = measureRows();
-  fireEvent.pointerDown(screen.getByRole("button", { name: "Reorder Rental appraisal" }), { button: 0, pointerId: 2, pointerType: "touch", clientY: 120 });
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Reorder Short-term rental appraisal" }), { button: 0, pointerId: 2, pointerType: "touch", clientY: 120 });
   fireEvent.pointerMove(list, { pointerId: 2, pointerType: "touch", clientY: 470 });
-  expect(within(list).getAllByRole("checkbox").at(-1)?.getAttribute("aria-label")).toBe("Include Rental appraisal");
+  expect(within(list).getAllByRole("checkbox").at(-1)?.getAttribute("aria-label")).toBe("Include Short-term rental appraisal");
   if (cancellation === "Escape") fireEvent.keyDown(document, { key: "Escape" });
   else if (cancellation === "window blur") fireEvent(window, new Event("blur"));
   else fireEvent.pointerCancel(list, { pointerId: 2 });
   fireEvent.pointerUp(list, { pointerId: 2 });
   expect(savedPages()).toEqual(DEFAULT_PROPOSAL_DRAFT.pages);
-  expect(within(list).getAllByRole("checkbox")[1].getAttribute("aria-label")).toBe("Include Rental appraisal");
+  expect(within(list).getAllByRole("checkbox")[1].getAttribute("aria-label")).toBe("Include Short-term rental appraisal");
   expect(screen.getByRole("status").textContent).toContain("Page order unchanged");
 });
 
@@ -76,7 +76,7 @@ it("keeps the final included page enabled and hides the unconfigured optional se
   expect(savedPages().filter(page => page.enabled).map(page => page.id)).toEqual(["property"]);
   expect(screen.queryByLabelText("Include Our management service")).toBeNull();
   expect(savedPages().find(page => page.id === "service")).toEqual(DEFAULT_PROPOSAL_DRAFT.pages.find(page => page.id === "service"));
-  fireEvent.click(screen.getByLabelText("Include Rental appraisal"));
+  fireEvent.click(screen.getByLabelText("Include Short-term rental appraisal"));
   expect(property.disabled).toBe(false);
   fireEvent.click(property);
   expect(savedPages().filter(page => page.enabled).map(page => page.id)).toEqual(["appraisal"]);

@@ -93,7 +93,7 @@ test("release: desktop/mobile STR navigation, appraisal, saved proposal and publ
     await expect(preparedFor.getByText("Jordan Release QA", { exact: true })).toBeVisible();
     await sharePanel.getByRole("button", { name: "Publish proposal", exact: true }).click();
     await expect(page.getByText("PDF generation skipped by release verification.", { exact: true })).toBeVisible({ timeout: 45_000 });
-    await expect(sharePanel.getByRole("heading", { name: "Ready to share", exact: true })).toBeVisible();
+    await expect(sharePanel.getByRole("heading", { name: "Link ready", exact: true })).toBeVisible();
     await expect(sharePanel.getByRole("button", { name: "Copy link", exact: true })).toBeEnabled();
     const publicUrl = await sharePanel.getByLabel("Client share link", { exact: true }).inputValue();
     const response = await context.request.get(`/api/str/appraisals/${reportId}/proposal`);
