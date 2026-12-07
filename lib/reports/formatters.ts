@@ -1,4 +1,4 @@
-export function formatCurrency(value: number | null | undefined, currency: "AUD" | "USD" = "AUD") {
+export function formatCurrency(value: number | null | undefined, currency: "AUD" | "USD" = "AUD", maximumFractionDigits = 0) {
   if (value == null || Number.isNaN(value)) {
     return "—";
   }
@@ -6,7 +6,8 @@ export function formatCurrency(value: number | null | undefined, currency: "AUD"
   return (currency === "USD" ? "US" : "") + new Intl.NumberFormat(currency === "USD" ? "en-US" : "en-AU", {
     style: "currency",
     currency,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+    maximumFractionDigits,
   }).format(value);
 }
 
