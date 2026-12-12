@@ -25,7 +25,7 @@ const CHANNEL_LIMITS: Record<CollateralImageChannel, number> = {
   sales_appraisal: MAX_REPORT_IMAGES,
   sales_brochure: MAX_BROCHURE_IMAGES,
   rental_brochure: MAX_BROCHURE_IMAGES,
-  social_posts: MAX_SNAPSHOT_IMAGES,
+  social_posts: MAX_LANDING_IMAGES,
   investor_snapshot: MAX_SNAPSHOT_IMAGES,
   agent_business_card: MAX_BUSINESS_CARD_IMAGES,
 };
@@ -192,6 +192,8 @@ export function resolveCollateralImageSelection(
   channel: CollateralImageChannel,
 ): CollateralImageSelection {
   const master = resolveMasterPhotoSelection(listing);
+  // Social caps slots per layout, not the photos an agent can choose from.
+  if (channel === "social_posts") return master;
   const limit = getChannelImageLimit(channel);
   const selected = master.selected_image_urls.slice(0, limit);
   const hero =

@@ -44,3 +44,11 @@ export function getReadableTextOnBackground(
   const darkText = options?.darkText?.trim() || "#111111";
   return isLightColour(background) ? darkText : lightText;
 }
+
+/** Choose the higher WCAG contrast of black and white for artwork text. */
+export function artworkInk(fill: string) {
+  const rgb = parseHexColour(fill);
+  if (!rgb) return "#ffffff";
+  const light = relativeLuminance(rgb.r, rgb.g, rgb.b) + 0.05;
+  return light / 0.05 > 1.05 / light ? "#000000" : "#ffffff";
+}

@@ -10,7 +10,29 @@ import type { CollateralItem } from "@/lib/types";
 
 /** Synthetic preview. All app API requests are intercepted for this session. */
 export function SocialPostsPlayground() {
-  const [fixtures] = useState(() => createLintRegressionFixtures());
+  const [fixtures] = useState(() => {
+    const data = createLintRegressionFixtures();
+    const images = [
+      "/marketing/property-exterior.webp",
+      "/marketing/property-interior.webp",
+      "/marketing/proposal-property.webp",
+    ];
+    return {
+      ...data,
+      agency: {
+        ...data.agency,
+        heading_font_file_url: "/fonts/montserrat-latin-variable.woff2",
+        body_font_file_url: "/fonts/manrope-latin-variable.woff2",
+      },
+      listing: {
+        ...data.listing,
+        hero_image_url: images[0],
+        selected_image_urls: images,
+        uploaded_image_urls: images,
+        scraped_listing_json: null,
+      },
+    };
+  });
   const [collateral, setCollateral] = useState<CollateralItem | null>(null);
   const restoreFetch = useRef<(() => void) | null>(null);
   useEffect(() => () => restoreFetch.current?.(), []);
@@ -54,6 +76,7 @@ export function SocialPostsPlayground() {
           document_json: ensureSocialPostsDocument({
             ...current,
             ...patch,
+            revision: crypto.randomUUID(),
             listing: { ...current.listing, ...patch.listing },
           }),
         };

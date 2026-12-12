@@ -16,6 +16,8 @@ import { serializeTemplateForApi } from "@/lib/templates/serializeForApi";
 import type { CollateralItem } from "@/lib/types";
 import type { BrochureDocumentJson } from "@/lib/collateral/templates/types";
 
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("./FittedBrochurePreview", () => ({
   FittedBrochurePreview: ({
     document,
@@ -71,6 +73,7 @@ vi.mock("@/components/dev/BlurbLengthMappingPanel", () => ({
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  push.mockClear();
 });
 
 for (const type of ["sales_brochure", "rental_brochure"] as const) {
@@ -113,6 +116,7 @@ for (const type of ["sales_brochure", "rental_brochure"] as const) {
       (url: string, init?: RequestInit) => Promise<Response>
     >(async (url, init) => {
       const body = init?.body ? JSON.parse(String(init.body)) : {};
+      if (url === "/api/social") return Response.json({ path: "/social/saved-design" });
       if (init?.method === "PATCH") {
         if (failures.save) throw new Error("Connection lost");
         collateral = {
@@ -173,6 +177,24 @@ for (const type of ["sales_brochure", "rental_brochure"] as const) {
     return { fetcher, failures, getCollateral: () => collateral };
   }
   describe(`${type} journey`, () => {
+    it("waits for the agent to request a social post for this property", async () => {
+      const { fetcher, getCollateral } = setup();
+      const action = screen.getByRole("button", {
+        name: "Make social posts for this property",
+      });
+      expect(fetcher).not.toHaveBeenCalled();
+      fireEvent.click(action);
+      await waitFor(() =>
+        expect(push).toHaveBeenCalledWith("/social/saved-design?from=brochure"),
+      );
+      expect(fetcher).toHaveBeenCalledWith(
+        "/api/social",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ listing_id: getCollateral().listing_id }),
+        }),
+      );
+    });
     it("selects a two-page design, generates immediately, then prepares a private PDF", async () => {
       const { fetcher } = setup(true);
       fireEvent.click(screen.getByRole("button", { name: "2 pages" }));

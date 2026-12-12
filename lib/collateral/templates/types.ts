@@ -218,7 +218,21 @@ export type SocialPostBackgroundLayout =
   | "row_3"
   | "col_3";
 
+export type SocialPostFocus = { x: number; y: number };
+
+export type SocialCampaign = {
+  kind: "listing" | "lease" | "open" | "classic";
+  logoBackground?: "auto" | "dark" | "light";
+  date?: string;
+  start?: string;
+  end?: string;
+  caption?: string;
+  /** Auto-caption when the user last edited their copy. */
+  captionSource?: string;
+};
+
 export type SocialPostVariantState = {
+  focus?: SocialPostFocus[];
   /** Primary / first cell URL (legacy + export compat). */
   background_image_url: string;
   /** Collage layout for listing photos. */
@@ -233,6 +247,9 @@ export type SocialPostVariantState = {
 
 export type SocialPostsDocumentJson = {
   version: "social_posts_v1";
+  /** Absent for existing free-form artwork. */
+  campaign?: SocialCampaign;
+  revision?: string;
   type: "social_posts";
   template_id: string;
   generated_at: string;
@@ -246,7 +263,7 @@ export type SocialPostsDocumentJson = {
   exports?: Partial<
     Record<
       SocialPostVariantId,
-      { png_url: string; exported_at: string }
+      { png_url: string; exported_at: string; revision?: string }
     >
   >;
 };

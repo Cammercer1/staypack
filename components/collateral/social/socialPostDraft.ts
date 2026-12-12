@@ -1,3 +1,5 @@
+import { socialPostContentKey } from "@/lib/collateral/social/contentKey";
+export { socialPostContentKey };
 import type { SocialPostsDocumentJson } from "@/lib/collateral/templates/types";
 
 export type SocialPostDocumentUpdate =
@@ -16,15 +18,6 @@ type Action =
   | { type: "navigate"; update: SocialPostDocumentUpdate }
   | { type: "undo" }
   | { type: "redo" };
-
-/** Format selection and export metadata do not make the artwork dirty. */
-export function socialPostContentKey(document: SocialPostsDocumentJson) {
-  return JSON.stringify({
-    agent: document.agent,
-    listing: document.listing,
-    variants: document.variants,
-  });
-}
 
 export function socialPostDraftReducer(
   state: SocialPostDraft,

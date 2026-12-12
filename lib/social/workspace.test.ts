@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createLintRegressionFixtures } from "@/components/dev/lintRegressionFixtures";
 import { getCollateralPhotoRequirement } from "@/lib/listings/collateralPhotoRequirements";
 import { openOrCreateMarketingAsset } from "@/lib/brochures/workspace";
-import { createSocialSchema, listSocialPosts, openOrCreateSocialPosts, socialQuerySchema } from "./workspace";
+import { createSocialSchema, listSocialPosts, openOrCreateSocialPosts, socialLibraryPreview, socialQuerySchema } from "./workspace";
 
 vi.mock("@/lib/collateral/generateCollateralDocument", () => ({ generateCollateralDocument: vi.fn(async () => ({ type: "social_posts", edited: false })) }));
 function database(results: unknown[]) {
@@ -68,4 +68,42 @@ describe("social workspace", () => {
     expect(createSocialSchema.safeParse({ listing_id: "91508ca8-eb2e-4cea-945d-df20c4fa9ed3", agency_id: "other" }).success).toBe(false);
     expect(socialQuerySchema.safeParse({ page: -1 }).success).toBe(false);
   });
+});
+
+it("shows the latest matching export without cropping a newer design to a stale square", () => {
+  const row = {
+    ...fixture.collateral,
+    listing: fixture.listing,
+    revision: "current",
+    exports: null,
+  };
+  expect(socialLibraryPreview(row)).toMatchObject({
+    label: "Saved draft",
+    exported: false,
+  });
+  const files = {
+    square: { png_url: "old", revision: "old" },
+    story: { png_url: "story", revision: "current", exported_at: "2026-04-01" },
+    wide: { png_url: "wide", revision: "current", exported_at: "2026-06-01" },
+  };
+  expect(socialLibraryPreview({ ...row, exports: files })).toEqual({
+    label: "Last export",
+    image: "wide",
+    exported: true,
+    date: "2026-06-01",
+  });
+  expect(
+    socialLibraryPreview({ ...row, revision: "new", exports: files }),
+  ).toMatchObject({
+    label: "Edited since export",
+    image: row.listing.hero_image_url,
+    exported: false,
+  });
+  expect(
+    socialLibraryPreview({
+      ...row,
+      revision: undefined,
+      exports: { square: { png_url: "legacy" } },
+    }),
+  ).toMatchObject({ label: "Last export", image: "legacy" });
 });

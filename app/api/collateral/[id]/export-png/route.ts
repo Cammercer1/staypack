@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireCollateralAccess } from "@/lib/auth/requireUser";
 import { withStorageCacheBust } from "@/lib/collateral/social/storageUrl";
-import { validateSocialPostPngBytes } from "@/lib/collateral/social/validateExportPng";
+import { validateSocialPng } from "@/lib/collateral/social/validateExportPng";
 import {
   isSocialPostsDocument,
   type SocialPostsDocumentJson,
@@ -17,6 +17,7 @@ import {
 async function readPngFromRequest(request: Request): Promise<{
   variant: SocialPostVariantId;
   pngBuffer: Buffer;
+  revision?: string;
 }> {
   const contentType = request.headers.get("content-type") ?? "";
 
@@ -33,12 +34,15 @@ async function readPngFromRequest(request: Request): Promise<{
     }
     return {
       variant,
+      revision: String(form.get("revision") ?? ""),
       pngBuffer: Buffer.from(await file.arrayBuffer()),
     };
   }
 
   const body = exportSocialPostPngSchema.parse(await request.json());
-  const variant = normalizeSocialPostVariantId(body.variant) as SocialPostVariantId;
+  const variant = normalizeSocialPostVariantId(
+    body.variant,
+  ) as SocialPostVariantId;
 
   if (!body.png_base64?.trim()) {
     throw new Error(
@@ -57,7 +61,7 @@ async function readPngFromRequest(request: Request): Promise<{
     throw new Error("PNG export returned empty output");
   }
 
-  return { variant, pngBuffer };
+  return { variant, pngBuffer, revision: body.revision };
 }
 
 export async function POST(
@@ -82,20 +86,36 @@ export async function POST(
       );
     }
 
-    const { variant, pngBuffer } = await readPngFromRequest(request);
-    validateSocialPostPngBytes(pngBuffer.length);
+    const { variant, pngBuffer, revision } = await readPngFromRequest(request);
+    validateSocialPng(pngBuffer, variant);
+    const document = collateral.document_json as SocialPostsDocumentJson;
+    if (!isSocialPostsDocument(document)) {
+      return NextResponse.json({ error: "Invalid document" }, { status: 400 });
+    }
+    const conflict = () =>
+      NextResponse.json(
+        { error: "This draft changed. Open the latest design before syncing." },
+        { status: 409 },
+      );
+    if (
+      (revision || undefined) !== document.revision ||
+      collateral.status === "archived"
+    )
+      return conflict();
 
     const admin = createAdminClient();
     const exportedAt = new Date().toISOString();
     const version = Date.now();
     const storagePath = `${agency.id}/collateral/${collateral.id}/${variant}-${version}.png`;
 
-    const { error: uploadError } = await assetBucket(admin, "report-assets")
-      .upload(storagePath, pngBuffer, {
-        contentType: "image/png",
-        upsert: false,
-        cacheControl: "3600",
-      });
+    const { error: uploadError } = await assetBucket(
+      admin,
+      "report-assets",
+    ).upload(storagePath, pngBuffer, {
+      contentType: "image/png",
+      upsert: false,
+      cacheControl: "3600",
+    });
 
     if (uploadError) {
       return NextResponse.json({ error: uploadError.message }, { status: 400 });
@@ -107,17 +127,15 @@ export async function POST(
 
     const pngUrl = withStorageCacheBust(publicUrl, version);
 
-    const document = collateral.document_json as SocialPostsDocumentJson;
-
-    if (!isSocialPostsDocument(document)) {
-      return NextResponse.json({ error: "Invalid document" }, { status: 400 });
-    }
-
     const nextDocument: SocialPostsDocumentJson = {
       ...document,
       exports: {
         ...document.exports,
-        [variant]: { png_url: pngUrl, exported_at: exportedAt },
+        [variant]: {
+          png_url: pngUrl,
+          exported_at: exportedAt,
+          revision: document.revision,
+        },
       },
     };
 
@@ -125,13 +143,20 @@ export async function POST(
       .from("collateral_items")
       .update({ document_json: nextDocument })
       .eq("id", collateral.id)
+      .eq("updated_at", collateral.updated_at)
+      .neq("status", "archived")
       .select("*")
-      .single();
+      .maybeSingle();
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
+    if (!data) {
+      // The conditional update lost a race. Only remove this request's unreferenced file.
+      await assetBucket(admin, "report-assets").remove([storagePath]);
+      return conflict();
+    }
     return NextResponse.json({
       png_url: pngUrl,
       variant,
@@ -140,8 +165,7 @@ export async function POST(
   } catch (error) {
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Unable to export PNG",
+        error: error instanceof Error ? error.message : "Unable to export PNG",
       },
       { status: 400 },
     );

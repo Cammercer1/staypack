@@ -520,6 +520,15 @@ const socialPostBackgroundLayoutSchema = z.enum([
 ]);
 
 const socialPostVariantStateSchema = z.object({
+  focus: z
+    .array(
+      z.object({
+        x: z.number().min(0).max(100),
+        y: z.number().min(0).max(100),
+      }),
+    )
+    .max(4)
+    .optional(),
   background_image_url: z.string().min(0),
   background_layout: socialPostBackgroundLayoutSchema.optional(),
   background_image_urls: z.array(z.string().min(0)).max(4).optional(),
@@ -536,6 +545,18 @@ const socialPostAgentSliceSchema = z.object({
 });
 
 export const updateSocialPostsDocumentSchema = z.object({
+  revision: z.uuid().nullable().optional(),
+  campaign: z
+    .object({
+      kind: z.enum(["listing", "lease", "open", "classic"]),
+      logoBackground: z.enum(["auto", "dark", "light"]).optional(),
+      date: z.union([z.iso.date(), z.literal("")]).optional(),
+      start: z.union([z.iso.time({ precision: -1 }), z.literal("")]).optional(),
+      end: z.union([z.iso.time({ precision: -1 }), z.literal("")]).optional(),
+      caption: z.string().max(2200).optional(),
+      captionSource: z.string().max(4000).optional(),
+    })
+    .optional(),
   active_variant_id: socialPostVariantIdSchema.optional(),
   agent: socialPostAgentSliceSchema.optional(),
   listing: socialPostListingSliceSchema.optional(),
@@ -613,6 +634,7 @@ export const createBusinessCardSchema = z.object({
 });
 
 export const exportSocialPostPngSchema = z.object({
+  revision: z.uuid().optional(),
   variant: socialPostVariantIdSchema,
   /** PNG bytes from client-side canvas capture (base64). */
   png_base64: z.string().min(1),

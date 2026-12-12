@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -8,18 +9,18 @@ import {
   type CSSProperties,
 } from "react";
 import { BrandFontLoader } from "@/components/settings/BrandFontLoader";
-import { SocialPostDeviceFrame } from "@/components/collateral/social/SocialPostDeviceFrame";
+
 import { SocialPostFormatPicker } from "@/components/collateral/social/SocialPostFormatPicker";
 import { SocialPostCanvas } from "@/lib/collateral/templates/social/branded/SocialPostCanvas";
 import {
   getSocialPostDesignSize,
-  getSocialPostPreviewFrameSize,
   type SocialPostVariantId,
 } from "@/lib/collateral/social/formats";
 import type { SocialPostsDocumentJson } from "@/lib/collateral/templates/types";
 
 type Props = {
   document: SocialPostsDocumentJson;
+  artworkOnly?: boolean;
   activeVariantId: SocialPostVariantId;
   previewStyle: CSSProperties;
   fonts: {
@@ -37,6 +38,7 @@ type Props = {
 
 export function SocialPostPreviewStage({
   document,
+  artworkOnly,
   activeVariantId,
   previewStyle,
   fonts,
@@ -45,6 +47,33 @@ export function SocialPostPreviewStage({
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ width: 400, height: 600 });
+
+  const [photoMessage, setPhotoMessage] = useState("Loading photos…");
+  const checkPhotos = useCallback(() => {
+    const photos = Array.from(
+      viewportRef.current?.querySelectorAll<HTMLImageElement>(
+        "[data-social-photo]",
+      ) ?? [],
+    );
+    if (
+      !photos.length ||
+      photos.some((photo) => photo.complete && !photo.naturalWidth)
+    ) {
+      setPhotoMessage("Photo unavailable. Choose another in Photos.");
+    } else {
+      setPhotoMessage(
+        photos.some((photo) => !photo.complete) ? "Loading photos…" : "",
+      );
+    }
+  }, []);
+
+  // A cached photo may have completed before hydration. A newly selected size
+  // or crop may introduce a different set of images without resizing the stage.
+  const variant = document.variants[activeVariantId];
+  useLayoutEffect(() => {
+    const frame = requestAnimationFrame(checkPhotos);
+    return () => cancelAnimationFrame(frame);
+  }, [variant, checkPhotos]);
 
   const designSize = useMemo(
     () => getSocialPostDesignSize(activeVariantId),
@@ -68,16 +97,7 @@ export function SocialPostPreviewStage({
     return () => observer.disconnect();
   }, []);
 
-  const frameSize = useMemo(
-    () =>
-      getSocialPostPreviewFrameSize(
-        activeVariantId,
-        designSize.width,
-        designSize.height,
-      ),
-    [activeVariantId, designSize.height, designSize.width],
-  );
-
+  const frameSize = designSize;
   const fitScale = useMemo(() => {
     const pad = 32;
     const availableWidth = Math.max(1, viewportSize.width - pad);
@@ -94,47 +114,51 @@ export function SocialPostPreviewStage({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 border-b border-base-300 px-4 py-3 sm:px-6">
-        <SocialPostFormatPicker
-          activeVariantId={activeVariantId}
-          onVariantChange={onVariantChange}
-        />
-      </div>
+      {!artworkOnly && (
+        <div className="shrink-0 border-b border-base-300 px-3 py-2 sm:px-5">
+          <SocialPostFormatPicker
+            activeVariantId={activeVariantId}
+            onVariantChange={onVariantChange}
+          />
+        </div>
+      )}
 
       <div
         ref={viewportRef}
+        onLoadCapture={checkPhotos}
+        onErrorCapture={checkPhotos}
         className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-base-200 p-4 sm:p-6"
         style={previewStyle}
       >
         <BrandFontLoader fonts={fonts} />
+        {photoMessage && (
+          <p
+            aria-live="polite"
+            className="pointer-events-none absolute z-10 max-w-[90%] rounded-lg bg-base-100 px-3 py-2 text-center text-sm font-medium text-base-content shadow"
+          >
+            {photoMessage}
+          </p>
+        )}
 
         <div
           className="relative shrink-0 shadow-lg"
           style={{ width: layoutWidth, height: layoutHeight }}
         >
           <div
-            className="absolute left-0 top-0 origin-top-left transition-transform duration-200 ease-out motion-reduce:transition-none"
+            className="absolute left-0 top-0 origin-top-left"
             style={{
               width: frameSize.width,
               height: frameSize.height,
               transform: `scale(${fitScale})`,
             }}
           >
-            <SocialPostDeviceFrame
+            <SocialPostCanvas
+              document={document}
               variantId={activeVariantId}
               previewWidth={designSize.width}
               previewHeight={designSize.height}
-              showDimensions={false}
-              editor
-            >
-              <SocialPostCanvas
-                document={document}
-                variantId={activeVariantId}
-                previewWidth={designSize.width}
-                previewHeight={designSize.height}
-                fonts={measureFonts}
-              />
-            </SocialPostDeviceFrame>
+              fonts={measureFonts}
+            />
           </div>
         </div>
       </div>

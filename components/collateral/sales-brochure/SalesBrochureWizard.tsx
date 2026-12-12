@@ -1,5 +1,6 @@
 "use client";
 
+import { SocialShortcut } from "@/components/social/SocialShortcut";
 import { CreateAnother } from "@/components/properties/PropertyContext";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -228,7 +229,7 @@ export function SalesBrochureWizard({
           ) : null}
         </TabsContent>
       </Tabs>
-      {step === "preview" && !busy && <CreateAnother listingId={listing.id} />}
+      {step === "preview" && !busy && <div className="space-y-4"><SocialShortcut listingId={listing.id} /><CreateAnother listingId={listing.id} /></div>}
     </div>
   );
 }

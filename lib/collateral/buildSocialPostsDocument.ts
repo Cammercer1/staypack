@@ -74,9 +74,12 @@ export function buildSocialPostsDocument({
   const scraped = listing.scraped_listing_json;
   const socialImages = resolveCollateralImageSelection(listing, "social_posts");
   const backgrounds = [
-    socialImages.hero_image_url,
-    ...socialImages.selected_image_urls,
-  ].filter((url): url is string => Boolean(url));
+    ...new Set(
+      [socialImages.hero_image_url, ...socialImages.selected_image_urls].filter(
+        (url): url is string => Boolean(url),
+      ),
+    ),
+  ];
 
   const hero =
     socialImages.hero_image_url ??
@@ -108,6 +111,9 @@ export function buildSocialPostsDocument({
 
   const baseDocument: SocialPostsDocumentJson = {
     version: "social_posts_v1",
+    campaign: {
+      kind: listing.listing_purpose === "lease" ? "lease" : "listing",
+    },
     type: "social_posts",
     template_id: resolveCollateralTemplateId(agency, collateral),
     generated_at: new Date().toISOString(),
@@ -124,7 +130,7 @@ export function buildSocialPostsDocument({
     variants: variantBackgrounds,
     layers: {
       logo: {
-        enabled: Boolean(agency.logo_url),
+        enabled: Boolean(agencyBrand.logo_url || agencyBrand.logo_light_url),
         placement: "top_left",
         scale: 1,
         colour: "original",
@@ -183,16 +189,13 @@ export function buildSocialPostsDocument({
     address,
     agency: agencyBrand,
     agent: agentSlice,
-    logoEnabled: Boolean(agency.logo_url),
+    logoEnabled: Boolean(agencyBrand.logo_url || agencyBrand.logo_light_url),
   });
 
   const withVariants: SocialPostsDocumentJson = {
     ...baseDocument,
     variants,
-    layers: getLayersForVariant(
-      { ...baseDocument, variants },
-      activeVariantId,
-    ),
+    layers: getLayersForVariant({ ...baseDocument, variants }, activeVariantId),
   };
 
   return withVariants;
