@@ -5,22 +5,23 @@ import { inspectionLine, occasions } from "@/lib/collateral/social/campaign";
 import { formatListingFeaturesLine } from "@/lib/collateral/social/listingFeatures";
 import type { SocialPostVariantId } from "@/lib/collateral/social/formats";
 import type { SocialPostsDocumentJson, SocialPostLayers } from "../../types";
+import { PhotoCampaign } from "./PhotoCampaign";
 
-export function CampaignCanvas({
-  document: doc,
-  variantId,
-  width,
-  height,
-  layers,
-}: {
+export type CampaignCanvasProps = {
   document: SocialPostsDocumentJson;
   variantId: SocialPostVariantId;
   width: number;
   height: number;
   layers: SocialPostLayers;
-}) {
+  thumbnail?: boolean;
+};
+
+export function CampaignCanvas(props: CampaignCanvasProps) {
+  const { document: doc, variantId, width, height, layers, thumbnail } = props;
   const { agency, campaign, agent } = doc;
   if (!campaign) return null;
+  if (campaign.design && campaign.design !== "panel")
+    return <PhotoCampaign {...props} />;
   const variant = doc.variants[variantId];
   const wide = variantId === "wide",
     story = variantId === "story";
@@ -71,7 +72,8 @@ export function CampaignCanvas({
         : 60;
   return (
     <div
-      data-social-canvas
+      data-social-canvas={thumbnail ? undefined : true}
+      data-design="panel"
       data-campaign={campaign.kind}
       className="relative flex overflow-hidden"
       style={{

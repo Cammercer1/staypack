@@ -9,6 +9,7 @@ import { pageOneMarketingCopyAiSchema } from "@/lib/copy/pageOneMarketingCopy";
 import { isValidReportTemplateId } from "@/lib/reports/templates/ids";
 import { normalizeDisplayPrice } from "@/lib/scraping/normalizeDisplayPrice";
 import { DEFAULT_AIRBTICS_TIER } from "@/lib/airbtics/constants";
+import { socialDesigns } from "@/lib/collateral/social/artDirection";
 
 function normalizeOptionalUrl(value: unknown) {
   if (typeof value !== "string" || !value.trim()) {
@@ -549,6 +550,7 @@ export const updateSocialPostsDocumentSchema = z.object({
   campaign: z
     .object({
       kind: z.enum(["listing", "lease", "open", "classic"]),
+      design: z.enum(socialDesigns).optional(),
       logoBackground: z.enum(["auto", "dark", "light"]).optional(),
       date: z.union([z.iso.date(), z.literal("")]).optional(),
       start: z.union([z.iso.time({ precision: -1 }), z.literal("")]).optional(),

@@ -731,6 +731,7 @@ export function SocialPostsEditor({
             {editingSection === "post" ? (
               <PostDetails
                 document={documentWithLiveBrand}
+                previewStyle={previewStyle}
                 lease={listing.listing_purpose === "lease"}
                 onChange={(change) => {
                   setCompact(true);

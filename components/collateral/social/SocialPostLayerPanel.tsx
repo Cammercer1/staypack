@@ -526,7 +526,9 @@ export function SocialPostLayerPanel({
         title="Agency logo"
         description={
           agency.logo_url || (coordinated && agency.logo_light_url)
-            ? "Always at the top of the post"
+            ? coordinated
+              ? "Positioned to suit your design"
+              : "Always at the top of the post"
             : "Add a logo in brand settings"
         }
         open={isSectionOpen("logo")}

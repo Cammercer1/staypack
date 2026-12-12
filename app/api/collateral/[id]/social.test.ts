@@ -113,6 +113,7 @@ it("persists shared event content, records multiple exports and marks older artw
       ...current,
       campaign: {
         kind: "open",
+        design: "editorial",
         date: "2099-11-15",
         start: "10:30",
         end: "11:00",

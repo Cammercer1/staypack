@@ -115,7 +115,10 @@ export function changeOccasion(
   doc: SocialPostsDocumentJson,
   kind: SocialCampaign["kind"],
 ) {
-  const next = { ...doc, campaign: { ...doc.campaign, kind } };
+  const next = {
+    ...doc,
+    campaign: { ...(doc.campaign ?? { design: "cover" as const }), kind },
+  };
   if (kind === "classic") return next;
   const current = getLayersForVariant(next, next.active_variant_id);
   const layers = {
