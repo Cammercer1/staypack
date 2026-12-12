@@ -222,6 +222,8 @@ export type SocialPostFocus = { x: number; y: number };
 
 export type SocialCampaign = {
   kind: "listing" | "lease" | "open" | "classic";
+  /** Earlier coordinated posts used the colour panel. */
+  design?: import("../social/artDirection").SocialDesign;
   logoBackground?: "auto" | "dark" | "light";
   date?: string;
   start?: string;

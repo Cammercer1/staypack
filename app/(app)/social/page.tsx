@@ -2,6 +2,7 @@ import { RecentSocialProperties } from "@/components/social/SocialShortcut";
 import Link from "next/link";
 import { Images, Plus } from "lucide-react";
 import { requireAgency } from "@/lib/auth/requireUser";
+import { resolveAgencyLogos } from "@/lib/branding/logos";
 import { ListingThumbnail } from "@/components/listings/ListingThumbnail";
 import {
   listSocialPosts,
@@ -55,6 +56,7 @@ export default async function SocialLibraryPage({
           empty={!result.total}
           colour={agency.primary_colour}
           agency={agency.name}
+          logos={resolveAgencyLogos(agency)}
         />
       )}
       {(result.total > 0 || filtered) && (

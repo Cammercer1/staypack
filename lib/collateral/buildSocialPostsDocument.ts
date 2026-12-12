@@ -113,6 +113,7 @@ export function buildSocialPostsDocument({
     version: "social_posts_v1",
     campaign: {
       kind: listing.listing_purpose === "lease" ? "lease" : "listing",
+      design: "cover",
     },
     type: "social_posts",
     template_id: resolveCollateralTemplateId(agency, collateral),

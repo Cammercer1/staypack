@@ -10,13 +10,78 @@ import {
   useRemoteOptions,
 } from "@/components/str-appraisals/useRemoteOptions";
 import { artworkInk } from "@/lib/branding/contrast";
+import type { ResolvedAgencyLogos } from "@/lib/branding/logos";
+import { artworkAddress } from "@/lib/collateral/social/artDirection";
 import { recordActivity } from "@/lib/social/activity";
 import type { Listing } from "@/lib/types";
 
 type Property = Pick<
   Listing,
-  "id" | "hero_image_url" | "property_address" | "listing_purpose"
+  "id" | "hero_image_url" | "property_address" | "listing_purpose" | "suburb"
 >;
+
+type CoverBrand = {
+  colour: string;
+  agency: string;
+  logos: ResolvedAgencyLogos;
+};
+
+function PropertyCover({
+  colour,
+  agency,
+  logos,
+  property,
+}: CoverBrand & { property?: Property }) {
+  const address = property?.property_address || "Untitled property";
+  const { headline, street } = artworkAddress(address, {
+    address,
+    suburb: property?.suburb ?? "",
+  });
+  const logo = logos.onDark || logos.onLight;
+  return (
+    <div className="relative aspect-[4/3] overflow-hidden bg-neutral-900 text-white">
+      <ListingThumbnail
+        src={property?.hero_image_url ?? "/marketing/property-exterior.webp"}
+        address=""
+        className="h-full w-full rounded-none"
+      />
+      <div className="absolute inset-0 flex flex-col items-start justify-end bg-[linear-gradient(180deg,rgba(0,0,0,0.65),transparent_34%,rgba(0,0,0,0.8))] p-5">
+        {logo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={logo}
+            alt={agency}
+            className={
+              logos.onDark
+                ? "absolute left-5 top-5 h-9 w-24 object-contain object-left"
+                : "absolute left-5 top-0 h-14 w-28 bg-white p-2.5 object-contain"
+            }
+          />
+        ) : (
+          <span className="absolute left-5 top-5 max-w-[70%] truncate text-sm font-semibold">
+            {agency}
+          </span>
+        )}
+        <span className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em]">
+          <span
+            className="h-0.5 w-7"
+            style={{
+              backgroundColor:
+                artworkInk(colour) === "#000000" ? colour : "white",
+            }}
+          />
+          {property?.listing_purpose === "lease" ? "For lease" : "Just listed"}
+        </span>
+        <span className="block w-full truncate text-2xl font-semibold tracking-tight">
+          {property ? headline : "Example property"}
+        </span>
+        {street && (
+          <span className="block w-full truncate text-sm">{street}</span>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function SocialShortcut({
   listingId,
@@ -99,14 +164,9 @@ export function SocialShortcut({
 }
 
 export function RecentSocialProperties({
-  colour,
-  agency,
   empty,
-}: {
-  colour: string;
-  agency: string;
-  empty: boolean;
-}) {
+  ...brand
+}: CoverBrand & { empty: boolean }) {
   const options = useRemoteOptions<Property>(
     "/api/properties",
     "properties",
@@ -133,44 +193,13 @@ export function RecentSocialProperties({
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {ready.map((p) => (
           <SocialShortcut key={p.id} listingId={p.id}>
-            <ListingThumbnail
-              src={p.hero_image_url}
-              address=""
-              className="aspect-[2/1] h-auto w-full rounded-none"
-            />
-            <span className="absolute left-0 top-4 max-w-[75%] truncate bg-white px-3 py-2 text-sm font-bold text-black">
-              {agency}
-            </span>
-            <span
-              className="block p-4"
-              style={{ backgroundColor: colour, color: artworkInk(colour) }}
-            >
-              <span className="text-xs font-bold uppercase tracking-widest">
-                {p.listing_purpose === "lease" ? "For lease" : "Just listed"}
-              </span>
-              <span className="mt-1 block truncate text-lg font-semibold">
-                {p.property_address || "Untitled property"}
-              </span>
-            </span>
+            <PropertyCover property={p} {...brand} />
           </SocialShortcut>
         ))}
         {!ready.length && (
           <>
             <div className="overflow-hidden rounded-xl">
-              <ListingThumbnail
-                src="/marketing/property-exterior.webp"
-                address="Example property"
-                className="aspect-[2/1] h-auto w-full rounded-none"
-              />
-              <div
-                className="p-4"
-                style={{ backgroundColor: colour, color: artworkInk(colour) }}
-              >
-                <p className="text-xs font-bold uppercase tracking-widest">
-                  Just listed
-                </p>
-                <p className="mt-1 text-xl font-bold">{agency}</p>
-              </div>
+              <PropertyCover {...brand} />
             </div>
             <div className="self-center space-y-3 text-sm leading-6">
               <p>

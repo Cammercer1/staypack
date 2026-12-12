@@ -66,6 +66,44 @@ test("first phone download contains the listing photo, including after a swap", 
   expect((await inspect(page, second)).range).toBeGreaterThan(20);
 });
 
+test("designs change the artwork across sizes without altering a custom caption or crop", async ({
+  page,
+}) => {
+  await openEditor(page);
+  const canvas = page.locator("[data-social-canvas]");
+  const photo = canvas.locator("[data-social-photo]").first();
+  await expect(canvas).toHaveAttribute("data-design", "cover");
+  await page.getByRole("tab", { name: "Photos" }).click();
+  await page.getByRole("button", { name: "Use listing photo 2" }).click();
+  const src = await photo.getAttribute("src");
+  await page.getByText("Adjust crop", { exact: true }).click();
+  await page.getByRole("slider", { name: /Horizontal/ }).press("End");
+  await expect(photo).toHaveCSS("object-position", "100% 50%");
+  await page.getByRole("tab", { name: "Post", exact: true }).click();
+  const caption = page.locator("#social-caption");
+  await caption.fill("Meet the team at the property.");
+  for (const name of ["Panel", "Gallery", "Editorial"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect(canvas).toHaveAttribute("data-design", name.toLowerCase());
+    await expect(photo).toHaveAttribute("src", src!);
+    await expect(photo).toHaveCSS("object-position", "100% 50%");
+    await expect(caption).toHaveValue("Meet the team at the property.");
+  }
+  await page.getByRole("button", { name: "Undo last edit" }).click();
+  await expect(canvas).toHaveAttribute("data-design", "gallery");
+  const gallery = await download(page, "Save image");
+  await page.getByRole("button", { name: "Editorial", exact: true }).click();
+  const editorial = await download(page, "Save image");
+  expect(gallery.equals(editorial)).toBe(false);
+  expect((await inspect(page, editorial)).range).toBeGreaterThan(20);
+  await page.getByRole("button", { name: "Review sizes" }).click();
+  await expect(
+    page
+      .getByRole("dialog")
+      .locator('[data-social-canvas][data-design="editorial"]'),
+  ).toHaveCount(3);
+});
+
 test("one inspection time reaches the caption, previews and first ZIP of three sizes", async ({
   page,
 }) => {

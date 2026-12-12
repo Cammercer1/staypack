@@ -20,6 +20,7 @@ import { socialPostContentKey } from "./contentKey";
 import { resolveCollateralGalleryUrls } from "@/lib/listings/collateralImages";
 import { imagePlacement } from "./captureSocialPostPng";
 import { artworkInk } from "@/lib/branding/contrast";
+import { artworkAddress, socialDesigns } from "./artDirection";
 
 const base = createLintRegressionFixtures();
 const images = Array.from(
@@ -44,8 +45,62 @@ const event = {
 } as const;
 
 describe("ready-made posts", () => {
+  it("only separates a suburb already present in the original address", () => {
+    const address = "2/6 Twenty First Avenue, Palm Beach";
+    const place = { address, suburb: "Palm Beach" };
+    expect(artworkAddress(address, place)).toEqual({
+      headline: "Palm Beach",
+      street: "2/6 Twenty First Avenue",
+    });
+    expect(artworkAddress(address, { address, suburb: "" })).toEqual(
+      artworkAddress(address, place),
+    );
+    const extended = "Unit 1, 4–6 Marine Parade, Palm Beach QLD 4221";
+    expect(artworkAddress(extended, { ...place, address: extended })).toEqual({
+      headline: "Palm Beach QLD 4221",
+      street: "Unit 1, 4–6 Marine Parade",
+    });
+    const custom = "3 levels, one unforgettable view";
+    expect(artworkAddress(custom, place)).toEqual({
+      headline: custom,
+      street: "",
+    });
+    expect(
+      artworkAddress("12 Main Street", { ...place, address: "12 Main Street" }),
+    ).toEqual({ headline: "12 Main Street", street: "" });
+  });
+
+  it("keeps photo choices and captions intact when changing artwork", () => {
+    for (const style of socialDesigns) {
+      const next = {
+        ...design,
+        campaign: { ...design.campaign!, design: style },
+      };
+      const saved = updateSocialPostsDocumentSchema.parse(
+        socialSavePayload(next, design),
+      );
+      expect(saved.campaign?.design).toBe(style);
+      expect(suggestedCaption(next)).toEqual(suggestedCaption(design));
+      expect(saved.layers).toBeUndefined();
+      expect(changeOccasion(next, "open").campaign?.design).toBe(style);
+      expect(socialPostContentKey(next) === socialPostContentKey(design)).toBe(
+        style === "cover",
+      );
+      for (const id of SOCIAL_POST_VARIANT_IDS) {
+        expect(saved.variants?.[id]?.background_image_urls).toEqual(
+          design.variants[id].background_image_urls,
+        );
+      }
+    }
+    expect(
+      updateSocialPostsDocumentSchema.safeParse({
+        campaign: { kind: "listing", design: "unrecognised" },
+      }).success,
+    ).toBe(false);
+  });
+
   it("starts with a listing or lease and never guesses an inspection time, price or contact", () => {
-    expect(design.campaign).toEqual({ kind: "listing" });
+    expect(design.campaign).toEqual({ kind: "listing", design: "cover" });
     expect(suggestedCaption(design)).toEqual(
       "Just listed — 1 Test Street\n\nMessage us for more information.",
     );

@@ -1,6 +1,8 @@
 "use client";
 
 import { CalendarDays, Check, RotateCcw } from "lucide-react";
+import type { CSSProperties } from "react";
+import { DesignPicker } from "./DesignPicker";
 import {
   changeOccasion,
   inspectionError,
@@ -17,10 +19,12 @@ import { cn } from "@/lib/utils";
 
 export function PostDetails({
   document: doc,
+  previewStyle,
   onChange,
   lease,
 }: {
   document: SocialPostsDocumentJson;
+  previewStyle: CSSProperties;
   onChange: (change: SocialPostDocumentUpdate) => void;
   lease: boolean;
 }) {
@@ -66,6 +70,13 @@ export function PostDetails({
             : "Wording and visibility apply to all three sizes. Choose photos and adjust the crop for each size."}
         </p>
       </div>
+      {post.kind !== "classic" && (
+        <DesignPicker
+          document={doc}
+          previewStyle={previewStyle}
+          onChoose={(design) => update({ design })}
+        />
+      )}
       {post.kind === "open" && (
         <div className="space-y-2 rounded-xl border border-base-300 bg-base-200/50 p-3">
           <h3 className="flex items-center gap-1.5 text-sm font-semibold">
