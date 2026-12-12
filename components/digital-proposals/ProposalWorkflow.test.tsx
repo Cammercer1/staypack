@@ -218,13 +218,15 @@ it("saves proposal photos with the current revision and page edits, then refresh
   expect(JSON.parse(screen.getByTestId("picker-selection").textContent!).heroImageUrl).toBe(source.availablePhotos[1]);
 });
 
-it("preserves saved gallery order when reopening the photo picker", async () => {
+it("preserves saved frames and gallery order when reopening the photo picker", async () => {
   const source = workspace("ordered-photos");
-  source.draft!.propertyImages = { heroImageUrl: "https://example.com/cover.jpg", gallery: ["https://example.com/front.jpg", "https://example.com/cover.jpg"] };
+  source.draft!.propertyImages = { heroImageUrl: "https://example.com/cover.jpg", gallery: ["https://example.com/front.jpg", "https://example.com/cover.jpg"],
+    frames: [{ imageUrl: "https://example.com/cover.jpg", trim: 20, edge: "bottom", focus: 65 }] };
   mocks.fetch.mockResolvedValueOnce(source);
   render(<ProposalWorkflow reportId="report" stage="proposal" />);
   fireEvent.click(await screen.findByRole("button", { name: "Change cover photo" }));
   expect(JSON.parse(screen.getByTestId("picker-selection").textContent!)).toEqual(source.draft!.propertyImages);
+  expect(screen.getByAltText("Current proposal cover photo").style.minHeight).toBe("125%");
 });
 
 it("keeps the photo picker open on save failure without changing the preview, and allows retry", async () => {

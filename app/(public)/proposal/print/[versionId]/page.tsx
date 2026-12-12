@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { PhotoFrames } from "@/components/digital-proposals/PhotoFrames";
 import { ReportPreview } from "@/components/reports/ReportPreview";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyProposalPrintToken } from "@/lib/digital-proposals/printAccess";
@@ -27,5 +28,7 @@ export default async function ProposalPrintPage({ params, searchParams }: {
   if (listing.error || !listing.data) notFound();
   const snapshot = proposalSnapshotSchema.parse(version.data.final_report_json);
   if (!snapshot.pdfReport) notFound();
-  return <div className="report-print-root print-mode"><ReportPreview report={snapshot.pdfReport} printMode /></div>;
+  return <div className="report-print-root print-mode"><PhotoFrames frames={snapshot.draft.propertyImages?.frames}>
+    <ReportPreview report={snapshot.pdfReport} printMode />
+  </PhotoFrames></div>;
 }

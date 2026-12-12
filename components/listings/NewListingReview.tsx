@@ -1,5 +1,6 @@
 "use client";
 
+import { usePhotoWatermarks } from "@/components/listings/usePhotoWatermarks";
 import { isPropertyProviderDiagnostic } from "@/lib/listings/userFacingPropertyMessages";
 
 import type { UseFormReturn } from "react-hook-form";
@@ -33,6 +34,7 @@ function PropertyPhotos({
 }) {
   const media = draft.scraped_listing_json?.propertyLookup?.media ?? [];
   const photos = media.filter((item) => item.role === "photo");
+  const { marks } = usePhotoWatermarks(photos.map(item => item.url));
   const plans = media.filter((item) => item.role === "floor_plan");
   const selected = draft.selected_image_urls ?? [];
   const dates = [...new Set(photos.map((item) => item.date ?? ""))]
@@ -81,6 +83,7 @@ function PropertyPhotos({
                   loading="lazy"
                   className="h-full w-full object-cover"
                 />
+                {marks.has(item.url) && <span className="absolute bottom-2 left-2 rounded-full bg-black/75 px-2 py-1 text-xs font-medium text-white">Check logo</span>}
                 {picked && (
                   <span className="absolute right-2 top-2 rounded-full bg-primary p-1 text-primary-foreground">
                     <Check className="h-3 w-3" />
@@ -139,6 +142,9 @@ function PropertyPhotos({
           </Button>
         )}
       </div>
+      {marks.size > 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+          Some listing photos may have a watermark. Look for “Check logo” below. You can choose a different photo now or review framing in the proposal.
+        </p>}
       {historical && (
         <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
           <p>

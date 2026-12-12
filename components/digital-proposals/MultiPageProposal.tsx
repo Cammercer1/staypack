@@ -9,6 +9,7 @@ import { resolveTokenText } from "@/lib/digital-proposals/tokens";
 import type { ProposalAttachmentLink } from "@/lib/digital-proposals/workspace";
 import { DigitalProposal, type ProposalTemplateProps } from "./DigitalProposal";
 import { useProposalPageTracking } from "./ProposalTracking";
+import { havenlyAppraisal } from "./havenly/appraisal";
 import { useProposalPreload } from "./useProposalPreload";
 import { PreparedProposalPage } from "./PreparedProposalPage";
 import styles from "./ComparableListings.module.css";
@@ -30,7 +31,7 @@ function EditorialMultiPageProposal({ data, brand, draft, attachments = NO_ATTAC
   attachments?: ProposalAttachmentLink[]; initialPage?: string; publicPath?: string; previewPdfDownload?: boolean; pdfHref?: string;
 }) {
   const pages = useMemo(() => draft.pages.filter(page => page.enabled), [draft.pages]);
-  const havenlyLease = draft.templateId === "havenly-lease" && data.appraisal?.kind === "lease";
+  const havenly = Boolean(havenlyAppraisal(draft.templateId, data.appraisal));
   const [selected, setSelected] = useState(initialPage ?? pages[0]?.id);
   const [contentsOpen, setContentsOpen] = useState(false);
   const proposalRef = useRef<HTMLDivElement>(null);
@@ -51,7 +52,7 @@ function EditorialMultiPageProposal({ data, brand, draft, attachments = NO_ATTAC
   }, [publicPath]);
   const onPrepared = useCallback((id: string) => setMounted(previous => previous.has(id) ? previous : new Set([...previous, id])), []);
   const onError = useCallback((id: string) => { if (requested.current?.id === id) setFailed(true); }, []);
-  const warm = useProposalPreload(data, pages, true, active?.id, onPrepared, onError, havenlyLease);
+  const warm = useProposalPreload(data, pages, true, active?.id, onPrepared, onError, havenly);
   const commit = useCallback((id: string, history: boolean) => {
     if (publicPath && history) window.history.pushState(null, "", pagePath(id));
     requested.current = null;
@@ -117,7 +118,7 @@ function EditorialMultiPageProposal({ data, brand, draft, attachments = NO_ATTAC
   if (!active) return <p className="p-6">Include at least one proposal page.</p>;
   const index = pages.indexOf(active);
   const immersiveCover = fullViewport && active.kind === "hero" && draft.heroLayout === "overlay" && !active.body && index < pages.length - 1;
-  const fillsViewport = (page: typeof active) => !havenlyLease && fullViewport && page.kind === "evidence" && !page.body && pages.indexOf(page) < pages.length - 1;
+  const fillsViewport = (page: typeof active) => !havenly && fullViewport && page.kind === "evidence" && !page.body && pages.indexOf(page) < pages.length - 1;
   const viewportComparables = fillsViewport(active);
   const control = (id: string, label: React.ReactNode, className: string, current = false) => publicPath
     ? <a href={pagePath(id)} onPointerEnter={() => warm(id)} onFocus={() => warm(id)} onClick={event => {
@@ -140,8 +141,8 @@ function EditorialMultiPageProposal({ data, brand, draft, attachments = NO_ATTAC
       {pending && <button type="button" aria-label="Cancel page change" className="-my-2 flex min-h-11 min-w-11 items-center justify-center" onClick={cancelNavigation}><X size={16} /></button>}
     </div>}
     <nav aria-label="Proposal pagination" aria-busy={Boolean(pending)} className={cn(viewportComparables && styles.navigation, "sticky bottom-0 z-20 grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-current/15 bg-(--proposal-bg) px-4 py-3 text-sm", fullViewport && "min-h-[calc(5rem+env(safe-area-inset-bottom))] px-[clamp(1rem,4vw,4rem)] pb-[max(0.75rem,env(safe-area-inset-bottom))]", immersiveCover && "-mt-[calc(5rem+env(safe-area-inset-bottom))] border-transparent bg-transparent text-white")}>
-      {havenlyLease && immersiveCover && <span aria-hidden="true" className="absolute inset-0 -z-10 bg-slate-950/60 backdrop-blur-sm" />}
-      {havenlyLease && <span aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-0.5 origin-left bg-(--proposal-primary)", draft.motion && "motion-safe:transition-transform motion-safe:duration-500")} style={{ transform: `scaleX(${(index + 1) / pages.length})` }} />}
+      {havenly && immersiveCover && <span aria-hidden="true" className="absolute inset-0 -z-10 bg-slate-950/60 backdrop-blur-sm" />}
+      {havenly && <span aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-0.5 origin-left bg-(--proposal-primary)", draft.motion && "motion-safe:transition-transform motion-safe:duration-500")} style={{ transform: `scaleX(${(index + 1) / pages.length})` }} />}
       <div className="justify-self-start">{index > 0 && control(pages[index - 1].id, <><ChevronLeft size={18} aria-hidden="true" /><span className="sr-only @min-[480px]/proposal-navigation:not-sr-only">Previous</span></>, paginationButton)}</div>
       <Dialog open={contentsOpen} onOpenChange={setContentsOpen}>
         <DialogTrigger className={paginationButton} aria-label="Open table of contents">

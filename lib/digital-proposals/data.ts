@@ -91,5 +91,5 @@ export function proposalFromAppraisalReport(report: FinalReportJson, kind: "leas
   const copy = kind === "sales" ? resolveSalesAppraisalCopyDisclaimers(report.copy)
     : havenlyLease ? resolveLeaseAppraisalCopyDisclaimers(report.copy) : report.copy;
   const source = { ...report, copy };
-  return proposalDataSchema.parse({ ...proposalFromReport(source, recipient), version: 2, appraisal: appraisalProposalData(source, kind, havenlyLease) });
+  return proposalDataSchema.parse({ ...proposalFromReport(source, recipient), version: 2, appraisal: appraisalProposalData(source, kind, havenlyLease || (kind === "sales" && templateId === "havenly-sales")) });
 }

@@ -118,6 +118,10 @@ export function installRegressionMocks(fixtures: RegressionFixtures, onRequest: 
     await new Promise((resolve) => window.setTimeout(resolve, 250));
     if (init?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
     onRequest(label);
+    // Keep image analysis in mock sessions on local fixtures, regardless of the source URL.
+    if (url.pathname === "/api/collateral/export-image" && method === "GET") {
+      return original("/marketing/property-exterior.webp", { signal: init?.signal });
+    }
     if (url.pathname === "/api/templates") {
       const templates = getTemplatesForProduct(url.searchParams.get("product") as TemplateProduct).filter((entry) => entry.scope === "platform").map(serializeTemplateForApi);
       return Response.json({ templates, default_template_id: templates[0]?.id });

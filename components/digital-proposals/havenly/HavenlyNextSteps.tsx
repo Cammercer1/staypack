@@ -3,9 +3,10 @@ import { AgentAvatar } from "@/components/settings/AgentAvatar";
 import { agencyContactActions, contactActions, hasAgentContact, type ProposalContactAction } from "@/lib/digital-proposals/contacts";
 import type { ProposalData } from "@/lib/digital-proposals/data";
 import { useProposalTracking } from "../ProposalTracking";
-import styles from "./HavenlyLease.module.css";
+import { saleSteps } from "@/lib/digital-proposals/salesPresentation";
+import styles from "./HavenlyAppraisal.module.css";
 
-const steps = [
+const rentalSteps = [
   ["Walk through your home", "We’ll look at presentation, inclusions and any maintenance to tackle before photography."],
   ["Agree on a leasing plan", "We’ll review the asking rent, lease length and timing together. You’ll see the fees and management agreement before you decide."],
   ["Open the doors", "Once appointed, we’ll prepare the listing, hold inspections and bring you the applications and reference checks for a decision."],
@@ -23,13 +24,15 @@ function ContactLinks({ actions }: { actions: ProposalContactAction[] }) {
   })}</div>;
 }
 
-export function LeaseNextSteps({ data, title, body }: { data: ProposalData; title: string; body: string }) {
+export function HavenlyNextSteps({ data, title, body }: { data: ProposalData; title: string; body: string }) {
+  const selling = data.appraisal?.kind === "sales";
+  const steps = selling ? saleSteps : rentalSteps;
   const hasContact = hasAgentContact(data.agents);
   const agencyActions = hasContact ? [] : agencyContactActions(data.agency);
   return <section className={styles.next}>
     <div className={styles.invite}>
       <p className={styles.eyebrow}>{title}</p>
-      <h1 tabIndex={-1} className={styles.title}>Let’s talk about<br />your property.</h1>
+      <h1 tabIndex={-1} className={styles.title}>{selling ? <>Let’s plan<br />your sale.</> : <>Let’s talk about<br />your property.</>}</h1>
       {body && <p className={styles.copy}>{body}</p>}
       {!hasContact && !agencyActions.length && <p className={styles.intro}>Reply to the person who shared this appraisal to arrange a walk-through.</p>}
       {data.agents.length > 0 && <section className={styles.contacts} aria-label="Your contacts">
@@ -46,7 +49,7 @@ export function LeaseNextSteps({ data, title, body }: { data: ProposalData; titl
       </section>}
     </div>
     <div className={styles.path}>
-      <h2>From appraisal to a new tenant</h2>
+      <h2>{selling ? "From appraisal to market" : "From appraisal to a new tenant"}</h2>
       <ol>{steps.map(([heading, description], i) => <li key={heading}>
         <span aria-hidden="true">0{i + 1}</span>
         <div><h3>{heading}</h3><p>{description}</p></div>

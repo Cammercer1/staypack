@@ -6,10 +6,10 @@ import havenlyLease from "@/lib/digital-proposals/assignments/havenly-lease.json
 import { proposalFromAppraisalReport } from "@/lib/digital-proposals/data";
 import { getLeaseAppraisalPlaygroundReport } from "@/lib/lease-appraisal/leaseAppraisalPlayground";
 import { monthlyToWeekly } from "@/lib/property-market";
-import { LeaseCover } from "./LeaseCover";
+import { HavenlyCover } from "./HavenlyCover";
 import { LeaseEstimate } from "./LeaseEstimate";
 import { LeaseEvidence } from "./LeaseEvidence";
-import { LeaseNextSteps } from "./LeaseNextSteps";
+import { HavenlyNextSteps } from "./HavenlyNextSteps";
 
 const brand = assignmentBrand(assignmentSchema.parse(havenlyLease));
 const track = vi.hoisted(() => vi.fn());
@@ -26,7 +26,7 @@ it("shows one locality and avoids an orphaned recipient line on a general apprai
   const { data } = fixture();
   data.recipient = null;
   const assignment = assignmentSchema.parse(havenlyLease);
-  const { container } = render(<LeaseCover data={data} draft={assignment.defaults} brand={assignmentBrand(assignment)} />);
+  const { container } = render(<HavenlyCover data={data} draft={assignment.defaults} brand={assignmentBrand(assignment)} />);
   expect(screen.getByRole("heading").textContent).toBe("1401/67 Ferny Avenue");
   expect(container.textContent?.match(/Surfers Paradise/g)).toHaveLength(1);
   expect(container.textContent).not.toMatch(/prepared for|guests/i);
@@ -120,14 +120,14 @@ it("matches listings, disclosure and tracked index when navigating in either dir
 
 it("offers only approved business contacts, with an agency fallback and existing click tracking", () => {
   const { data } = fixture();
-  const { rerender } = render(<LeaseNextSteps data={data} title="Next steps" body="Talk to us" />);
+  const { rerender } = render(<HavenlyNextSteps data={data} title="Next steps" body="Talk to us" />);
   expect(screen.getByText(/Reply to the person/)).toBeTruthy();
   data.agency.email = "office@example.com";
-  rerender(<LeaseNextSteps data={data} title="Next steps" body="Talk to us" />);
+  rerender(<HavenlyNextSteps data={data} title="Next steps" body="Talk to us" />);
   expect(screen.queryByText(/Reply to the person/)).toBeNull();
   expect(screen.getByRole("link").textContent).toBe("office@example.com");
   data.agents = [{ name: "Sam", role: "Property manager", phone: "0412345678", email: "", photoUrl: "" }];
-  rerender(<LeaseNextSteps data={data} title="Next steps" body="Talk to us" />);
+  rerender(<HavenlyNextSteps data={data} title="Next steps" body="Talk to us" />);
   expect(screen.queryByText("office@example.com")).toBeNull();
   const link = screen.getByRole("link", { name: "Call Sam" });
   link.addEventListener("click", event => event.preventDefault());

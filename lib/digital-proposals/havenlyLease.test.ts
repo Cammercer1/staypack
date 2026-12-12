@@ -20,7 +20,7 @@ it("uses the reviewed design only for the Havenly rental account", () => {
   expect(assignment.version).toBe(1);
   expect(assignmentBrand(assignment)).toMatchObject({ primary: "#009eca", headingFont: "Manrope, Arial, sans-serif", radius: 0 });
   expect(defaultAssignment({ ...agency, name: "havenly property" }, "lease").defaults.templateId).toBe("appraisal-base");
-  expect(defaultAssignment(havenly, "sales").defaults.templateId).toBe("appraisal-base");
+  expect(defaultAssignment(havenly, "sales").defaults.templateId).toBe("havenly-sales");
   expect(defaultAssignment(havenly, "str").defaults.templateId).toBe("editorial-base");
   expect(validateProposalDraft(assignment.defaults, data).errors).toEqual([]);
   expect(validateProposalDraft(assignment.defaults, proposalFromReport(report)).draft).toBeNull();

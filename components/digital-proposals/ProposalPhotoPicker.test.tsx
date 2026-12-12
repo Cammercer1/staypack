@@ -158,3 +158,60 @@ it("explains when an omitted cover page will keep photos out of the proposal", (
   expect(screen.getByText("Turn on the cover page in Edit pages to show your cover photo.")).toBeTruthy();
   expect(button("Save photos").disabled).toBe(false);
 });
+
+const review = {
+  scanning: false, unchecked: 0,
+  marks: new Map(photos.map(photo => [photo, { corner: "bottom right" as const, trim: 19 }])),
+};
+const permission = () => screen.getByRole("checkbox", { name: /I have permission/ });
+
+it("previews reversible frames and batches only selected matches with permission and explicit save", async () => {
+  const { props } = renderPicker({ review });
+  fireEvent.click(button("Review frames"));
+  fireEvent.click(button("Phone"));
+  fireEvent.change(screen.getByRole("slider", { name: "Horizontal focus" }), { target: { value: "65" } });
+  expect(screen.getByAltText("Framed photo 1").style.objectPosition).toBe("65% 40.5%");
+  expect(button("Use frame").disabled).toBe(true);
+  fireEvent.click(permission());
+  fireEvent.click(screen.getByRole("checkbox", { name: /suggested frames/ }));
+  expect(button("Use 2 frames").disabled).toBe(true);
+  fireEvent.click(permission());
+  fireEvent.click(button("Use 2 frames"));
+  expect(props.onSave).not.toHaveBeenCalled();
+  expect(screen.getByAltText("Property photo 1").style.objectPosition).toBe("65% 40.5%");
+  expect(screen.getByAltText("Property photo 3").style.objectPosition).toBe("");
+  fireEvent.click(button("Make photo 2 the cover"));
+  fireEvent.click(button("Save photos"));
+  await waitFor(() => expect(props.onSave).toHaveBeenCalledWith({
+    heroImageUrl: photos[1], gallery: value.gallery, frames: [
+      { imageUrl: photos[0], edge: "bottom", trim: 19, focus: 65 },
+      { imageUrl: photos[1], edge: "bottom", trim: 19, focus: 50 },
+    ],
+  }));
+});
+
+it("supports manual framing when no mark is detected and drops it on deselection", async () => {
+  const { props } = renderPicker();
+  fireEvent.click(button("Frame photo 2"));
+  fireEvent.change(screen.getByRole("combobox", { name: "Trim from" }), { target: { value: "top" } });
+  fireEvent.change(screen.getByRole("slider", { name: "Minimum trim" }), { target: { value: "15" } });
+  fireEvent.click(permission());
+  fireEvent.click(button("Use frame"));
+  expect(screen.getByAltText("Property photo 2").style.translate).toBe("0 -15%");
+  fireEvent.click(checkbox(2));
+  fireEvent.click(button("Save photos"));
+  await waitFor(() => expect(props.onSave).toHaveBeenCalledWith({ heroImageUrl: photos[0], gallery: [photos[0]] }));
+});
+
+it("allows cancelling a change to a saved frame or restoring the original", async () => {
+  const framed = { ...value, frames: [{ imageUrl: photos[0], edge: "bottom" as const, trim: 15, focus: 70 }] };
+  const { props } = renderPicker({ value: framed, review });
+  fireEvent.click(button("Frame photo 1"));
+  fireEvent.click(button("Reset"));
+  fireEvent.click(button("Back to photos"));
+  await waitFor(() => expect(screen.getByAltText("Property photo 1").style.objectPosition).toBe("70% 42.5%"));
+  fireEvent.click(button("Frame photo 1"));
+  fireEvent.click(button("Remove frame"));
+  fireEvent.click(button("Save photos"));
+  await waitFor(() => expect(props.onSave).toHaveBeenCalledWith(value));
+});

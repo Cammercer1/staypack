@@ -46,3 +46,25 @@ visitor’s illustration. The reviewed rent, selected comparables and published 
 In development, open `/dev/haven-properties/lease-appraisal?view=proposal` for Ferny Avenue.
 Add `&fixture=hamilton` for Hamilton Avenue or use `?view=embedded` for the editor width.
 Both examples use sample contact details and run without a database connection.
+
+## Havenly sales appraisal (sales design version 1)
+
+`havenly-sales.json` is the fallback for Havenly Property’s sales workspace. An existing
+assignment for the same agency and kind takes precedence. The brand, local coverage,
+service photography and founder background use the sources above. The selling methods
+are options for discussion. No sale method, fee or result is assumed.
+
+The chart uses positive, disclosed prices from the selected sold properties. Its shaded
+range is the reviewed appraisal. It opens on the sale nearest the centre of that range.
+Prices for current listings keep their qualifiers and stay out of the chart. Only the
+seller’s browser calculates the cost illustration. Closing the calculator clears it.
+The formal PDF uses the separate frozen report as before. The standalone proposal print
+fallback includes both campaign options and excludes the interactive cost illustration.
+
+Deploy the app and public viewer together. Existing editable appraisals adopt this design
+when the workspace loads. Existing public links keep their frozen versions until republished.
+No database migration or change to the lease or short-term rental assignments is required.
+
+For development, open `/dev/haven-properties/sales-appraisal` for synthetic sales data
+with sample contact details and the Gold Coast playground photos. Use `?fixture=mixed`
+for sold and for-sale records or `?view=embedded` for the editor width.

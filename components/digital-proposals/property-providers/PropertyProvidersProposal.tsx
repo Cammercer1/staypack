@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { selectedPhotoStyle } from "@/lib/digital-proposals/photoFrames";
 import Image from "next/image";
 import { ArrowDown, ArrowRight, Bath, BedDouble, CarFront, ChevronLeft, ChevronRight, Download, List, Mail, Phone, Users, X } from "lucide-react";
 import type { ProposalTemplateProps } from "../DigitalProposal";
@@ -82,6 +83,7 @@ function AgreementPreview({ data, brand }: { data: ProposalData; brand: Proposal
 }
 
 export function PropertyProvidersProposal({ data, brand, draft, initialPage, publicPath, exampleAgreement = false, pdfHref, attachments = [] }: ProposalTemplateProps & { initialPage?: string; publicPath?: string; exampleAgreement?: boolean; pdfHref?: string; attachments?: (ProposalAttachment & { href?: string })[] }) {
+  const frameStyle = selectedPhotoStyle(draft.propertyImages, data.property.heroImageUrl);
   const generic = draft.templateId === "agency-proposal";
   const pages = useMemo(() => draft.pages.filter(page => page.enabled), [draft.pages]);
   const [selected, setSelected] = useState(initialPage ?? pages[0]?.id);
@@ -130,8 +132,8 @@ export function PropertyProvidersProposal({ data, brand, draft, initialPage, pub
   return <div data-theme={generic ? "agency-proposal" : "property-providers"} ref={root} className={`[--primary:var(--color-primary)] ${styles.proposal} ${cover ? styles.coverMode : ""} ${generic ? styles.agency : ""}`} style={proposalBrandStyle(brand)} data-testid="property-providers-proposal">
     <ProposalFonts brand={brand} />
     <header className={styles.header}>{control(pages[0].id, data.agency.logoUrl ? <Image src={data.agency.logoUrl} alt={data.agency.name} width={210} height={50} unoptimized priority className={styles.logo} /> : data.agency.name)}<span className={styles.liveBetter}>{draft.presentation?.tagline ?? (generic ? "" : "Live Better")}</span></header>
-    {cover ? <section className={styles.cover}>
-      {data.property.heroImageUrl && <Image src={data.property.heroImageUrl} alt={data.property.address} fill unoptimized priority sizes="100vw" className={styles.coverImage} />}
+    {cover ? <section className={styles.cover} style={frameStyle && { overflow: "hidden" }}>
+      {data.property.heroImageUrl && <Image src={data.property.heroImageUrl} style={frameStyle} alt={data.property.address} fill unoptimized priority sizes="100vw" className={styles.coverImage} />}
       <div className={styles.coverShade} /><div className={styles.coverContent}><h1 tabIndex={-1}>{data.property.address}</h1><p>{data.property.suburb}, {data.property.state} {data.property.postcode}</p><Features data={data} />{pages[1] && control(pages[1].id, <>View short-term rental appraisal <ArrowRight size={20} /></>, styles.coverButton)}</div>
       <span className={styles.coverCaption}>{draft.presentation?.coverCaption ?? "Short stays · Extended stays · Flexible letting"}</span>
     </section> : <div className={styles.content} key={active.id}>

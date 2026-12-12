@@ -7,11 +7,20 @@ import { MAX_LISTING_AGENTS } from "@/lib/reports/constants";
 import { proposalServiceSchema, serviceTokenTexts } from "./service";
 import { proposalPhotoSelectionSchema } from "./photos";
 
+const sellingMethodSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  headline: z.string().trim().min(1).max(120),
+  process: z.string().trim().min(1).max(400),
+  decision: z.string().trim().min(1).max(400),
+  tradeoff: z.string().trim().min(1).max(400),
+}).strict();
+
 export const proposalPageSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]{1,60}$/),
   kind: z.enum(["hero", "comparison", "forecast", "evidence", "text", "service", "next_steps"]),
   title: z.string().trim().min(1).max(100), body: z.string().max(12000), enabled: z.boolean(),
   service: proposalServiceSchema.optional(),
+  sellingMethods: z.tuple([sellingMethodSchema, sellingMethodSchema]).optional(),
 }).strict().superRefine((page, ctx) => {
   if (page.kind === "service" && !page.service) ctx.addIssue({ code: "custom", path: ["service"], message: "Configure the management service page." });
 });
@@ -30,7 +39,7 @@ export const proposalLinkSchema = z.object({
 }).strict();
 
 export const proposalDraftSchema = z.object({
-  version: z.literal(1), templateId: z.enum(["editorial-base", "property-providers", "agency-proposal", "appraisal-base", "havenly-lease"]), templateVersion: z.literal(1),
+  version: z.literal(1), templateId: z.enum(["editorial-base", "property-providers", "agency-proposal", "appraisal-base", "havenly-lease", "havenly-sales"]), templateVersion: z.literal(1),
   presetId: z.enum(["staypack", "coastal", "studio"]),
   brandOverrides: brandOverridesSchema,
   content: z.object({
@@ -86,7 +95,7 @@ export function refreshProposalDraftDefaults(draft: ProposalDraft): ProposalDraf
       ? "Your rental income potential" : draft.content.comparisonTitle },
     pages: draft.pages.map(page => page.kind === "evidence" && page.title === "Supporting evidence"
     ? { ...page, title: "Comparable listings" }
-    : draft.templateId !== "appraisal-base" && draft.templateId !== "havenly-lease" && page.kind === "comparison" && page.title === "Rental appraisal"
+    : draft.templateId !== "appraisal-base" && draft.templateId !== "havenly-lease" && draft.templateId !== "havenly-sales" && page.kind === "comparison" && page.title === "Rental appraisal"
     ? { ...page, title: "Short-term rental appraisal" } : page) };
 }
 
@@ -115,12 +124,15 @@ export function validateProposalDraft(input: unknown, data: ProposalData) {
   const errors: string[] = [];
   if (parsed.data.templateId === "havenly-lease") {
     if (data.appraisal?.kind !== "lease") errors.push("Choose a rental appraisal for this design.");
+  } else if (parsed.data.templateId === "havenly-sales") {
+    if (data.appraisal?.kind !== "sales") errors.push("Choose a sales appraisal for this design.");
   } else if (data.appraisal && parsed.data.templateId !== "appraisal-base") errors.push("Choose a rental or sales proposal design for this appraisal.");
   if (data.appraisal && parsed.data.pages.some(page => page.enabled && page.kind === "forecast")) errors.push("Forecast pages are available for short-term rental proposals only.");
   errors.push(...Object.entries(parsed.data.content).flatMap(([field, text]) =>
     resolveTokenText(text, data).unknown.map(key => `${field}: unknown token “${key}”`)));
   for (const page of parsed.data.pages) {
-    for (const text of [page.title, page.body, ...(page.service ? serviceTokenTexts(page.service) : [])]) errors.push(...resolveTokenText(text, data).unknown.map(key => `${page.title}: unknown token “${key}”`));
+    const methods = page.sellingMethods?.flatMap(method => Object.values(method)) ?? [];
+    for (const text of [page.title, page.body, ...methods, ...(page.service ? serviceTokenTexts(page.service) : [])]) errors.push(...resolveTokenText(text, data).unknown.map(key => `${page.title}: unknown token “${key}”`));
   }
   return { draft: errors.length ? null : parsed.data, errors };
 }

@@ -6,10 +6,21 @@ import { assetUrlSchema } from "./assets";
 import type { ProposalData } from "./data";
 
 const photoUrlSchema = assetUrlSchema.refine(value => value.trim().length > 0, "Choose a property photo.");
+// imageUrl is a presentation field, rewritten alongside gallery URLs on publication.
+const frameSchema = z.object({
+  imageUrl: photoUrlSchema,
+  edge: z.enum(["top", "bottom"]),
+  trim: z.number().int().min(1).max(35),
+  focus: z.number().int().min(0).max(100),
+}).strict();
 export const proposalPhotoSelectionSchema = z.object({
   heroImageUrl: photoUrlSchema,
   gallery: z.array(photoUrlSchema).min(1, "Select at least one property photo.").max(MAX_LANDING_IMAGES),
+  frames: z.array(frameSchema).max(MAX_LANDING_IMAGES).optional(),
 }).strict().superRefine((selection, ctx) => {
+  if (selection.frames?.some(frame => !selection.gallery.includes(frame.imageUrl))) {
+    ctx.addIssue({ code: "custom", path: ["frames"], message: "Frame only selected property photos." });
+  }
   if (!selection.gallery.includes(selection.heroImageUrl)) ctx.addIssue({ code: "custom", path: ["heroImageUrl"], message: "Include the cover photo in your selected photos." });
 });
 export type ProposalPhotoSelection = z.infer<typeof proposalPhotoSelectionSchema>;

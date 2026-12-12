@@ -1,16 +1,14 @@
 import { useState, type CSSProperties } from "react";
-import { ArrowUpRight, Minus, Plus, X } from "lucide-react";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { proposalBrandStyle } from "@/lib/digital-proposals/brandStyle";
+import { Minus, Plus } from "lucide-react";
 import type { ProposalBrand } from "@/lib/digital-proposals/brand";
-import { useProposalPageVisible } from "../PreparedProposalPage";
 import { formatEvidenceDate } from "@/lib/appraisals/formatEvidenceDate";
 import type { AppraisalProposalData } from "@/lib/digital-proposals/appraisalData";
 import type { ProposalData } from "@/lib/digital-proposals/data";
 import { weeklyToMonthly, rentForPeriod } from "@/lib/property-market";
 import { formatCurrency } from "@/lib/reports/formatters";
-import { LeasePhotography } from "./LeasePhotography";
-import styles from "./HavenlyLease.module.css";
+import { Assessment } from "./Assessment";
+import { PropertyGallery, propertyPhotos } from "./PropertyGallery";
+import styles from "./HavenlyAppraisal.module.css";
 
 type Lease = Extract<AppraisalProposalData, { kind: "lease" }>;
 const periods = { week: "Weekly", month: "Monthly", year: "Annual" };
@@ -78,46 +76,18 @@ function SuburbMarket({ data, market }: { data: ProposalData; market: NonNullabl
   </section>;
 }
 
-function Assessment({ appraisal, address, brand }: { appraisal: Lease; address: string; brand: ProposalBrand }) {
-  const visible = useProposalPageVisible();
-  const { summary, highlights, methodology } = appraisal;
-  if (!summary.trim() && !highlights.length && !methodology.trim()) return null;
-  return <Dialog key={visible ? "visible" : "hidden"}>
-    <DialogTrigger className={styles.readMore}>How we arrived at the estimate <ArrowUpRight size={17} aria-hidden="true" /></DialogTrigger>
-    <DialogContent showCloseButton={false} style={proposalBrandStyle(brand)}
-      className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden rounded-none bg-(--proposal-bg) p-0 font-[family-name:var(--proposal-body)] text-(--proposal-text) sm:max-w-2xl">
-      <div className="flex items-start justify-between gap-3 border-b border-current/15 px-6 py-5 sm:px-8">
-        <div>
-          <DialogTitle className="text-2xl font-medium tracking-tight sm:text-3xl">Our assessment</DialogTitle>
-          <DialogDescription className="mt-2 text-sm text-(--proposal-muted) [overflow-wrap:anywhere]">{address}</DialogDescription>
-        </div>
-        <DialogClose aria-label="Close assessment" className="-mr-2 grid size-11 shrink-0 cursor-pointer place-items-center hover:bg-(--proposal-surface)">
-          <X size={20} aria-hidden="true" />
-        </DialogClose>
-      </div>
-      <div role="region" aria-label="Assessment details" tabIndex={0} className={styles.notes}>
-        {summary && <p>{summary}</p>}
-        {highlights.length > 0 && <ul>{highlights.map((point, i) => <li key={i}>{point}</li>)}</ul>}
-        {methodology && <p className="text-sm text-(--proposal-muted)">{methodology}</p>}
-      </div>
-    </DialogContent>
-  </Dialog>;
-}
-
 export function LeaseEstimate({ data, appraisal, title, brand }: { data: ProposalData; appraisal: Lease; title: string; brand: ProposalBrand }) {
   const [index, setIndex] = useState(0);
-  const { heroImageUrl, gallery, address } = data.property;
-  // Lead with a different view of the property if the agent has chosen one.
-  const photos = [...new Set([...gallery.filter(url => url && url !== heroImageUrl), heroImageUrl].filter(Boolean))];
+  const photos = propertyPhotos(data.property);
   return <section>
     <div className={styles.estimate}>
       <div className={styles.rent}>
         <h1 className={styles.title} tabIndex={-1}>{title}</h1>
         <RentGuide data={data} appraisal={appraisal} />
-        <Assessment appraisal={appraisal} address={address} brand={brand} />
+        <Assessment appraisal={appraisal} address={data.property.address} brand={brand} />
       </div>
-      {photos.length > 0 && <LeasePhotography label="Property photos" index={index} select={setIndex}
-        photos={photos.map((src, i) => ({ src, alt: `${address} · Photo ${i + 1}` }))} />}
+      {photos.length > 0 && <PropertyGallery label="Property photos" index={index} select={setIndex}
+        photos={photos} />}
     </div>
     {appraisal.market && <SuburbMarket data={data} market={appraisal.market} />}
   </section>;

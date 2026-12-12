@@ -93,3 +93,20 @@ it("keeps the existing web and PDF images when a legacy draft has no photo overr
   expect(snapshot.pdfReport?.property).toEqual(context.pdfReport?.property);
   expect(snapshot.draft).not.toHaveProperty("propertyImages");
 });
+
+it("saves and publishes one frame per property photo and rejects conflicting frames", async () => {
+  const context = setup();
+  const frame = { imageUrl: cover, trim: 19, focus: 65, edge: "bottom" as const };
+  const propertyImages = { ...selection, frames: [frame] };
+  const draft = { ...DEFAULT_PROPOSAL_DRAFT, propertyImages };
+  await expect(saveProposal(context, { ...draft, propertyImages: { ...selection, frames: [frame, frame] } }, 1))
+    .rejects.toThrow("single frame");
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  const saved = await saveProposal(context, draft, 1);
+  expect((await loadProposalWorkspace(context)).draft?.propertyImages).toEqual(propertyImages);
+  await publishProposal(context, saved.revision, "source");
+  const frozen = mocks.preserve.mock.calls[0][0] as ProposalSnapshot;
+  expect(frozen.draft.propertyImages).toEqual(propertyImages);
+  expect(frozen.data.property.heroImageUrl).toBe(frame.imageUrl);
+  expect(frozen.pdfReport?.property.hero_image_url).toBe(frame.imageUrl);
+});

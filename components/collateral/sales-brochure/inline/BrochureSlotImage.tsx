@@ -1,5 +1,6 @@
 "use client";
 
+import { usePhotoStyle } from "@/components/digital-proposals/PhotoFrames";
 import { cn } from "@/lib/utils";
 import { resolveBrochureImagePresentation } from "@/lib/collateral/sales-brochure/brochureImageFit";
 import { getListingImageMeta } from "@/lib/listings/listingImageMeta";
@@ -30,6 +31,7 @@ export function BrochureSlotImage({
   showCaption = true,
   listingImageMeta: metaOverride,
 }: Props) {
+  const style = usePhotoStyle(url);
   const contextMeta = useBrochureListingImageMeta();
   const listingImageMeta = metaOverride ?? contextMeta;
   const presentation = resolveBrochureImagePresentation(
@@ -50,7 +52,7 @@ export function BrochureSlotImage({
     />
   ) : (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={url} alt="" className={presentation.imgClassName} />
+    <img style={style} src={url} alt="" className={presentation.imgClassName} />
   );
 
   return (

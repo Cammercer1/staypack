@@ -4,8 +4,8 @@ import type { AppraisalProposalData } from "@/lib/digital-proposals/appraisalDat
 import type { ProposalData } from "@/lib/digital-proposals/data";
 import { rentForPeriod } from "@/lib/property-market";
 import { formatCurrency } from "@/lib/reports/formatters";
-import { LeasePhotography } from "./LeasePhotography";
-import styles from "./HavenlyLease.module.css";
+import { PropertyGallery } from "./PropertyGallery";
+import styles from "./HavenlyAppraisal.module.css";
 
 type Lease = Extract<AppraisalProposalData, { kind: "lease" }>;
 
@@ -28,14 +28,14 @@ export function LeaseEvidence({ data, appraisal, showRange }: {
     {selected ? <>
       <p className={styles.intro}>Select a home to compare its asking rent. The final rent agreed with a tenant may differ.</p>
       <div className={styles.evidence}>
-        <LeasePhotography label="Comparable properties" photos={comparables.map(item => ({ src: item.imageUrl, alt: item.name }))}
+        <PropertyGallery label="Comparable properties" photos={comparables.map(item => ({ src: item.imageUrl, alt: item.name }))}
           index={index} select={setIndex}>
           <div className={styles.caption} data-proposal-comparable={index}>
             <span>{selected.name}</span>
             <p>{price !== null ? <>{rent(price)} <small>per {period}</small></> : "Price not disclosed"}</p>
             {guide && <span>{guide}</span>}
           </div>
-        </LeasePhotography>
+        </PropertyGallery>
         <div className={styles.rows} role="group" aria-label="Choose a comparable rental">
           {comparables.map((item, i) => <button key={item.id} type="button" aria-pressed={i === index} onClick={() => setIndex(i)}>
             <span className={styles.ordinal} aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>

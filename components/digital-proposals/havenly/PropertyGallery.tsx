@@ -1,17 +1,26 @@
+import { usePhotoStyle } from "@/components/digital-proposals/PhotoFrames";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, ImageIcon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
-import styles from "./HavenlyLease.module.css";
+import type { ProposalData } from "@/lib/digital-proposals/data";
+import styles from "./HavenlyAppraisal.module.css";
 
-type Photo = { src: string; alt: string };
+type Photo = { src: string; alt: string; property?: boolean };
 
-/** The active rental can also be selected from the adjacent address list. */
-export function LeasePhotography({ label, photos, index, select, children }: {
+// Lead with a different view of the property if the agent has chosen one.
+export function propertyPhotos({ heroImageUrl, gallery, address }: ProposalData["property"]): Photo[] {
+  const photos = [...new Set([...gallery.filter(url => url && url !== heroImageUrl), heroImageUrl].filter(Boolean))];
+  return photos.map((src, i) => ({ src, property: true, alt: `${address} · Photo ${i + 1}` }));
+}
+
+/** The active comparable can also be selected from the adjacent address list. */
+export function PropertyGallery({ label, photos, index, select, children }: {
   label: string; photos: Photo[]; index: number; select: (index: number) => void; children?: ReactNode;
 }) {
   const [failed, setFailed] = useState<string[]>([]);
   const start = useRef<{ x: number; y: number } | null>(null);
   const current = photos[index];
+  const style = usePhotoStyle(current?.property ? current.src : undefined);
   const multiple = photos.length > 1;
   const move = (step: number) => select((index + step + photos.length) % photos.length);
   if (!current) return null;
@@ -39,7 +48,7 @@ export function LeasePhotography({ label, photos, index, select, children }: {
     }}>
     <div key={index} className={styles.frame}>
       {current.src && !failed.includes(current.src)
-        ? <Image unoptimized fill loading="eager" className={styles.photo} src={current.src} alt={current.alt}
+        ? <Image unoptimized fill loading="eager" className={styles.photo} style={style} src={current.src} alt={current.alt}
             onError={() => setFailed(previous => [...previous, current.src])} />
         : <span className={styles.missing}><ImageIcon size={25} strokeWidth={1.4} aria-hidden="true" />Photo unavailable</span>}
       {children}

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePhotoStyle } from "@/components/digital-proposals/PhotoFrames";
 import { ImageIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ReportImageSlot } from "@/lib/reports/editable/reportImageSlots";
@@ -22,11 +23,13 @@ export function ReportEditableImage({
 }: Props) {
   const { editable, openImagePicker } = useReportEditableContext();
 
+  const style = usePhotoStyle(src);
+
   if (!editable || !src) {
     return (
-      <div className={className}>
+      <div className={cn(className, style && "overflow-hidden")}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={alt} className={imgClassName} />
+        <img style={style} src={src} alt={alt} className={imgClassName} />
       </div>
     );
   }
