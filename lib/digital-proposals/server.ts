@@ -47,7 +47,7 @@ export async function proposalContext(reportId: string, request?: Request) {
   if (kind !== "str" && !context.appraisal.document_json) throw new ProposalError("Review the evidence and prepare this proposal before continuing.", 409);
   const document = kind === "str" ? reportForProposal({ ...context, agencyAgents, editable: true }) : context.appraisal.document_json!;
   const recipient = context.appraisal.recipient_mode === "named" ? context.appraisal.recipient_name : null;
-  const data = kind === "str" ? proposalFromReport(document, recipient) : proposalFromAppraisalReport(document, kind, recipient);
+  const data = kind === "str" ? proposalFromReport(document, recipient) : proposalFromAppraisalReport(document, kind, recipient, assignment.defaults.templateId);
   const pdfReport = buildProposalPdfReport(document, data.recipient?.displayName);
   const availableAgents = proposalAgentOptions(agencyAgents, context.agency.id);
   const availablePhotos = availableProposalPhotos(context.listing, data);

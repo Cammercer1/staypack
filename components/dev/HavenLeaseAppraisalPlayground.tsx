@@ -55,6 +55,9 @@ export function HavenLeaseAppraisalPlayground({ baseReport }: Props) {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <Link href="/dev/haven-properties/lease-appraisal?view=proposal">
+              <Button size="sm">Digital rental proposal</Button>
+            </Link>
             <Link href="/dev/haven-properties">
               <Button variant="outline" size="sm">
                 STR playground

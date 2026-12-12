@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { comparablesByEstimate } from "@/lib/digital-proposals/presentation";
 import type { ProposalData } from "@/lib/digital-proposals/data";
 import type { ProposalPage } from "@/lib/digital-proposals/template";
-import { preloadProposalPage } from "./proposalPageModules";
+import { preloadHavenlyLeasePage, preloadProposalPage } from "./proposalPageModules";
 
 type Task = { key: string; run: (urgent: boolean) => Promise<unknown>; urgent: boolean };
 
@@ -66,26 +66,27 @@ function afterCoverPaint(run: () => void) {
 }
 
 /** Separate code and image queues so slow photos cannot block page preparation. */
-export function useProposalPreload(data: ProposalData, pages: ProposalPage[], enabled: boolean, activePageId = pages.find(page => page.enabled)?.id, onPrepared?: (id: string) => void, onError?: (id: string) => void) {
+export function useProposalPreload(data: ProposalData, pages: ProposalPage[], enabled: boolean, activePageId = pages.find(page => page.enabled)?.id, onPrepared?: (id: string) => void, onError?: (id: string) => void, havenlyLease = false) {
   const queue = useRef<{ modules: ReturnType<typeof preloadQueue>; images: ReturnType<typeof preloadQueue> } | null>(null);
   const callbacks = useRef({ onPrepared, onError });
   useEffect(() => { callbacks.current = { onPrepared, onError }; }, [onPrepared, onError]);
   const tasksForPage = useCallback((page: ProposalPage) => {
     const urls = [
       ...(page.kind === "hero" ? [data.property.heroImageUrl] : []),
-      ...(page.kind === "evidence" ? comparablesByEstimate(data).map(item => item.imageUrl) : []),
+      ...(page.kind === "evidence" ? (havenlyLease && data.appraisal ? data.appraisal.comparables : comparablesByEstimate(data)).map(item => item.imageUrl) : []),
       ...(page.kind === "next_steps" ? data.agents.map(agent => agent.photoUrl) : []),
       ...(page.kind === "service" ? [page.service?.imageUrl ?? ""] : []),
     ].filter(Boolean);
     return {
       modules: [{ key: `module:${page.id}`, run: async () => {
         const owner = queue.current;
-        try { await preloadProposalPage(page.kind); if (queue.current === owner) callbacks.current.onPrepared?.(page.id); }
+        const preload = havenlyLease ? preloadHavenlyLeasePage : preloadProposalPage;
+        try { await preload(page.kind); if (queue.current === owner) callbacks.current.onPrepared?.(page.id); }
         catch (error) { if (queue.current === owner) callbacks.current.onError?.(page.id); throw error; }
       } }],
       images: urls.map(url => ({ key: url, run: (urgent: boolean) => warmImage(url, urgent) })),
     };
-  }, [data]);
+  }, [data, havenlyLease]);
   useEffect(() => {
     if (!enabled) return;
     const current = { modules: preloadQueue(), images: preloadQueue() }; queue.current = current;

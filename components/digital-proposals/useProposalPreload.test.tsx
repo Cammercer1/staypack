@@ -3,10 +3,13 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createProposalFixture } from "@/lib/digital-proposals/fixtures";
 import { DEFAULT_PROPOSAL_PAGES } from "@/lib/digital-proposals/template";
+import { proposalFromAppraisalReport } from "@/lib/digital-proposals/data";
+import { getLeaseAppraisalPlaygroundReport } from "@/lib/lease-appraisal/leaseAppraisalPlayground";
 import { useProposalPreload } from "./useProposalPreload";
 
 const moduleLoad = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-vi.mock("./proposalPageModules", () => ({ preloadProposalPage: moduleLoad }));
+const leaseLoad = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock("./proposalPageModules", () => ({ preloadProposalPage: moduleLoad, preloadHavenlyLeasePage: leaseLoad }));
 const images: { src: string; fetchPriority: string; onload: (() => void) | null; onerror: (() => void) | null }[] = [];
 function fixture() {
   const data = createProposalFixture();
@@ -43,6 +46,19 @@ it("warms page code after the cover paints without waiting for slow images or fe
   expect(images.map(image => image.src)).not.toContain(data.property.heroImageUrl);
   expect(images.map(image => image.src)).not.toContain(data.property.gallery[0]);
   expect(request).not.toHaveBeenCalled();
+});
+
+it("preloads the Havenly lease pages and rental images without loading the STR charts", async () => {
+  const data = proposalFromAppraisalReport(getLeaseAppraisalPlaygroundReport(), "lease", null, "havenly-lease");
+  const pages = DEFAULT_PROPOSAL_PAGES.filter(page => page.kind !== "forecast");
+  const prepared = vi.fn();
+  renderHook(() => useProposalPreload(data, pages, true, "property", prepared, undefined, true));
+  await startBackground();
+  await completeImages();
+  expect(leaseLoad.mock.calls.map(call => call[0])).toEqual(["comparison", "evidence", "next_steps"]);
+  expect(moduleLoad).not.toHaveBeenCalled();
+  expect(prepared).toHaveBeenCalledWith("evidence");
+  expect(images.map(image => image.src)).toContain(data.appraisal!.comparables[0].imageUrl);
 });
 
 it("prioritises an immediate destination before the cover finishes and deduplicates repeated intent", async () => {

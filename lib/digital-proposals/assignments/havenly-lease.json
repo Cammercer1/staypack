@@ -1,0 +1,68 @@
+{
+  "name": "Havenly Property rental proposal",
+  "version": 1,
+  "defaults": {
+    "version": 1,
+    "templateId": "havenly-lease",
+    "templateVersion": 1,
+    "presetId": "studio",
+    "brandOverrides": {
+      "background": "#ffffff",
+      "surface": "#f0f7fa",
+      "text": "#212121",
+      "muted": "#56636a",
+      "primary": "#009eca",
+      "primaryText": "#111111",
+      "chartLtr": "#79868c",
+      "chartMarket": "#007aa3",
+      "chartManaged": "#009eca",
+      "headingFont": "Manrope, Arial, sans-serif",
+      "bodyFont": "Manrope, Arial, sans-serif",
+      "radius": 0
+    },
+    "content": {
+      "title": "{{property.address}}",
+      "introduction": "Rental appraisal",
+      "recipientLine": "prepared for {{recipient.displayName}}",
+      "comparisonTitle": "Your rental potential"
+    },
+    "heroLayout": "overlay",
+    "initialComparisonMode": "annual",
+    "motion": true,
+    "pages": [
+      { "id": "property", "kind": "hero", "title": "Your property", "body": "", "enabled": true },
+      { "id": "appraisal", "kind": "comparison", "title": "Rental estimate", "body": "", "enabled": true },
+      { "id": "evidence", "kind": "evidence", "title": "Comparable rentals", "body": "", "enabled": true },
+      {
+        "id": "service", "kind": "service", "title": "Our management service", "body": "", "enabled": true,
+        "service": {
+          "eyebrow": "Long-term property management",
+          "headline": "Your home.\nThoughtfully managed.",
+          "introduction": "A good tenancy starts well before the keys change hands. We get to know your home, what matters to you and what will make someone want to stay.",
+          "imageUrl": "https://images.zenu.com.au/k4nub6oqpxvgtgr726emy57ox5fx7pom.png",
+          "imageAlt": "Light-filled bedroom overlooking Brisbane",
+          "imageCaption": "At home on the Gold Coast & in Brisbane",
+          "highlights": [
+            { "icon": "strategy", "title": "A strategy for your property", "body": "Whether you plan to move back or keep the home leased, we’ll tailor the asking rent, timing and lease term to your plans." },
+            { "icon": "hospitality", "title": "Finding the right tenant", "body": "We organise viewings, check references and talk you through the applications so you can make an informed choice." },
+            { "icon": "care", "title": "The details taken care of", "body": "We track rent, coordinate repairs and document the condition of your home at entry and during routine inspections." },
+            { "icon": "communication", "title": "Local people. Clear advice.", "body": "When renewal time comes, we’ll review local rents and talk through the options with you and your tenant." }
+          ],
+          "proof": {
+            "value": "15+ years",
+            "label": "of property experience",
+            "body": "Founder Shannyn Laird brings hands-on property management experience and a background in senior leadership to Havenly."
+          }
+        }
+      },
+      {
+        "id": "next-steps", "kind": "next_steps", "title": "Next steps",
+        "body": "When could a tenant move in? Will the home be furnished? Start with those two details and we’ll talk you through the best time to list.",
+        "enabled": true
+      }
+    ],
+    "links": [],
+    "attachmentIds": [],
+    "agentIds": []
+  }
+}
