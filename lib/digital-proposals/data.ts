@@ -1,4 +1,6 @@
+import { resolveLeaseAppraisalCopyDisclaimers } from "@/lib/lease-appraisal/leaseAppraisalDisclaimer";
 import { resolveSalesAppraisalCopyDisclaimers } from "@/lib/sales-appraisal/salesAppraisalDisclaimer";
+import type { ProposalDraft } from "./template";
 import { appraisalProposalDataSchema, appraisalProposalData } from "./appraisalData";
 import { propertyMarketSchema } from "@/lib/property-market/schema";
 import { z } from "zod";
@@ -83,7 +85,11 @@ export { comparablesByEstimate, comparisonRows, managedScenarioLabel } from "./p
 export type { ComparisonMode, ScenarioId } from "./presentation";
 
 /** Typed rental/sales projection; legacy STR projections remain byte-for-byte compatible. */
-export function proposalFromAppraisalReport(report: FinalReportJson, kind: "lease" | "sales", recipient?: string | null): ProposalData {
-  const source = kind === "sales" ? { ...report, copy: resolveSalesAppraisalCopyDisclaimers(report.copy) } : report;
-  return proposalDataSchema.parse({ ...proposalFromReport(source, recipient), version: 2, appraisal: appraisalProposalData(source, kind) });
+export function proposalFromAppraisalReport(report: FinalReportJson, kind: "lease" | "sales", recipient?: string | null, templateId?: ProposalDraft["templateId"]): ProposalData {
+  // Keep other templates’ data and publication fingerprints stable.
+  const havenlyLease = kind === "lease" && templateId === "havenly-lease";
+  const copy = kind === "sales" ? resolveSalesAppraisalCopyDisclaimers(report.copy)
+    : havenlyLease ? resolveLeaseAppraisalCopyDisclaimers(report.copy) : report.copy;
+  const source = { ...report, copy };
+  return proposalDataSchema.parse({ ...proposalFromReport(source, recipient), version: 2, appraisal: appraisalProposalData(source, kind, havenlyLease) });
 }

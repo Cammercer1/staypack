@@ -30,7 +30,7 @@ export const proposalLinkSchema = z.object({
 }).strict();
 
 export const proposalDraftSchema = z.object({
-  version: z.literal(1), templateId: z.enum(["editorial-base", "property-providers", "agency-proposal", "appraisal-base"]), templateVersion: z.literal(1),
+  version: z.literal(1), templateId: z.enum(["editorial-base", "property-providers", "agency-proposal", "appraisal-base", "havenly-lease"]), templateVersion: z.literal(1),
   presetId: z.enum(["staypack", "coastal", "studio"]),
   brandOverrides: brandOverridesSchema,
   content: z.object({
@@ -86,7 +86,7 @@ export function refreshProposalDraftDefaults(draft: ProposalDraft): ProposalDraf
       ? "Your rental income potential" : draft.content.comparisonTitle },
     pages: draft.pages.map(page => page.kind === "evidence" && page.title === "Supporting evidence"
     ? { ...page, title: "Comparable listings" }
-    : draft.templateId !== "appraisal-base" && page.kind === "comparison" && page.title === "Rental appraisal"
+    : draft.templateId !== "appraisal-base" && draft.templateId !== "havenly-lease" && page.kind === "comparison" && page.title === "Rental appraisal"
     ? { ...page, title: "Short-term rental appraisal" } : page) };
 }
 
@@ -113,7 +113,9 @@ export function validateProposalDraft(input: unknown, data: ProposalData) {
   const parsed = proposalDraftSchema.safeParse(input);
   if (!parsed.success) return { draft: null, errors: parsed.error.issues.map(i => `${i.path.join(".")}: ${i.message}`) };
   const errors: string[] = [];
-  if (data.appraisal && parsed.data.templateId !== "appraisal-base") errors.push("Choose a rental or sales proposal design for this appraisal.");
+  if (parsed.data.templateId === "havenly-lease") {
+    if (data.appraisal?.kind !== "lease") errors.push("Choose a rental appraisal for this design.");
+  } else if (data.appraisal && parsed.data.templateId !== "appraisal-base") errors.push("Choose a rental or sales proposal design for this appraisal.");
   if (data.appraisal && parsed.data.pages.some(page => page.enabled && page.kind === "forecast")) errors.push("Forecast pages are available for short-term rental proposals only.");
   errors.push(...Object.entries(parsed.data.content).flatMap(([field, text]) =>
     resolveTokenText(text, data).unknown.map(key => `${field}: unknown token “${key}”`)));

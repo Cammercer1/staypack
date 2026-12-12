@@ -31,3 +31,18 @@ Source notes, reviewed 12 October 2026 (copy is adapted, not quoted):
 
 The service renderer must be deployed before the version 2 assignment is used on another
 environment. No database schema change is needed.
+
+## Havenly rental appraisal (lease design version 1)
+
+`havenly-lease.json` supplies the default for Havenly Property’s lease workspace when there is
+no saved lease assignment. A saved row for this agency and kind takes precedence. If one
+exists, review it before applying these defaults and increment its version. Leave the STR
+and sales rows unchanged. Deploy the app and public viewer together before using this design.
+
+The service page adapts the brand, photo and founder background documented above. The annual
+rent illustration starts at 52 paid weeks. Adjusting the time between tenants changes only the
+visitor’s illustration. The reviewed rent, selected comparables and published PDF stay unchanged.
+
+In development, open `/dev/haven-properties/lease-appraisal?view=proposal` for Ferny Avenue.
+Add `&fixture=hamilton` for Hamilton Avenue or use `?view=embedded` for the editor width.
+Both examples use sample contact details and run without a database connection.
