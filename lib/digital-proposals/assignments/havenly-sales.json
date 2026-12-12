@@ -1,0 +1,88 @@
+{
+  "name": "Havenly Property sales proposal",
+  "version": 1,
+  "defaults": {
+    "version": 1,
+    "templateId": "havenly-sales",
+    "templateVersion": 1,
+    "presetId": "studio",
+    "brandOverrides": {
+      "background": "#ffffff",
+      "surface": "#f0f7fa",
+      "text": "#212121",
+      "muted": "#56636a",
+      "primary": "#009eca",
+      "primaryText": "#111111",
+      "chartLtr": "#79868c",
+      "chartMarket": "#007aa3",
+      "chartManaged": "#009eca",
+      "headingFont": "Manrope, Arial, sans-serif",
+      "bodyFont": "Manrope, Arial, sans-serif",
+      "radius": 0
+    },
+    "content": {
+      "title": "{{property.address}}",
+      "introduction": "Sales appraisal",
+      "recipientLine": "prepared for {{recipient.displayName}}",
+      "comparisonTitle": "Your estimated sale price"
+    },
+    "heroLayout": "overlay",
+    "initialComparisonMode": "annual",
+    "motion": true,
+    "pages": [
+      { "id": "property", "kind": "hero", "title": "Your property", "body": "", "enabled": true },
+      { "id": "appraisal", "kind": "comparison", "title": "Sale price estimate", "body": "", "enabled": true },
+      { "id": "evidence", "kind": "evidence", "title": "Comparable properties", "body": "", "enabled": true },
+      {
+        "id": "service", "kind": "service", "title": "Selling with Havenly", "body": "", "enabled": true,
+        "service": {
+          "eyebrow": "Selling with Havenly",
+          "headline": "Your sale.\nThoughtfully planned.",
+          "introduction": "What made you fall for this home? That’s where we start. We pair what you know about living here with what we hear from buyers on the Gold Coast and in Brisbane.",
+          "imageUrl": "https://images.zenu.com.au/k4nub6oqpxvgtgr726emy57ox5fx7pom.png",
+          "imageAlt": "Light-filled bedroom overlooking Brisbane",
+          "imageCaption": "At home on the Gold Coast & in Brisbane",
+          "highlights": [
+            { "icon": "strategy", "title": "A strategy for your property", "body": "We’ll plan around your next move, from the day you’d like to list to when you need the sale to settle." },
+            { "icon": "hospitality", "title": "A memorable first look", "body": "From the light in the kitchen to the view at dusk, we’ll choose the details to lead with in photos and inspections." },
+            { "icon": "care", "title": "The details taken care of", "body": "If your home is tenanted, we’ll work with your property manager and tenant to plan access, photos and inspections." },
+            { "icon": "communication", "title": "Advice on every offer", "body": "We’ll share buyer feedback and compare each offer’s price, finance conditions and settlement date with you." }
+          ],
+          "proof": {
+            "value": "15+ years",
+            "label": "of property experience",
+            "body": "Founder Shannyn Laird brings hands-on property management experience and a background in senior leadership to Havenly."
+          }
+        }
+      },
+      {
+        "id": "campaign", "kind": "text", "title": "How would you like to sell?", "enabled": true,
+        "body": "A fixed date or room to negotiate? Explore how each approach could fit your plans.",
+        "sellingMethods": [
+          {
+            "name": "Private treaty",
+            "headline": "Room to negotiate.",
+            "process": "Buyers make offers directly through your agent. You can negotiate the price, conditions and settlement date with each buyer.",
+            "decision": "You can accept an offer, counter it or wait. If you’re buying another home, the right settlement date could be worth as much to you as a higher offer.",
+            "tradeoff": "Without a set deadline, the sale can take longer. We’ll agree when to review enquiry, inspections and pricing."
+          },
+          {
+            "name": "Auction",
+            "headline": "A date to work towards.",
+            "process": "A set auction day gives buyers a deadline to inspect the home, review the contract and arrange finance before bidding.",
+            "decision": "You set a confidential reserve before the auction. If bidding falls short, you can choose whether to negotiate with interested buyers.",
+            "tradeoff": "An auction date doesn’t guarantee a sale. We’ll discuss likely bidder interest, auction costs and a plan if the property passes in."
+          }
+        ]
+      },
+      {
+        "id": "next-steps", "kind": "next_steps", "title": "Next steps",
+        "body": "Tell us when you’d like to move and what’s changed since you bought the property. We can start with a walk-through, even if you’re still deciding whether to sell.",
+        "enabled": true
+      }
+    ],
+    "links": [],
+    "attachmentIds": [],
+    "agentIds": []
+  }
+}

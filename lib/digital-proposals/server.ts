@@ -147,6 +147,10 @@ function checkSelectedAgents(context: Context, ids: string[]) {
 function checkSelectedPhotos(context: Context, selection?: ProposalPhotoSelection) {
   if (!selection) return;
   if (new Set(selection.gallery).size !== selection.gallery.length) throw new ProposalError("Include each property photo once.");
+  // Check at write time only. Two source URLs can resolve to one immutable image on publication.
+  if (selection.frames && new Set(selection.frames.map(frame => frame.imageUrl)).size !== selection.frames.length) {
+    throw new ProposalError("Use a single frame for each property photo.");
+  }
   const available = new Set(context.availablePhotos);
   if ([selection.heroImageUrl, ...selection.gallery].some(url => !available.has(url))) {
     throw new ProposalError("A selected property photo is no longer available. Choose photos from this property’s library.");

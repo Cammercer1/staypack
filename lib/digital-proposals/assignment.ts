@@ -3,6 +3,7 @@ import { z } from "zod";
 import { brandFromReport, resolveProposalBrand } from "./brand";
 import { DEFAULT_PROPOSAL_DRAFT, proposalDraftSchema, refreshProposalDraftDefaults, type ProposalDraft } from "./template";
 import type { Agency, FinalReportJson } from "@/lib/types";
+import havenlySales from "./assignments/havenly-sales.json";
 import havenlyLease from "./assignments/havenly-lease.json";
 
 /** Onboarding-owned configuration. Appraisal users choose pages, agents and resources; cover copy and design stay account-owned. */
@@ -12,8 +13,11 @@ export const assignmentSchema = z.object({
 });
 export type ProposalAssignment = z.infer<typeof assignmentSchema>;
 export function defaultAssignment(agency: Agency, kind: WorkspaceAppraisalKind = "str"): ProposalAssignment {
-  // Only the unassigned rental workspace for this agency. A saved assignment always wins.
-  if (kind === "lease" && agency.id === "55e0a778-9604-4725-975f-657cb83b17e2") return assignmentSchema.parse(havenlyLease);
+  // Only unassigned workspaces for this agency. A saved assignment always wins.
+  if (agency.id === "55e0a778-9604-4725-975f-657cb83b17e2") {
+    if (kind === "lease") return assignmentSchema.parse(havenlyLease);
+    if (kind === "sales") return assignmentSchema.parse(havenlySales);
+  }
   if (kind !== "str") return { name: `${agency.name} ${kind === "lease" ? "rental" : "sales"} proposal`, version: 1, defaults: {
     ...DEFAULT_PROPOSAL_DRAFT, templateId: "appraisal-base", heroLayout: "overlay",
     brandOverrides: brandFromReport(agency as unknown as FinalReportJson["agency"]),

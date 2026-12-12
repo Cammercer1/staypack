@@ -1,11 +1,13 @@
+import { selectedPhotoStyle } from "@/lib/digital-proposals/photoFrames";
+import type { ProposalPhotoSelection } from "@/lib/digital-proposals/photos";
 import Image from "next/image";
 import { House, Images } from "lucide-react";
 import type { ProposalData } from "@/lib/digital-proposals/data";
-export function ProposalCoverSummary({ data, onEditPhotos, disabled }: { data: ProposalData; onEditPhotos?: () => void; disabled?: boolean }) {
+export function ProposalCoverSummary({ data, selection, onEditPhotos, disabled }: { data: ProposalData; selection?: ProposalPhotoSelection; onEditPhotos?: () => void; disabled?: boolean }) {
   const photoCount = new Set([data.property.heroImageUrl, ...data.property.gallery].filter(Boolean)).size;
   return <section aria-label="Proposal cover" className="du-card relative isolate min-h-80 min-w-0 overflow-hidden rounded-2xl border border-base-300 bg-neutral text-neutral-content">
     <div className="absolute inset-0 flex items-center justify-center">
-      {data.property.heroImageUrl ? <Image unoptimized src={data.property.heroImageUrl} alt="Current proposal cover photo" fill loading="eager" sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" /> : <House size={48} className="text-neutral-content/35" aria-hidden="true" />}
+      {data.property.heroImageUrl ? <Image unoptimized style={selectedPhotoStyle(selection, data.property.heroImageUrl)} src={data.property.heroImageUrl} alt="Current proposal cover photo" fill loading="eager" sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" /> : <House size={48} className="text-neutral-content/35" aria-hidden="true" />}
     </div>
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-linear-to-b from-neutral/85 via-neutral/5 to-neutral/75" />
     <div className="du-card-body relative justify-between gap-6 p-5 sm:p-6">

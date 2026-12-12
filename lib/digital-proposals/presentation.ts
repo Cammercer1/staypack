@@ -35,3 +35,12 @@ export function comparisonRows(data: ProposalData, mode: ComparisonMode) {
     : mode === "yield" ? value !== null && value > 0 ? row.annual / value * 100 : null
     : mode === "monthly" ? row.annual / 12 : row.annual }));
 }
+
+export function coverStreet(title: string, property: ProposalData["property"]) {
+  const place = [property.suburb, property.state, property.postcode].filter(Boolean).join(" ");
+  // Many listings already include the suburb on the street line.
+  const comma = title.lastIndexOf(",");
+  const suffix = title.slice(comma + 1).trim().toLowerCase();
+  const split = comma > 0 && [property.suburb, place].some(value => value && value.toLowerCase() === suffix);
+  return split ? title.slice(0, comma) : title;
+}

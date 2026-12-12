@@ -59,3 +59,21 @@ it("applies the same cover and ordered gallery to web and PDF without mutating t
   expect(withProposalPhotos(data)).toBe(data);
   expect(withPdfPhotos(pdf)).toBe(pdf);
 });
+
+it("keeps framing tied to the selected photo through draft saves and immutable publication", () => {
+  const frames = [{ imageUrl: second, edge: "bottom", trim: 19, focus: 65 }];
+  const draft = proposalDraftSchema.parse({ ...DEFAULT_PROPOSAL_DRAFT, propertyImages: { ...selection, frames } });
+  const saved = applyAssignment(draft, defaultAssignment(createLintRegressionFixtures().agency));
+  const permanent = "https://assets.test/preserved.jpg";
+  const frozen = replaceProposalImages(saved, new Map([[cover, permanent], [second, permanent]]));
+  expect(proposalDraftSchema.parse(frozen).propertyImages?.frames).toEqual([{ ...frames[0], imageUrl: permanent }]);
+  expect(saved.propertyImages?.frames).toEqual(frames);
+});
+
+it.each([
+  { imageUrl: "https://other.test/frame.jpg" }, { edge: "left" }, { trim: 0 },
+  { trim: 36 }, { focus: -1 }, { focus: 101 }, { focus: 2.5 }, { html: "unexpected" },
+])("rejects invalid or unrelated frames %j", invalid => {
+  const frames = [{ imageUrl: cover, edge: "bottom", trim: 19, focus: 50, ...invalid }];
+  expect(proposalPhotoSelectionSchema.safeParse({ ...selection, frames }).success).toBe(false);
+});

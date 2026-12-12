@@ -5,11 +5,15 @@ import { createProposalFixture } from "@/lib/digital-proposals/fixtures";
 import { DEFAULT_PROPOSAL_PAGES } from "@/lib/digital-proposals/template";
 import { proposalFromAppraisalReport } from "@/lib/digital-proposals/data";
 import { getLeaseAppraisalPlaygroundReport } from "@/lib/lease-appraisal/leaseAppraisalPlayground";
+import { havenlySalesExample } from "@/lib/sales-appraisal/havenlySalesExample";
+import { assignmentSchema } from "@/lib/digital-proposals/assignment";
+import havenlySales from "@/lib/digital-proposals/assignments/havenly-sales.json";
 import { useProposalPreload } from "./useProposalPreload";
 
 const moduleLoad = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const leaseLoad = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-vi.mock("./proposalPageModules", () => ({ preloadProposalPage: moduleLoad, preloadHavenlyLeasePage: leaseLoad }));
+const salesLoad = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock("./proposalPageModules", () => ({ preloadHavenlySalesPage: salesLoad, preloadProposalPage: moduleLoad, preloadHavenlyLeasePage: leaseLoad }));
 const images: { src: string; fetchPriority: string; onload: (() => void) | null; onerror: (() => void) | null }[] = [];
 function fixture() {
   const data = createProposalFixture();
@@ -58,6 +62,17 @@ it("preloads the Havenly lease pages and rental images without loading the STR c
   expect(leaseLoad.mock.calls.map(call => call[0])).toEqual(["comparison", "evidence", "next_steps"]);
   expect(moduleLoad).not.toHaveBeenCalled();
   expect(prepared).toHaveBeenCalledWith("evidence");
+  expect(images.map(image => image.src)).toContain(data.appraisal!.comparables[0].imageUrl);
+});
+
+it("warms sales evidence and the campaign without requesting STR charts", async () => {
+  const data = proposalFromAppraisalReport(havenlySalesExample(), "sales", null, "havenly-sales");
+  const pages = assignmentSchema.parse(havenlySales).defaults.pages;
+  renderHook(() => useProposalPreload(data, pages, true, "property", undefined, undefined, true));
+  await startBackground();
+  await completeImages();
+  expect(salesLoad.mock.calls.map(call => call[0])).toEqual(["comparison", "evidence", "service", "text", "next_steps"]);
+  expect(moduleLoad).not.toHaveBeenCalled();
   expect(images.map(image => image.src)).toContain(data.appraisal!.comparables[0].imageUrl);
 });
 

@@ -1,11 +1,14 @@
 "use client";
 
 import { useId, useMemo, useRef, useState } from "react";
-import { Check, ImageIcon, Loader2, Star, X } from "lucide-react";
+import { Crop, Check, ImageIcon, Loader2, Star, X } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { UnsavedListingGuard } from "@/components/listings/UnsavedListingGuard";
 import type { ProposalPhotoSelection } from "@/lib/digital-proposals/photos";
 import { MAX_LANDING_IMAGES } from "@/lib/listings/collateralImageLimits";
+import type { PhotoReview } from "@/components/listings/usePhotoWatermarks";
+import { photoFrameStyle, type PhotoFrame } from "@/lib/digital-proposals/photoFrames";
+import { PhotoFrameEditor, suggestedFrame } from "./PhotoFrameEditor";
 import { cn } from "@/lib/utils";
 
 const MAX_PHOTOS = MAX_LANDING_IMAGES;
@@ -17,7 +20,8 @@ function initialSelection(value: ProposalPhotoSelection, availablePhotos: string
   if (heroImageUrl && !gallery.includes(heroImageUrl)) gallery.unshift(heroImageUrl);
   const limited = gallery.slice(0, MAX_PHOTOS);
   if (heroImageUrl && !limited.includes(heroImageUrl)) limited[MAX_PHOTOS - 1] = heroImageUrl;
-  return { heroImageUrl, gallery: limited };
+  const frames = value.frames?.filter(frame => limited.includes(frame.imageUrl));
+  return { heroImageUrl, gallery: limited, ...(frames?.length && { frames }) };
 }
 
 export type ProposalPhotoPickerProps = {
@@ -26,15 +30,20 @@ export type ProposalPhotoPickerProps = {
   availablePhotos: string[];
   value: ProposalPhotoSelection;
   onSave: (selection: ProposalPhotoSelection) => Promise<boolean>;
+  review?: PhotoReview;
   disabled?: boolean;
   error?: string;
   coverPageIncluded?: boolean;
 };
 
 /** Mount for each opening so Cancel discards this modal's unsaved choices. */
-export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value, onSave, disabled = false, error, coverPageIncluded = true }: ProposalPhotoPickerProps) {
+export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value, onSave, review, disabled = false, error, coverPageIncluded = true }: ProposalPhotoPickerProps) {
   const [initial] = useState(() => initialSelection(value, availablePhotos));
   const [selection, setSelection] = useState(initial);
+  const [editing, setEditing] = useState<string | null>(null);
+  const frames = selection.frames ?? [];
+  const frameFor = (photo: string) => frames.find(frame => frame.imageUrl === photo);
+  const flagged = selection.gallery.filter(photo => review?.marks.has(photo) && !frameFor(photo));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -44,21 +53,28 @@ export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value
   const photos = useMemo(() => uniquePhotos([...availablePhotos, ...value.gallery, value.heroImageUrl]), [availablePhotos, value.gallery, value.heroImageUrl]);
   const blocked = disabled || saving;
   const full = selection.gallery.length >= MAX_PHOTOS;
-  const dirty = !saved && (selection.heroImageUrl !== initial.heroImageUrl || JSON.stringify(selection.gallery) !== JSON.stringify(initial.gallery));
+  const dirty = !saved && (editing !== null || JSON.stringify(selection) !== JSON.stringify(initial));
   const valid = Boolean(selection.heroImageUrl) && selection.gallery.includes(selection.heroImageUrl) && selection.gallery.length <= MAX_PHOTOS;
 
   function chooseCover(photo: string) {
     if (blocked || pending.current || (full && !selection.gallery.includes(photo))) return;
     setSaveError(null);
-    setSelection(current => ({ heroImageUrl: photo, gallery: current.gallery.includes(photo) ? current.gallery : [...current.gallery, photo] }));
+    setSelection(current => ({ ...current, heroImageUrl: photo, gallery: current.gallery.includes(photo) ? current.gallery : [...current.gallery, photo] }));
   }
 
   function toggleGallery(photo: string) {
     if (blocked || pending.current || photo === selection.heroImageUrl) return;
     setSaveError(null);
-    setSelection(current => ({ ...current, gallery: current.gallery.includes(photo)
-      ? current.gallery.filter(item => item !== photo)
-      : current.gallery.length < MAX_PHOTOS ? [...current.gallery, photo] : current.gallery }));
+    if (selection.gallery.includes(photo)) {
+      updateFrames(frames.filter(frame => frame.imageUrl !== photo), selection.gallery.filter(url => url !== photo));
+    } else if (!full) {
+      setSelection({ ...selection, gallery: [...selection.gallery, photo] });
+    }
+  }
+
+  function updateFrames(next: PhotoFrame[], gallery = selection.gallery) {
+    setSelection({ heroImageUrl: selection.heroImageUrl, gallery, ...(next.length && { frames: next }) });
+    setSaveError(null);
   }
 
   async function save() {
@@ -67,7 +83,7 @@ export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value
     setSaving(true);
     setSaveError(null);
     try {
-      if (await onSave({ heroImageUrl: selection.heroImageUrl, gallery: [...selection.gallery] })) {
+      if (await onSave(structuredClone(selection))) {
         setSaved(true);
         onOpenChange(false);
       } else {
@@ -101,15 +117,38 @@ export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value
               {full && <p id={limitId} className="rounded-lg bg-base-200 px-3 py-2 text-sm">{MAX_PHOTOS}-photo limit reached. Deselect a photo before choosing another.</p>}
               {uniquePhotos(value.gallery).length > MAX_PHOTOS && <p className="text-sm text-base-content/70">Selection reduced to {MAX_PHOTOS} photos, keeping your cover. Review before saving.</p>}
             </div>
+            {review?.scanning && <p className="mb-4 text-sm text-base-content/70">Checking for repeated corner watermarks…</p>}
+            {flagged.length > 0 && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-base-200 p-4">
+              <div className="min-w-40 flex-1">
+                <p className="font-semibold">Possible watermark on {flagged.length} selected {flagged.length === 1 ? "photo" : "photos"}</p>
+                <p className="mt-1 text-xs leading-relaxed text-base-content/70">Use a cleared original if available. Review the suggested crop before saving.</p>
+              </div>
+              <button type="button" disabled={blocked} className="du-btn du-btn-sm min-h-11" onClick={() => setEditing(flagged[0])}><Crop size={16} />Review frames</button>
+            </div>}
+            {Boolean(review?.unchecked) && <p className="mb-4 text-xs text-base-content/70">Couldn’t check every photo. You can still frame selected photos manually.</p>}
+            {frames.length > 0 && <div className="mb-3 flex items-center justify-between gap-3 text-sm">
+              <p>{frames.length} {frames.length === 1 ? "photo" : "photos"} framed for this proposal</p>
+              <button type="button" className="du-btn du-btn-ghost du-btn-sm" disabled={blocked} onClick={() => updateFrames([])}>Clear frames</button>
+            </div>}
             <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:grid-cols-3">
               {photos.map((photo, index) => {
+                const frame = frameFor(photo);
+                const marked = review?.marks.has(photo);
                 const cover = photo === selection.heroImageUrl;
                 const included = selection.gallery.includes(photo);
                 const atLimit = full && !included;
                 return <article key={photo} aria-label={`Photo ${index + 1}`} className={cn("du-card du-card-border min-w-0 overflow-hidden bg-base-100", cover && "border-primary")}>
-                  <figure className="aspect-[4/3] bg-base-200"><PhotoThumbnail src={photo} index={index} /></figure>
+                  <figure className="relative aspect-[4/3] overflow-hidden bg-base-200">
+                    <PhotoThumbnail src={photo} index={index} frame={frame} />
+                    {(marked || frame) && <span className="absolute top-2 left-2 rounded-full bg-black/75 px-2 py-1 text-xs font-medium text-white">{frame ? "Framed" : "Check logo"}</span>}
+                  </figure>
                   <div className="du-card-body gap-2 p-3">
-                    <p className="text-sm font-medium">Photo {index + 1}</p>
+                    <div className="flex min-h-10 flex-wrap items-center justify-between gap-1">
+                      <p className="text-sm font-medium">Photo {index + 1}</p>
+                      {included && <button type="button" disabled={blocked} className="du-btn du-btn-ghost du-btn-sm min-h-10 px-1.5" aria-label={`Frame photo ${index + 1}`} onClick={() => setEditing(photo)}>
+                        <Crop size={15} aria-hidden="true" />{frame ? "Adjust" : "Frame"}
+                      </button>}
+                    </div>
                     <button type="button" disabled={blocked || atLimit} aria-pressed={cover} aria-label={cover ? `Photo ${index + 1} is the cover photo` : `Make photo ${index + 1} the cover`} aria-describedby={atLimit ? limitId : undefined} className={cn("du-btn du-btn-sm min-h-11 h-auto w-full whitespace-normal py-2", cover ? "du-btn-primary" : "du-btn-outline")} onClick={() => chooseCover(photo)}>
                       {cover ? <Check className="size-4 shrink-0" aria-hidden="true" /> : <Star className="size-4 shrink-0" aria-hidden="true" />}{cover ? "Cover photo" : "Make cover"}
                     </button>
@@ -137,14 +176,21 @@ export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value
             </button>
           </div>
         </div>
+        {editing && <PhotoFrameEditor number={photos.indexOf(editing) + 1} src={editing} disabled={blocked} current={frameFor(editing)}
+          mark={review?.marks.get(editing)} onClose={() => setEditing(null)}
+          others={review?.marks.has(editing) ? flagged.filter(url => url !== editing).map(url => suggestedFrame(url, review.marks.get(url))) : []}
+          onApply={changes => {
+            updateFrames([...frames.filter(frame => frame.imageUrl !== editing), ...changes]);
+            setEditing(null);
+          }} />}
       </DialogContent>
     </Dialog>
   </>;
 }
 
-function PhotoThumbnail({ src, index }: { src: string; index: number }) {
+function PhotoThumbnail({ src, index, frame }: { src: string; index: number; frame?: PhotoFrame }) {
   const [failed, setFailed] = useState(false);
   return failed ? <span className="flex h-full w-full items-center justify-center gap-2 p-3 text-sm text-base-content/70"><ImageIcon className="size-4 shrink-0" aria-hidden="true" />Photo unavailable</span>
     // eslint-disable-next-line @next/next/no-img-element
-    : <img src={src} alt={`Property photo ${index + 1}`} loading={index < 3 ? "eager" : "lazy"} onError={() => setFailed(true)} className="h-full w-full object-cover" />;
+    : <img src={src} style={photoFrameStyle(frame)} alt={`Property photo ${index + 1}`} loading={index < 3 ? "eager" : "lazy"} onError={() => setFailed(true)} className="absolute inset-0 h-full w-full object-cover" />;
 }

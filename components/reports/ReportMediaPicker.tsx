@@ -1,5 +1,6 @@
 "use client";
 
+import { usePhotoWatermarks } from "@/components/listings/usePhotoWatermarks";
 import { useEffect, useRef, useState } from "react";
 import { Upload, Eye } from "lucide-react";
 import { toast } from "sonner";
@@ -77,6 +78,7 @@ export function ReportMediaPicker({
   onListingImageMetaChange,
 }: Props) {
   const displayScrapedImages = dedupeImageUrls(scrapedImages);
+  const { marks } = usePhotoWatermarks(displayScrapedImages);
   const importedTotal = rawScrapedCount ?? scrapedImages.length;
   const canUpload = Boolean(reportId || listingId);
   const uploadRef = useRef<HTMLInputElement>(null);
@@ -411,6 +413,9 @@ export function ReportMediaPicker({
         ) : null}
       </div>
 
+      {marks.size > 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+          Some listing photos may have a watermark. Look for “Check logo” below. You can choose a different photo now or review framing in the proposal.
+        </p>}
       {displayScrapedImages.length ? (
         <MediaSection
           title="From listing"
@@ -420,6 +425,7 @@ export function ReportMediaPicker({
               : " photos"
           }`}
           images={displayScrapedImages}
+          marked={marks}
           selected={selected}
           heroImageUrl={heroImageUrl}
           onToggle={toggleImage}
@@ -466,8 +472,10 @@ function MediaSection({
   onToggle,
   onSetHero,
   listingImageMeta,
+  marked,
   onListingImageMetaChange,
 }: {
+  marked?: ReadonlyMap<string, unknown>;
   title: string;
   subtitle: string;
   images: string[];
@@ -521,6 +529,7 @@ function MediaSection({
                   onError={() => setFailed(current => current.includes(image) ? current : [...current,image])}
                   className={cn("aspect-[4/3] w-full", presentation.imgClassName)}
                 />
+                {marked?.has(image) && <span className="absolute bottom-2 left-2 rounded-full bg-black/75 px-2 py-1 text-xs font-medium text-white">Check logo</span>}
                 {isHero ? (
                   <span className="absolute top-2 left-2 rounded-full bg-foreground px-2 py-0.5 text-[10px] font-medium text-background">
                     Cover

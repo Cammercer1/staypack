@@ -177,3 +177,22 @@ describe("proposal print pages", () => {
     expect(sales.body.textContent).toContain("Sold 3 Apr 2026");
   });
 });
+
+it("frames only the selected property images in the cover and photo pages", () => {
+  const snapshot = fixture();
+  const hero = snapshot.data.property.heroImageUrl;
+  const other = "https://assets.example.com/back.jpg";
+  snapshot.data.property.gallery = [hero, other];
+  snapshot.data.comparables = [{ imageUrl: other, name: "Reference", bedrooms: 1, annualRevenue: 50000, distanceM: 100 }];
+  snapshot.draft.propertyImages = {
+    heroImageUrl: hero, gallery: [hero, other], frames: [
+      { imageUrl: hero, focus: 30, trim: 20, edge: "bottom" },
+      { imageUrl: other, focus: 70, trim: 15, edge: "top" },
+    ],
+  };
+  const doc = render(snapshot);
+  expect(doc.querySelector<HTMLImageElement>(".hero img")?.style.minHeight).toBe("125%");
+  expect(doc.querySelector<HTMLImageElement>(".hero img")?.style.objectPosition).toBe("30% 40%");
+  expect(doc.querySelector<HTMLImageElement>('img[alt*="property photo"]')?.style.translate).toBe("0 -15%");
+  expect(doc.querySelector<HTMLImageElement>('img[alt="Reference"]')?.style.minHeight).toBe("");
+});

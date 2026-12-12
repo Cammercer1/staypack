@@ -1,11 +1,20 @@
 import type { ProposalPage } from "@/lib/digital-proposals/template";
 
+export async function preloadHavenlySalesPage(kind: ProposalPage["kind"]) {
+  switch (kind) {
+    case "comparison": await import("./havenly/SalesEstimate"); break;
+    case "evidence": await import("./havenly/SalesEvidence"); break;
+    case "text": await import("./havenly/SalesCampaign"); break;
+    default: await preloadHavenlyLeasePage(kind);
+  }
+}
+
 /** The rental estimate does not use the short-term rental chart library. */
 export async function preloadHavenlyLeasePage(kind: ProposalPage["kind"]) {
   switch (kind) {
     case "comparison": await import("./havenly/LeaseEstimate"); break;
     case "evidence": await import("./havenly/LeaseEvidence"); break;
-    case "next_steps": await import("./havenly/LeaseNextSteps"); break;
+    case "next_steps": await import("./havenly/HavenlyNextSteps"); break;
     default: await preloadProposalPage(kind);
   }
 }

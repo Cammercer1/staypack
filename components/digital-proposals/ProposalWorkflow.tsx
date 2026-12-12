@@ -16,6 +16,7 @@ import { ProposalActivity } from "./ProposalActivity";
 import { ProposalAgentPicker } from "./ProposalAgentPicker";
 import { withProposalAgents } from "@/lib/digital-proposals/agents";
 import { ProposalCoverSummary } from "./ProposalCoverSummary";
+import { usePhotoWatermarks } from "@/components/listings/usePhotoWatermarks";
 import { ProposalPhotoPicker } from "./ProposalPhotoPicker";
 import { withProposalPhotos, type ProposalPhotoSelection } from "@/lib/digital-proposals/photos";
 import { createProposalDraftSaver, mergeSavedProposalDraft, PROPOSAL_AUTOSAVE_DELAY, type SavedProposalDraft } from "./proposalDraftSaver";
@@ -40,6 +41,8 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
   const [customising, setCustomising] = useState(false);
   const [message, setMessage] = useState("");
   const [saveError, setSaveError] = useState("");
+  const photoReview = usePhotoWatermarks(loadedSourceKey === sourceKey
+    ? workspace?.availablePhotos ?? workspace?.data?.property.gallery ?? [] : []);
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
   const [photoPreviewRevision, setPhotoPreviewRevision] = useState(0);
   const [uploading, setUploading] = useState(false);
@@ -142,7 +145,8 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
   if (!workspace?.assignment || !workspace.data || !loaded.current || loadedSourceKey !== sourceKey) return <div role="status" className="p-6">{loadError?.key === sourceKey ? loadError.message : "Loading your proposal…"}</div>;
   const validation = validateProposalDraft(draft, workspace.data);
   const previewData = withProposalPhotos(withProposalAgents(workspace.data, draft.agentIds ?? [], workspace.availableAgents ?? []), draft.propertyImages);
-  const photoSelection = { heroImageUrl: previewData.property.heroImageUrl, gallery: [...new Set([...previewData.property.gallery, previewData.property.heroImageUrl].filter(Boolean))] };
+  const photoSelection = { frames: draft.propertyImages?.frames, heroImageUrl: previewData.property.heroImageUrl, gallery: [...new Set([...previewData.property.gallery, previewData.property.heroImageUrl].filter(Boolean))] };
+  const flagged = photoSelection.gallery.filter(url => photoReview.marks.has(url) && !photoSelection.frames?.some(frame => frame.imageUrl === url));
   const pages = proposalPagesForData(draft.pages, previewData);
   const forecastOmitted = draft.pages.some(page => page.enabled && page.kind === "forecast" && !pages.includes(page));
   const missingYieldValue = !previewData.appraisal && draft.templateId === "editorial-base" && (previewData.property.estimatedValue ?? 0) <= 0;
@@ -161,10 +165,14 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
     {workspace.needsEvidenceReview && <div role="status" className="du-alert du-alert-warning du-alert-soft flex flex-wrap items-center gap-3"><p className="min-w-0 flex-1">Review the updated estimate before publishing. Your shared proposal is unchanged.</p>{onReviewEvidence && <button type="button" className="du-btn du-btn-sm min-h-11" disabled={busy || savingDraft || sharing || disabled} onClick={onReviewEvidence}>Review estimate</button>}</div>}
     {stage === "proposal" && message && !form.formState.isDirty && <p role="status" className="text-sm">{message}</p>}
     {saveError && !photoPickerOpen && !customising && <div role="alert" className="du-alert du-alert-error du-alert-soft flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1">{saveError}</span><button type="button" disabled={busy || disabled} className="du-btn du-btn-sm min-h-11" onClick={() => void save()}>Retry save</button></div>}
-    {photoPickerOpen && <ProposalPhotoPicker open onOpenChange={setPhotoPickerOpen} availablePhotos={workspace.availablePhotos ?? photoSelection.gallery} value={photoSelection} onSave={savePhotos} error={saveError} coverPageIncluded={draft.pages.some(page => page.kind === "hero" && page.enabled)} disabled={busy || sharing || disabled} />}
+    {photoPickerOpen && <ProposalPhotoPicker open review={photoReview} onOpenChange={setPhotoPickerOpen} availablePhotos={workspace.availablePhotos ?? photoSelection.gallery} value={photoSelection} onSave={savePhotos} error={saveError} coverPageIncluded={draft.pages.some(page => page.kind === "hero" && page.enabled)} disabled={busy || sharing || disabled} />}
+    {flagged.length > 0 && <div className="du-alert du-alert-warning du-alert-soft flex flex-wrap items-center gap-3">
+      <p className="min-w-40 flex-1">Possible watermark on {flagged.length} selected {flagged.length === 1 ? "photo" : "photos"}. Check the images before sharing.</p>
+      <button type="button" className="du-btn du-btn-sm min-h-11" disabled={busy || sharing || disabled} onClick={editPhotos}>Review photos</button>
+    </div>}
     {stage === "proposal" && section !== "preview" && <>
       <div className="grid items-start gap-5 lg:grid-cols-2">
-        <ProposalCoverSummary data={previewData} onEditPhotos={editPhotos} disabled={busy || disabled} />
+        <ProposalCoverSummary data={previewData} selection={photoSelection} onEditPhotos={editPhotos} disabled={busy || disabled} />
         <div className="min-w-0 space-y-3">
           <details className="du-collapse du-collapse-arrow border border-base-300">
             <summary className="du-collapse-title font-medium">Proposal agents ({draft.agentIds?.length ?? 0})</summary>
