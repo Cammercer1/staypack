@@ -5,7 +5,10 @@ import {
   normalizeBackgroundLayout,
   resolveBackgroundImageUrls,
 } from "@/lib/collateral/social/backgroundLayout";
-import type { SocialPostBackgroundLayout } from "@/lib/collateral/templates/types";
+import type {
+  SocialPostBackgroundLayout,
+  SocialPostFocus,
+} from "@/lib/collateral/templates/types";
 
 type Props = {
   layout: SocialPostBackgroundLayout | string | undefined;
@@ -13,13 +16,26 @@ type Props = {
   /** @deprecated Use imageUrls */
   imageUrl?: string;
   gapPx?: number;
+  focus?: SocialPostFocus[];
 };
 
-function BackgroundCell({ url }: { url: string }) {
+function position(point?: SocialPostFocus) {
+  return { objectPosition: `${point?.x ?? 50}% ${point?.y ?? 50}%` };
+}
+
+function BackgroundCell({
+  url,
+  point,
+}: {
+  url: string;
+  point?: SocialPostFocus;
+}) {
   return (
     <div className="relative min-h-0 min-w-0 overflow-hidden">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
+        data-social-photo
+        style={position(point)}
         src={url}
         alt=""
         className="absolute inset-0 h-full w-full object-cover"
@@ -34,14 +50,11 @@ export function SocialPostBackground({
   imageUrls,
   imageUrl,
   gapPx = 3,
+  focus,
 }: Props) {
   const layout = normalizeBackgroundLayout(layoutInput);
   const spec = getBackgroundLayoutSpec(layout);
-  const pool = imageUrls?.length
-    ? imageUrls
-    : imageUrl
-      ? [imageUrl]
-      : [];
+  const pool = imageUrls?.length ? imageUrls : imageUrl ? [imageUrl] : [];
   const urls = resolveBackgroundImageUrls({
     layout,
     urls: imageUrls,
@@ -57,6 +70,8 @@ export function SocialPostBackground({
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
+        data-social-photo
+        style={position(focus?.[0])}
         src={urls[0]}
         alt=""
         className="absolute inset-0 h-full w-full object-cover"
@@ -76,7 +91,11 @@ export function SocialPostBackground({
     >
       {urls.map((url, index) =>
         url ? (
-          <BackgroundCell key={`${index}-${url}`} url={url} />
+          <BackgroundCell
+            key={`${index}-${url}`}
+            url={url}
+            point={focus?.[index]}
+          />
         ) : (
           <div key={index} className="min-h-0 bg-muted" />
         ),

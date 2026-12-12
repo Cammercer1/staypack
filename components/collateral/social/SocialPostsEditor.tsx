@@ -1,11 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { CreateAnother } from "@/components/properties/PropertyContext";
+import { PostDetails } from "./PostDetails";
+import { SizeReview } from "./SizeReview";
+import { useSocialOutput } from "./useSocialOutput";
 import {
-  CreateAnother,
-  PropertyContext,
-} from "@/components/properties/PropertyContext";
-import { packageSocialImages } from "@/lib/collateral/social/packageSocialImages";
+  campaignError,
+  hasCampaign,
+  suggestedCaption,
+} from "@/lib/collateral/social/campaign";
+import { recordActivity } from "@/lib/social/activity";
+
 import { socialSavePayload } from "@/lib/collateral/social/savePayload";
 import { useCallback, useMemo, useReducer, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -15,6 +21,11 @@ import {
   Circle,
   Download,
   Eye,
+  Copy,
+  Share2,
+  PanelsTopLeft,
+  LayoutGrid,
+  Pencil,
   Image,
   Loader2,
   MoreHorizontal,
@@ -93,21 +104,27 @@ export function SocialPostsEditor({
   const [savedContent, setSavedContent] = useState(() =>
     socialPostContentKey(document),
   );
-  const [exportError, setExportError] = useState("");
-  const [exportProgress, setExportProgress] = useState("");
+  const output = useSocialOutput(collateral.id, listing, document);
+  const {
+    clear: clearOutput,
+    setProgress: setExportProgress,
+    setError: setExportError,
+  } = output;
+  const [review, setReview] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const retryShare = useRef(false);
   const [retryVariants, setRetryVariants] = useState<SocialPostVariantId[]>([]);
   const operation = useRef(false);
   const preparedImages = useRef(new Map<SocialPostVariantId, Blob>());
   const clearPendingDownloads = useCallback(() => {
     preparedImages.current.clear();
     setRetryVariants([]);
-    setExportProgress("");
-    setExportError("");
-  }, []);
+    clearOutput();
+  }, [clearOutput]);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [editingSection, setEditingSection] = useState<
-    "photos" | "wording" | "branding"
-  >("photos");
+    "post" | "photos" | "wording" | "branding"
+  >("post");
   const dirty = socialPostContentKey(document) !== savedContent;
   const changeDocument = useCallback(
     (update: SocialPostDocumentUpdate) => {
@@ -147,7 +164,7 @@ export function SocialPostsEditor({
     [listing],
   );
 
-  const agencySlice = document.agency;
+  const agencySlice = documentWithLiveBrand.agency;
   const headingFontId =
     agencySlice.heading_font_family || agencySlice.font_family || "fraunces";
   const bodyFontId =
@@ -172,6 +189,18 @@ export function SocialPostsEditor({
     ["--collateral-primary" as string]: agencySlice.primary_colour,
     ...getBrandAdvancedCssVars(brandAdvanced),
   };
+
+  function confirmReplacement() {
+    const saved = collateral.document_json as SocialPostsDocumentJson;
+    const changed =
+      (saved.campaign?.kind ?? "classic") !==
+      (document.campaign?.kind ?? "classic");
+    if (!changed || (saved.campaign && !saved.revision && !saved.exports))
+      return true;
+    return window.confirm(
+      "Replace this property's saved design? You can only keep one design for this property. Cancel to continue editing without saving.",
+    );
+  }
 
   const persistDocument = useCallback(
     async (next: SocialPostsDocumentJson) => {
@@ -224,11 +253,12 @@ export function SocialPostsEditor({
         operation.current = false;
       }
     },
-    [persistDocument],
+    [persistDocument, setExportError],
   );
 
   function handleVariantChange(variantId: SocialPostVariantId) {
     if (operation.current) return;
+    recordActivity("format", "editor", variantId);
     clearPendingDownloads();
     dispatch({
       type: "navigate",
@@ -241,6 +271,9 @@ export function SocialPostsEditor({
   }
 
   async function handleSave() {
+    if (!confirmReplacement()) return;
+    clearPendingDownloads();
+    output.discardFailedSync();
     await saveDocument(document);
   }
 
@@ -256,12 +289,18 @@ export function SocialPostsEditor({
 
     operation.current = true;
     clearPendingDownloads();
+    output.discardFailedSync();
     setGenerating(true);
     try {
       const response = await fetch(
         `/api/collateral/${collateral.id}/generate`,
         {
           method: "POST",
+          headers: {
+            "X-Social-Revision":
+              (collateral.document_json as SocialPostsDocumentJson).revision ??
+              "initial",
+          },
         },
       );
       const payload = await response.json();
@@ -287,7 +326,7 @@ export function SocialPostsEditor({
     }
   }
 
-  async function runExport(
+  async function renderImage(
     variant: SocialPostVariantId,
     savedDocument: SocialPostsDocumentJson,
   ) {
@@ -303,107 +342,68 @@ export function SocialPostsEditor({
       const canvas = await waitForSocialPostExportCanvas(
         () => exportCaptureRootRef.current,
       );
-      const pngBlob = await captureSocialPostPng(canvas, variant);
-      const formData = new FormData();
-      formData.append("variant", variant);
-      formData.append("png", pngBlob, `${variant}.png`);
-
-      const response = await fetch(
-        `/api/collateral/${collateral.id}/export-png`,
-        {
-          method: "POST",
-          body: formData,
-        },
+      return await captureSocialPostPng(canvas, variant);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Please try again.";
+      throw new Error(
+        `Could not prepare ${SOCIAL_POST_FORMATS[variant].label}. ${message}`,
       );
-      const raw = await response.text();
-      let payload: {
-        error?: string;
-        png_url?: string;
-        collateral?: CollateralItem;
-      };
-      try {
-        payload = JSON.parse(raw) as typeof payload;
-      } catch {
-        throw new Error(
-          response.status === 413
-            ? "PNG file is too large to upload"
-            : `Export failed (${response.status})`,
-        );
-      }
-
-      if (!response.ok) {
-        throw new Error(payload.error ?? "Unable to export PNG");
-      }
-
-      const updatedCollateral = payload.collateral;
-      if (!updatedCollateral) {
-        throw new Error("Export succeeded but collateral was not returned");
-      }
-
-      setCollateral(updatedCollateral);
-      const exported = ensureSocialPostsDocument(
-        updatedCollateral.document_json as SocialPostsDocumentJson,
-      );
-      replaceDocument(exported);
-
-      return pngBlob;
     } finally {
       setExportCapture(null);
     }
   }
 
+  function showCorrection() {
+    const titleMissing = coordinated && !document.layers.title.text.trim();
+    setEditingSection(titleMissing ? "wording" : "post");
+    setCompact(true);
+    requestAnimationFrame(() =>
+      controlsRef.current?.scrollIntoView?.({ block: "nearest" }),
+    );
+  }
+
   async function exportVariants(
     variants: SocialPostVariantId[],
     resume = false,
+    share = false,
   ) {
-    if (operation.current) return;
+    if (operation.current || output.syncing) return;
+    const issue = campaignError(document);
+    if (issue) {
+      showCorrection();
+      setExportError(issue);
+      return;
+    }
+    if (!confirmReplacement()) return;
     operation.current = true;
-    if (!resume) preparedImages.current.clear();
+    if (!resume) clearPendingDownloads();
+    output.discardFailedSync();
     setExportingVariant(variants.length === 1 ? variants[0] : "all");
     setExportError("");
     setRetryVariants([]);
     let completed = 0;
+    const previous = preparedImages.current.size;
     try {
       const saved = await persistDocument(document);
       for (const variant of variants) {
         setExportProgress(
-          `Preparing ${variant} image (${completed + 1} of ${variants.length})…`,
+          `Preparing ${variant} image (${previous + completed + 1} of ${previous + variants.length})…`,
         );
-        preparedImages.current.set(variant, await runExport(variant, saved));
+        preparedImages.current.set(variant, await renderImage(variant, saved));
         completed++;
       }
-      const { blob, filename } = await packageSocialImages(
-        listing.property_address ?? "property",
-        preparedImages.current,
-      );
-      const objectUrl = URL.createObjectURL(blob);
-      const link = window.document.createElement("a");
-      link.href = objectUrl;
-      link.download = filename;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 15_000);
-      const count = preparedImages.current.size;
-      setExportProgress(
-        count === 1
-          ? "Image downloaded."
-          : `${count} images downloaded in one ZIP.`,
-      );
+      await output.deliver(saved, preparedImages.current, share);
       preparedImages.current.clear();
-      toast.success(
-        count === 1 ? "Image downloaded" : "All formats downloaded",
-      );
     } catch (error) {
-      setRetryVariants(variants.slice(completed));
-      const count = preparedImages.current.size;
-      setExportProgress(
-        count
-          ? `${count} image${count === 1 ? "" : "s"} prepared. Retry to finish your download.`
-          : "",
+      retryShare.current = share;
+      setRetryVariants(
+        completed === variants.length ? variants : variants.slice(completed),
       );
-      const message =
-        error instanceof Error ? error.message : "Unable to download images";
-      setExportError(message);
-      toast.error(message);
+      setExportProgress("");
+      setExportError(
+        error instanceof Error ? error.message : "Unable to download images",
+      );
+      recordActivity("render_error", "editor");
     } finally {
       setExportingVariant(null);
       operation.current = false;
@@ -413,7 +413,28 @@ export function SocialPostsEditor({
   const busy = saving || generating || exportingVariant != null;
 
   const activeFormat = SOCIAL_POST_FORMATS[activeVariantId];
+  const coordinated = hasCampaign(document);
+  const previewProps = {
+    document: documentWithLiveBrand,
+    activeVariantId,
+    previewStyle,
+    fonts: {
+      heading_font_family: headingFontId,
+      body_font_family: bodyFontId,
+      heading_font_file_url: headingFontFileUrl,
+      body_font_file_url: bodyFontFileUrl,
+    },
+    measureFonts: { headingFontFamily, bodyFontFamily },
+    onVariantChange: handleVariantChange,
+  };
   const editorSections = [
+    {
+      id: "post",
+      label: "Post",
+      icon: PanelsTopLeft,
+      title: "Prepare your post",
+      hint: "",
+    },
     {
       id: "photos",
       label: "Photos",
@@ -436,18 +457,29 @@ export function SocialPostsEditor({
       hint: "Your agency branding, with an optional agent introduction.",
     },
   ] as const;
+  function selectSection(id: typeof editingSection) {
+    setEditingSection(id);
+    setCompact(true);
+    if (window.innerWidth < 1024)
+      requestAnimationFrame(() =>
+        previewRef.current?.scrollIntoView?.({ block: "start" }),
+      );
+  }
   const selectedSection = editorSections.find(
     (section) => section.id === editingSection,
   )!;
 
   return (
-    <div data-theme="staypack-workspace" className="min-w-0 text-base-content">
+    <div
+      data-theme="staypack-workspace"
+      className="min-w-0 text-base-content -mt-5 lg:-mt-7"
+    >
       <UnsavedListingGuard
         dirty={dirty}
         description="Your social post has unsaved changes. Save your draft or download the post before leaving."
       />
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+      <header className="mb-3 flex items-center justify-between gap-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
           <Link
             href="/social"
             aria-label="Back to social media"
@@ -457,18 +489,23 @@ export function SocialPostsEditor({
             <ArrowLeft className="size-4" aria-hidden="true" />
           </Link>
           <div className="min-w-0">
-            <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-              Social posts
+            <h1 className="truncate font-display text-lg font-semibold sm:text-2xl">
+              {listing.property_address || "Social post"}
             </h1>
-            <p className="mt-1 truncate text-sm text-base-content/65">
-              {listing.property_address ?? "Listing"}
-            </p>
+            <Link
+              href={`/social/${collateral.id}/property`}
+              inert={busy}
+              className="inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline"
+            >
+              <Pencil className="size-3" />
+              Edit details/photos
+            </Link>
           </div>
         </div>
-        <div className="flex w-full items-center justify-between gap-3 sm:w-auto">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-3">
           <span
             role="status"
-            className="flex items-center gap-1.5 text-xs text-base-content/65"
+            className="sr-only items-center gap-1.5 text-xs text-base-content/75 md:not-sr-only md:flex"
           >
             {busy ? (
               <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
@@ -491,9 +528,14 @@ export function SocialPostsEditor({
             type="button"
             className="du-btn du-btn-sm du-btn-ghost min-h-11"
             onClick={handleSave}
-            disabled={busy || !dirty}
+            aria-label="Save draft"
+            disabled={busy || output.syncing || !dirty}
           >
-            <Save className="size-4" aria-hidden="true" /> Save draft
+            <Save className="size-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Save draft</span>
+            {dirty && (
+              <span className="size-2 rounded-full bg-primary md:hidden" />
+            )}
           </button>
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -502,7 +544,7 @@ export function SocialPostsEditor({
                   type="button"
                   aria-label="More post actions"
                   className="du-btn du-btn-sm du-btn-ghost du-btn-square min-h-11 min-w-11"
-                  disabled={busy}
+                  disabled={busy || output.syncing}
                 >
                   <MoreHorizontal className="size-5" aria-hidden="true" />
                 </button>
@@ -513,11 +555,14 @@ export function SocialPostsEditor({
                 onClick={() =>
                   void exportVariants([...SOCIAL_POST_VARIANT_IDS])
                 }
-                disabled={busy}
+                disabled={busy || output.syncing}
               >
                 <Download className="size-4" /> Download all 3 formats
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleRegenerate} disabled={busy}>
+              <DropdownMenuItem
+                onClick={handleRegenerate}
+                disabled={busy || output.syncing}
+              >
                 <RefreshCw className="size-4" /> Restore original designs
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -525,34 +570,12 @@ export function SocialPostsEditor({
         </div>
       </header>
 
-      <div inert={busy} className="mb-4">
-        <PropertyContext
-          listing={listing}
-          editHref={`/social/${collateral.id}/property`}
+      {review && (
+        <SizeReview
+          preview={previewProps}
+          onClose={() => setReview(false)}
+          onExport={(sizes) => void exportVariants(sizes)}
         />
-      </div>
-      {exportProgress && (
-        <p role="status" className="mb-4 text-sm text-base-content/65">
-          {exportProgress}
-        </p>
-      )}
-      {exportError && (
-        <div
-          role="alert"
-          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-error p-4 text-sm text-error-content"
-        >
-          <p>{exportError}</p>
-          {retryVariants.length > 0 && (
-            <button
-              type="button"
-              className="du-btn du-btn-sm min-h-11"
-              disabled={busy}
-              onClick={() => void exportVariants(retryVariants, true)}
-            >
-              Retry remaining downloads
-            </button>
-          )}
-        </div>
       )}
       {saveError ? (
         <div
@@ -580,24 +603,29 @@ export function SocialPostsEditor({
         <section
           ref={previewRef}
           aria-label="Post preview"
-          className="scroll-mt-20 min-w-0 self-start overflow-hidden rounded-t-2xl border-b border-base-300 lg:sticky lg:top-6 lg:rounded-l-2xl lg:rounded-tr-none lg:border-b-0"
+          className="sticky top-16 z-10 min-w-0 max-lg:[@media(max-height:700px)]:static scroll-mt-16 self-start overflow-hidden rounded-t-2xl border-b border-base-300 bg-base-100 lg:top-4 lg:rounded-l-2xl lg:rounded-tr-none lg:border-b-0"
         >
-          <div className="flex items-center justify-between border-b border-base-300 px-4 py-2 sm:px-6">
-            <div>
-              <h2 className="text-sm font-semibold">Your post</h2>
-              <p className="text-xs text-base-content/60">
-                Ready-made. Make it yours.
-              </p>
-            </div>
+          <div className="flex items-center justify-between border-b border-base-300 px-2 sm:px-4">
+            <button
+              type="button"
+              className="du-btn du-btn-sm du-btn-ghost min-h-11 text-xs sm:text-sm"
+              onClick={() => setReview(true)}
+              disabled={busy || output.syncing}
+            >
+              <LayoutGrid className="size-4" />
+              Review sizes
+            </button>
             <div className="flex gap-1" role="group" aria-label="Edit history">
               <button
                 type="button"
-                className="du-btn du-btn-sm du-btn-ghost min-h-11 lg:hidden"
-                onClick={() =>
-                  controlsRef.current?.scrollIntoView({ block: "start" })
-                }
+                className="du-btn du-btn-sm du-btn-ghost min-h-11 px-2 lg:hidden"
+                onClick={() => {
+                  setCompact(!compact);
+                  previewRef.current?.scrollIntoView?.({ block: "start" });
+                }}
               >
-                <Type className="size-4" aria-hidden="true" /> Edit
+                <Eye className="size-4" />
+                {compact ? "Preview" : "Edit"}
               </button>
               <button
                 type="button"
@@ -627,32 +655,27 @@ export function SocialPostsEditor({
               </button>
             </div>
           </div>
-          <div className="h-[min(55dvh,30rem)] min-h-72 lg:h-[min(72dvh,48rem)] lg:min-h-[28rem]">
-            <SocialPostPreviewStage
-              document={documentWithLiveBrand}
-              activeVariantId={activeVariantId}
-              previewStyle={previewStyle}
-              fonts={{
-                heading_font_family: headingFontId,
-                body_font_family: bodyFontId,
-                heading_font_file_url: headingFontFileUrl,
-                body_font_file_url: bodyFontFileUrl,
-              }}
-              measureFonts={{ headingFontFamily, bodyFontFamily }}
-              onVariantChange={handleVariantChange}
-            />
+          <div
+            className={cn(
+              compact
+                ? "h-[clamp(14rem,34svh,17rem)]"
+                : "h-[clamp(13rem,calc(100svh-18rem),28rem)]",
+              "lg:h-[clamp(20rem,calc(100dvh-15rem),46rem)]",
+            )}
+          >
+            <SocialPostPreviewStage {...previewProps} />
           </div>
         </section>
 
         <aside
           ref={controlsRef}
           aria-label="Customize post"
-          className="scroll-mt-20 min-w-0 lg:border-l lg:border-base-300"
+          className="max-lg:[&_:is(input,textarea,button,summary)]:scroll-mt-[min(28rem,52svh)] [&_:is(input,textarea,button,summary)]:scroll-mb-28 scroll-mt-20 min-w-0 lg:border-l lg:border-base-300"
         >
           <div
             role="tablist"
             aria-label="Customize your post"
-            className="grid grid-cols-3 border-b border-base-300 px-3 pt-2"
+            className="grid grid-cols-4 border-b border-base-300 px-1"
           >
             {editorSections.map(({ id, label, icon: Icon }, index) => (
               <button
@@ -663,33 +686,37 @@ export function SocialPostsEditor({
                 aria-controls={`social-panel-${id}`}
                 aria-selected={editingSection === id}
                 tabIndex={editingSection === id ? 0 : -1}
-                onClick={() => setEditingSection(id)}
+                onClick={() => selectSection(id)}
                 onKeyDown={(event) => {
                   const next =
                     event.key === "ArrowRight"
-                      ? (index + 1) % 3
+                      ? (index + 1) % editorSections.length
                       : event.key === "ArrowLeft"
-                        ? (index + 2) % 3
+                        ? (index + editorSections.length - 1) %
+                          editorSections.length
                         : event.key === "Home"
                           ? 0
                           : event.key === "End"
-                            ? 2
+                            ? editorSections.length - 1
                             : null;
                   if (next == null) return;
                   event.preventDefault();
-                  setEditingSection(editorSections[next].id);
+                  selectSection(editorSections[next].id);
                   window.document
                     .getElementById(`social-tab-${editorSections[next].id}`)
                     ?.focus();
                 }}
                 className={cn(
-                  "flex min-h-14 items-center justify-center gap-2 border-b-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-primary",
+                  "flex min-h-12 items-center justify-center gap-1 border-b-2 text-xs sm:text-sm lg:text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-primary",
                   editingSection === id
                     ? "border-primary text-primary"
-                    : "border-transparent text-base-content/60 hover:text-base-content",
+                    : "border-transparent text-base-content/75 hover:text-base-content",
                 )}
               >
-                <Icon className="size-4" aria-hidden="true" />
+                <Icon
+                  className="hidden size-3.5 sm:inline"
+                  aria-hidden="true"
+                />
                 {label}
               </button>
             ))}
@@ -699,71 +726,183 @@ export function SocialPostsEditor({
             id={`social-panel-${editingSection}`}
             aria-labelledby={`social-tab-${editingSection}`}
             tabIndex={0}
-            className="p-4 outline-offset-[-2px] sm:p-6"
+            className="p-4 outline-offset-[-2px] sm:p-5"
           >
-            <h2 className="text-lg font-semibold tracking-tight">
-              {selectedSection.title}
-            </h2>
-            <p className="mt-1 text-sm leading-relaxed text-base-content/65">
-              {selectedSection.hint}
-            </p>
-            <div className="my-5 flex flex-wrap items-center gap-2 text-xs text-base-content/65">
-              <span className="du-badge du-badge-sm du-badge-outline">
-                {activeFormat.label}
-              </span>{" "}
-              Photos & styling for this format
-            </div>
-            {editingSection !== "photos" ? (
-              <p className="mb-4 text-xs leading-relaxed text-base-content/65">
-                {editingSection === "wording"
-                  ? "Text and property details update all 3 formats. Show/hide and layout choices apply only to this format."
-                  : "Agent contact details update all 3 formats. Logo and appearance choices apply only to this format."}
-              </p>
-            ) : null}
-            <SocialPostLayerPanel
-              document={documentWithLiveBrand}
-              listing={listing}
-              backgroundOptions={backgroundOptions}
-              onChange={changeDocument}
-              section={editingSection}
-            />
+            {editingSection === "post" ? (
+              <PostDetails
+                document={documentWithLiveBrand}
+                lease={listing.listing_purpose === "lease"}
+                onChange={(change) => {
+                  setCompact(true);
+                  changeDocument(change);
+                }}
+              />
+            ) : (
+              <>
+                <h2 className="text-lg font-semibold tracking-tight">
+                  {selectedSection.title}
+                </h2>
+                <p className="mt-1 text-sm leading-relaxed text-base-content/75">
+                  {selectedSection.hint}
+                </p>
+                <div className="my-3 flex flex-wrap items-center gap-2 text-xs text-base-content/75">
+                  <span className="du-badge du-badge-sm du-badge-outline">
+                    {activeFormat.label}
+                  </span>{" "}
+                  {coordinated && editingSection !== "photos"
+                    ? "Shared across all sizes"
+                    : "Photos & styling for this format"}
+                </div>
+                {editingSection !== "photos" && !coordinated ? (
+                  <p className="mb-4 text-xs leading-relaxed text-base-content/75">
+                    {editingSection === "wording"
+                      ? "Text and property details update all 3 formats. Show/hide and layout choices apply only to this format."
+                      : "Agent contact details update all 3 formats. Logo and appearance choices apply only to this format."}
+                  </p>
+                ) : null}
+                <SocialPostLayerPanel
+                  document={documentWithLiveBrand}
+                  listing={listing}
+                  backgroundOptions={backgroundOptions}
+                  onChange={changeDocument}
+                  section={editingSection}
+                />
+              </>
+            )}
           </div>
         </aside>
       </fieldset>
 
       {!busy && (
-        <div className="mt-6">
+        <div
+          className="mt-6 [&_a]:scroll-mb-32"
+          onFocus={(event) =>
+            event.target.scrollIntoView?.({ block: "nearest" })
+          }
+        >
           <CreateAnother listingId={listing.id} />
         </div>
       )}
 
-      <footer className="sticky bottom-0 z-20 -mx-1 mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-base-300 bg-base-100 px-1 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:mx-0 sm:rounded-xl sm:border sm:px-5">
-        <div className="hidden sm:block">
-          <p className="text-sm font-medium">Looking good?</p>
-          <p className="text-xs text-base-content/65">
-            Download saves your edits, too.
-          </p>
+      <footer className="sticky bottom-0 z-20 -mx-1 mt-3 space-y-2 border-t border-base-300 bg-base-100 px-1 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:mx-0 sm:rounded-xl sm:border sm:px-4">
+        {output.error && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-error/10 p-2 text-sm"
+          >
+            <p>{output.error}</p>
+            {retryVariants.length > 0 && (
+              <button
+                className="du-btn du-btn-sm"
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void exportVariants(retryVariants, true, retryShare.current)
+                }
+              >
+                Retry remaining downloads
+              </button>
+            )}
+          </div>
+        )}
+        {output.syncError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-warning/15 p-2 text-sm"
+          >
+            <p>Library sync failed. {output.syncError}</p>
+            <button
+              className="du-btn du-btn-sm min-h-11"
+              type="button"
+              disabled={busy}
+              onClick={() => void output.sync()}
+            >
+              Retry sync
+            </button>
+          </div>
+        )}
+        <div
+          aria-live="polite"
+          className="flex flex-wrap items-center gap-x-3 text-xs empty:hidden"
+        >
+          {output.progress && <span>{output.progress}</span>}
+          {output.syncing && <span>Syncing to library…</span>}
         </div>
-        <button
-          type="button"
-          className="du-btn du-btn-sm du-btn-ghost min-h-11 sm:hidden"
-          onClick={() => previewRef.current?.scrollIntoView({ block: "start" })}
-        >
-          <Eye className="size-4" aria-hidden="true" /> Preview
-        </button>
-        <button
-          type="button"
-          className="du-btn du-btn-primary min-h-12 px-5"
-          onClick={() => void exportVariants([activeVariantId])}
-          disabled={busy}
-        >
-          {exportingVariant ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Download className="size-4" aria-hidden="true" />
+        <div className="flex items-center gap-1 sm:gap-2">
+          <button
+            type="button"
+            className="du-btn du-btn-sm min-h-11 flex-1 min-w-0 px-1 max-sm:whitespace-normal text-xs sm:flex-none sm:px-4 sm:text-sm"
+            disabled={
+              busy ||
+              !(document.campaign?.caption ?? suggestedCaption(document)).trim()
+            }
+            onClick={() => {
+              if (campaignError(document)) showCorrection();
+              void output.copyCaption();
+            }}
+          >
+            {output.copied ? (
+              <Check className="size-4" />
+            ) : (
+              <Copy className="hidden size-4 sm:block" />
+            )}
+            {output.copied ? "Copied" : "Copy caption"}
+          </button>
+          <div className="hidden flex-1 text-center text-xs text-base-content/75 lg:block">
+            Downloading saves your draft
+          </div>
+          <button
+            type="button"
+            className="du-btn du-btn-sm min-h-11 px-2 text-xs sm:ml-auto sm:px-4 sm:text-sm"
+            disabled={busy || output.syncing}
+            onClick={() => void exportVariants([...SOCIAL_POST_VARIANT_IDS])}
+          >
+            <span className="hidden sm:inline">Download all 3</span>
+            <span className="sm:hidden">ZIP · 3</span>
+          </button>
+          {output.shareSupported && (
+            <button
+              type="button"
+              className={cn(
+                "du-btn du-btn-sm min-h-11 min-w-11 px-1 sm:px-3",
+                output.shareFile && "du-btn-primary",
+              )}
+              aria-label={output.shareFile ? "Share now" : "Prepare to share"}
+              disabled={busy || (!output.shareFile && output.syncing)}
+              onClick={() =>
+                output.shareFile
+                  ? void output.shareNow()
+                  : void exportVariants([activeVariantId], false, true)
+              }
+            >
+              <Share2 className="size-4" />
+              <span
+                className={
+                  output.shareFile ? "text-xs sm:text-sm" : "hidden sm:inline"
+                }
+              >
+                {output.shareFile ? "Share now" : "Share"}
+              </span>
+            </button>
           )}
-          {exportingVariant ? "Preparing…" : "Download post"}
-        </button>
+          <button
+            type="button"
+            aria-label="Save image"
+            className={cn(
+              "du-btn min-h-11 flex-1 min-w-0 max-sm:whitespace-normal px-1 text-xs sm:flex-none sm:px-5 sm:text-sm",
+              !output.shareFile && "du-btn-primary",
+            )}
+            onClick={() => void exportVariants([activeVariantId])}
+            disabled={busy || output.syncing}
+          >
+            {exportingVariant ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Download className="hidden size-4 sm:block" />
+            )}
+            {exportingVariant ? "Preparing…" : "Save image"}
+          </button>
+        </div>
       </footer>
 
       <div

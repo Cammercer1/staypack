@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
+import { CampaignCanvas } from "./CampaignCanvas";
+import { hasCampaign } from "@/lib/collateral/social/campaign";
 import type { SocialPostVariantId } from "@/lib/collateral/social/formats";
-import { getSocialPostFormat } from "@/lib/collateral/social/formats";
 import {
   getAgentBlockDimensions,
   normalizeAgentLayout,
@@ -15,7 +16,6 @@ import {
 } from "@/lib/collateral/social/presetPlacement";
 import {
   normalizeAgentScale,
-  normalizeLogoScale,
   normalizeTextAlign,
 } from "@/lib/collateral/social/layerScale";
 import { computePresetLayout } from "@/lib/collateral/social/presetPlacement";
@@ -46,7 +46,6 @@ export function SocialPostCanvas({
   previewHeight,
   fonts,
 }: Props) {
-  const format = getSocialPostFormat(variantId);
   const variant = document.variants[variantId];
   const { agency, agent } = document;
   const layers = useMemo(
@@ -63,7 +62,10 @@ export function SocialPostCanvas({
     [document.listing, layers.features],
   );
 
-  const textCorner = normalizeCorner(layers.title.block_placement, "bottom_left");
+  const textCorner = normalizeCorner(
+    layers.title.block_placement,
+    "bottom_left",
+  );
   const hasText =
     layers.title.enabled ||
     (layers.subcopy.enabled && layers.subcopy.text.trim()) ||
@@ -148,6 +150,18 @@ export function SocialPostCanvas({
     });
   }, [agency.primary_colour, layers.logo.colour, layers.logo.placement]);
 
+  if (hasCampaign(document)) {
+    return (
+      <CampaignCanvas
+        document={document}
+        variantId={variantId}
+        width={previewWidth}
+        height={previewHeight}
+        layers={layers}
+      />
+    );
+  }
+
   return (
     <div
       data-social-canvas
@@ -158,10 +172,12 @@ export function SocialPostCanvas({
         layout={variant?.background_layout}
         imageUrls={variant?.background_image_urls}
         imageUrl={variant?.background_image_url}
+        focus={variant.focus}
       />
 
       {showTopScrim ? (
         <div
+          data-scrim="top"
           className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-[45%]"
           style={{
             background:
@@ -172,6 +188,7 @@ export function SocialPostCanvas({
 
       {showBottomScrim ? (
         <div
+          data-scrim="bottom"
           className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-[45%]"
           style={{
             background:
@@ -238,20 +255,20 @@ export function SocialPostCanvas({
             height: layout.agent.height,
           }}
         >
-              <SocialPostAgentBlock
-                agent={agent}
-                placement={normalizeAgentPlacement(
-                  agentLayer.placement,
-                  "bottom_left",
-                )}
-                layout={normalizeAgentLayout(agentLayer.layout)}
-                avatarShape={normalizeAvatarShape(agentLayer.avatar_shape)}
-                avatarSize={agentBlockMetrics.avatarSize}
-                innerGapPx={agentBlockMetrics.innerGapPx}
-                variantId={variantId}
-                primaryColour={agency.primary_colour}
-                blockStyle={resolveAgentBlockStyle(agency, agentLayer)}
-              />
+          <SocialPostAgentBlock
+            agent={agent}
+            placement={normalizeAgentPlacement(
+              agentLayer.placement,
+              "bottom_left",
+            )}
+            layout={normalizeAgentLayout(agentLayer.layout)}
+            avatarShape={normalizeAvatarShape(agentLayer.avatar_shape)}
+            avatarSize={agentBlockMetrics.avatarSize}
+            innerGapPx={agentBlockMetrics.innerGapPx}
+            variantId={variantId}
+            primaryColour={agency.primary_colour}
+            blockStyle={resolveAgentBlockStyle(agency, agentLayer)}
+          />
         </div>
       ) : null}
 
@@ -268,6 +285,11 @@ export function SocialPostCanvas({
           {logoPresentation.mode === "mask" ? (
             <div
               className="h-full w-full drop-shadow-md"
+              data-logo-src={agency.logo_url}
+              data-logo-tone={logoPresentation.backgroundColour}
+              data-logo-position={
+                layers.logo.placement.endsWith("right") ? "100% 0%" : "0% 0%"
+              }
               role="img"
               aria-label={agency.name}
               style={{
@@ -286,6 +308,7 @@ export function SocialPostCanvas({
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={agency.logo_url}
+              data-logo-tone={layers.logo.colour ?? "original"}
               alt={agency.name}
               className={`h-full w-full object-contain drop-shadow-md ${
                 normalizeCorner(layers.logo.placement).endsWith("_right")

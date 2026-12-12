@@ -2,6 +2,8 @@ import { MIN_COLLATERAL_PHOTOS } from "@/lib/listings/collateralImageLimits";
 import { resolveMasterPhotoSelection } from "@/lib/listings/collateralImages";
 import type { CollateralType, Listing } from "@/lib/types";
 
+export class MissingCollateralPhotosError extends Error {}
+
 export function getMasterPhotoCount(listing: Listing) {
   return resolveMasterPhotoSelection(listing).selected_image_urls.length;
 }

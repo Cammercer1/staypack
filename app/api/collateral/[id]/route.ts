@@ -6,6 +6,7 @@ import { buildBusinessCardListingSlice } from "@/lib/collateral/buildBusinessCar
 import { ensureBusinessCardDocument } from "@/lib/collateral/business-card/normalizeBusinessCardDocument";
 import { BUSINESS_CARD_VARIANT_IDS } from "@/lib/collateral/business-card/formats";
 import { provisionCollateralQr } from "@/lib/collateral/provisionCollateralQr";
+import { socialPostContentKey } from "@/lib/collateral/social/contentKey";
 import { SOCIAL_POST_VARIANT_IDS } from "@/lib/collateral/social/formats";
 import {
   getLayersForVariant,
@@ -82,7 +83,7 @@ export async function PATCH(
     }
 
     if (collateral.type === "social_posts") {
-      return patchSocialPosts(request, supabase, collateral);
+      return await patchSocialPosts(request, supabase, collateral);
     }
 
     if (collateral.type === "agent_business_card") {
@@ -442,6 +443,16 @@ async function patchSocialPosts(
     return NextResponse.json({ error: "Invalid document" }, { status: 400 });
   }
 
+  const conflict = () =>
+    NextResponse.json(
+      {
+        error:
+          "This post changed in another window. Reopen the saved design before replacing it.",
+      },
+      { status: 409 },
+    );
+  if ((body.revision ?? null) !== (current.revision ?? null)) return conflict();
+
   const activeVariantId = body.active_variant_id ?? current.active_variant_id;
 
   let nextDocument: SocialPostsDocumentJson = {
@@ -453,7 +464,8 @@ async function patchSocialPosts(
     listing: body.listing
       ? normalizeListingSlice({ ...current.listing, ...body.listing })
       : current.listing,
-    variants: current.variants,
+    variants: { ...current.variants },
+    campaign: body.campaign ?? current.campaign,
   };
 
   if (body.variants) {
@@ -501,16 +513,26 @@ async function patchSocialPosts(
     nextDocument = ensureSocialPostsDocument(nextDocument);
   }
 
+  if (
+    (!current.revision && current.campaign) ||
+    socialPostContentKey(current) !== socialPostContentKey(nextDocument)
+  ) {
+    nextDocument.revision = crypto.randomUUID();
+  }
+
   const { data, error } = await supabase
     .from("collateral_items")
     .update({ document_json: nextDocument })
     .eq("id", collateral.id)
+    .eq("updated_at", collateral.updated_at)
+    .neq("status", "archived")
     .select("*")
-    .single();
+    .maybeSingle();
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
+  if (!data) return conflict();
   return NextResponse.json({ collateral: data });
 }

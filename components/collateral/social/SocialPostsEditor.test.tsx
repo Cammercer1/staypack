@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createLintRegressionFixtures } from "@/components/dev/lintRegressionFixtures";
 import { buildSocialPostsDocument } from "@/lib/collateral/buildSocialPostsDocument";
+import { captureSocialPostPng } from "@/lib/collateral/social/captureSocialPostPng";
 import { SocialPostsEditor } from "./SocialPostsEditor";
 import type { CollateralItem } from "@/lib/types";
 import type { SocialPostsDocumentJson } from "@/lib/collateral/templates/types";
@@ -136,10 +137,10 @@ it("saves once and retains every format when downloading all", async () => {
   fireEvent.click(
     await screen.findByRole("menuitem", { name: "Download all 3 formats" }),
   );
-  await screen.findByText("3 images downloaded in one ZIP.");
+  await screen.findByText("ZIP download started for 3 images.");
   expect(patchCount).toBe(1);
   expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
-  expect(attempted).toEqual(["square", "wide", "story"]);
+  await waitFor(() => expect(attempted).toEqual(["square", "wide", "story"]));
   expect(
     Object.keys(
       (record.document_json as SocialPostsDocumentJson).exports ?? {},
@@ -160,16 +161,14 @@ it("retries only remaining formats after a partial failure", async () => {
   fireEvent.click(
     await screen.findByRole("menuitem", { name: "Download all 3 formats" }),
   );
-  await screen.findByText("Upload interrupted");
-  expect(
-    screen.getByText("1 image prepared. Retry to finish your download."),
-  ).toBeTruthy();
-  expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Retry remaining downloads" }),
+  await screen.findByText(/Library sync failed. Upload interrupted/);
+  expect(screen.getByText("ZIP download started for 3 images.")).toBeTruthy();
+  expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Retry sync" }));
+  await waitFor(() =>
+    expect(attempted).toEqual(["square", "wide", "wide", "story"]),
   );
-  await screen.findByText("3 images downloaded in one ZIP.");
-  expect(attempted).toEqual(["square", "wide", "wide", "story"]);
+  expect(patchCount).toBe(1);
   expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
   expect(
     (record.document_json as SocialPostsDocumentJson).exports?.square?.png_url,
@@ -184,9 +183,10 @@ it("keeps unsaved edits and blocks export if saving fails", async () => {
       collateral={record}
     />,
   );
+  fireEvent.click(screen.getByRole("tab", { name: "Photos" }));
   fireEvent.click(screen.getByRole("button", { name: "Edit design" }));
   expect(screen.getByTestId("dirty").textContent).toBe("true");
-  fireEvent.click(screen.getByRole("button", { name: "Download post" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save image" }));
   await screen.findByText("Save failed");
   expect(attempted).toEqual([]);
   expect(screen.getByTestId("dirty").textContent).toBe("true");
@@ -198,4 +198,52 @@ it("keeps unsaved edits and blocks export if saving fails", async () => {
   expect(
     (record.document_json as SocialPostsDocumentJson).listing.bedrooms,
   ).toBe(7);
+});
+
+it("retains already rendered images while retrying a failed capture before any file handoff", async () => {
+  const capture = vi.mocked(captureSocialPostPng);
+  capture.mockClear();
+  capture
+    .mockImplementationOnce(capture.getMockImplementation()!)
+    .mockRejectedValueOnce(new Error("Photo missing."));
+  render(
+    <SocialPostsEditor
+      listing={fixture.listing}
+      agency={fixture.agency}
+      collateral={record}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /^Download all 3/ }));
+  await screen.findByText("Could not prepare Wide. Photo missing.");
+  expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+  expect(attempted).toEqual([]);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Retry remaining downloads" }),
+  );
+  await screen.findByText("ZIP download started for 3 images.");
+  await waitFor(() => expect(attempted).toEqual(["square", "wide", "story"]));
+  expect(capture.mock.calls.map(([, variant]) => variant)).toEqual([
+    "square",
+    "wide",
+    "wide",
+    "story",
+  ]);
+  expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
+});
+it("lets an agent cancel replacing a saved design without a write", () => {
+  const saved = record.document_json as SocialPostsDocumentJson;
+  saved.revision = crypto.randomUUID();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  render(
+    <SocialPostsEditor
+      listing={fixture.listing}
+      agency={fixture.agency}
+      collateral={record}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Classic" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(patchCount).toBe(0);
+  expect(screen.getByTestId("dirty").textContent).toBe("true");
 });

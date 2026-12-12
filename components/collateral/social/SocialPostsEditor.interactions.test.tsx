@@ -156,7 +156,7 @@ describe("social post editor", () => {
     expect(
       (
         screen.getByRole("button", {
-          name: "Download post",
+          name: "Save image",
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);

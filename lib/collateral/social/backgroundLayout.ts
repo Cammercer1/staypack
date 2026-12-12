@@ -87,14 +87,24 @@ export function resolveBackgroundImageUrls(options: {
   const pool = options.pool.filter(Boolean);
   const fallback = options.fallback ?? pool[0] ?? "";
   const source = (options.urls ?? []).filter(Boolean);
-  const cycle = pool.length ? pool : source.length ? source : fallback ? [fallback] : [];
+  const cycle = pool.length
+    ? pool
+    : source.length
+      ? source
+      : fallback
+        ? [fallback]
+        : [];
 
+  // Preserve explicit saved slots. Fill only new slots with unused photos first.
+  const used = new Set(source);
   return Array.from({ length: spec.cellCount }, (_, index) => {
-    return (
+    const url =
       source[index] ??
-      (cycle.length ? cycle[index % cycle.length] : "") ??
-      fallback
-    );
+      cycle.find((item) => !used.has(item)) ??
+      cycle[index % cycle.length] ??
+      fallback;
+    used.add(url);
+    return url;
   });
 }
 
@@ -143,7 +153,9 @@ export function imagePoolFromDocument(options: {
   );
   const hero = options.listingHeroUrl ? [options.listingHeroUrl] : [];
 
-  return [...new Set([...fromGallery, ...hero, ...fromVariants].filter(Boolean))];
+  return [
+    ...new Set([...fromGallery, ...hero, ...fromVariants].filter(Boolean)),
+  ];
 }
 
 export function patchVariantBackground(
@@ -153,6 +165,7 @@ export function patchVariantBackground(
     urls?: string[];
     slotIndex?: number;
     slotUrl?: string;
+    focus?: { index: number; x: number; y: number };
   },
   imagePool: string[],
 ): SocialPostVariantState {
@@ -171,6 +184,8 @@ export function patchVariantBackground(
       pool: imagePool,
       fallback: patch.slotUrl,
     });
+    const otherSlot = next.indexOf(patch.slotUrl);
+    if (otherSlot >= 0) next[otherSlot] = next[patch.slotIndex];
     next[patch.slotIndex] = patch.slotUrl;
     urls = resolveBackgroundImageUrls({
       layout,
@@ -187,9 +202,20 @@ export function patchVariantBackground(
     });
   }
 
+  const before = variant.background_image_urls ?? [
+    variant.background_image_url,
+  ];
+  const focus = urls
+    .slice(0, getBackgroundLayoutSpec(layout).cellCount)
+    .map((url, index) => {
+      if (patch.focus?.index === index)
+        return { x: patch.focus.x, y: patch.focus.y };
+      return variant.focus?.[before.indexOf(url)] ?? { x: 50, y: 50 };
+    });
   return migrateVariantBackground(
     {
       ...variant,
+      focus,
       background_layout: layout,
       background_image_urls: urls,
     },

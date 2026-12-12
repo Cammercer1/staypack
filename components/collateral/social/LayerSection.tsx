@@ -42,14 +42,14 @@ export function LayerSection({
             <ChevronDown
               aria-hidden="true"
               className={cn(
-                "size-4 shrink-0 text-base-content/60 transition-transform",
+                "size-4 shrink-0 text-base-content/75 transition-transform",
                 open && "rotate-180",
               )}
             />
             <span>
               <span className="block text-sm font-semibold">{title}</span>
               {description ? (
-                <span className="mt-0.5 block text-xs text-base-content/60">
+                <span className="mt-0.5 block text-xs text-base-content/75">
                   {description}
                 </span>
               ) : null}
@@ -59,7 +59,7 @@ export function LayerSection({
           <div className="min-w-0">
             <h3 className="text-sm font-semibold">{title}</h3>
             {description ? (
-              <p className="mt-1 text-xs text-base-content/60">{description}</p>
+              <p className="mt-1 text-xs text-base-content/75">{description}</p>
             ) : null}
           </div>
         )}

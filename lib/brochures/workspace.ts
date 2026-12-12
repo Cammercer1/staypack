@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CollateralItem, Listing } from "@/lib/types";
-import { collateralPhotoRequirementError } from "@/lib/listings/collateralPhotoRequirements";
+import { collateralPhotoRequirementError, MissingCollateralPhotosError } from "@/lib/listings/collateralPhotoRequirements";
 
 export const brochureTypeSchema = z.enum(["sales_brochure", "rental_brochure"]);
 export type BrochureType = z.infer<typeof brochureTypeSchema>;
@@ -39,7 +39,7 @@ export async function openOrCreateMarketingAsset(supabase: SupabaseClient, listi
     return { archived: false as const, id: found.data.id as string };
   }
   const photoError = collateralPhotoRequirementError(listing, type);
-  if (photoError) throw new Error(photoError);
+  if (photoError) throw new MissingCollateralPhotosError(photoError);
   const created = await supabase.from("collateral_items").insert({ listing_id: listing.id, agency_id: listing.agency_id, type, status: "draft" }).select("id").single();
   if (created.error?.code === "23505") {
     const concurrent = await existing();

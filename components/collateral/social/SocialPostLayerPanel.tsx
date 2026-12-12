@@ -36,6 +36,7 @@ import {
   LayerCornerPicker,
   LayerTopCornerPicker,
 } from "@/components/collateral/social/LayerCornerPicker";
+import { hasCampaign } from "@/lib/collateral/social/campaign";
 import { normalizeLogoPlacement } from "@/lib/collateral/social/presetPlacement";
 import { LayerTextAlignControl } from "@/components/collateral/social/LayerTextAlignControl";
 import { LayerColourInput } from "@/components/collateral/social/LayerColourInput";
@@ -133,7 +134,7 @@ function LayerToggle({
   label: string;
 }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-base-content/65">
+    <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-base-content/75">
       <input
         type="checkbox"
         className="h-4 w-4 rounded border-border accent-primary"
@@ -177,7 +178,7 @@ function LayerVisibilityToggle({
           ? "cursor-not-allowed border-base-300 text-base-content/50"
           : enabled
             ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15"
-            : "border-base-300 text-base-content/65 hover:bg-base-200",
+            : "border-base-300 text-base-content/75 hover:bg-base-200",
       )}
     >
       {enabled ? (
@@ -197,6 +198,7 @@ export function SocialPostLayerPanel({
   onChange,
   section,
 }: Props) {
+  const coordinated = hasCampaign(document);
   const variant = document.variants[document.active_variant_id];
   const { agency, agent } = document;
   const layers = getLayersForVariant(document, document.active_variant_id);
@@ -226,6 +228,11 @@ export function SocialPostLayerPanel({
   const backgroundUrls =
     variant?.background_image_urls ??
     (variant?.background_image_url ? [variant.background_image_url] : []);
+  const slotIndex = Math.min(
+    activeBackgroundSlot,
+    backgroundSpec.cellCount - 1,
+  );
+  const focus = variant.focus?.[slotIndex] ?? { x: 50, y: 50 };
   const resolvedBackground = variant
     ? migrateVariantBackground(variant, imagePool)
     : null;
@@ -337,15 +344,66 @@ export function SocialPostLayerPanel({
       >
         <SocialPostBackgroundLayoutPicker
           value={backgroundLayout}
+          available={imagePool.length}
           onChange={(layout) => {
             setActiveBackgroundSlot(0);
             updateVariantBackground({ layout });
           }}
         />
 
+        {imagePool.length < 4 && (
+          <p className="text-xs text-base-content/75">
+            Each layout needs a different photo for every space.
+          </p>
+        )}
+        <details className="text-sm">
+          <summary className="cursor-pointer py-2 font-medium">
+            Adjust crop
+            {backgroundSpec.cellCount > 1 ? ` · Photo ${slotIndex + 1}` : ""}
+          </summary>
+          {(["x", "y"] as const).map((axis) => (
+            <label
+              key={axis}
+              className="flex items-center justify-between gap-3 py-1"
+            >
+              {axis === "x" ? "Horizontal" : "Vertical"}
+              <input
+                type="range"
+                className="h-10 w-1/2 accent-primary"
+                min={0}
+                max={100}
+                value={focus[axis]}
+                onChange={(event) =>
+                  updateVariantBackground({
+                    focus: {
+                      index: slotIndex,
+                      ...focus,
+                      [axis]: Number(event.target.value),
+                    },
+                  })
+                }
+              />
+              <span className="w-10 text-right text-xs">{focus[axis]}%</span>
+            </label>
+          ))}
+          <button
+            type="button"
+            className="du-btn du-btn-sm du-btn-ghost"
+            onClick={() =>
+              updateVariantBackground({
+                focus: { index: slotIndex, x: 50, y: 50 },
+              })
+            }
+          >
+            Centre photo
+          </button>
+          <p className="mt-2 text-xs text-base-content/75">
+            Only the cropped edges move. This change applies to this size.
+          </p>
+        </details>
         {backgroundSpec.cellCount > 1 ? (
           <div className="space-y-2">
-            <Label className="text-xs text-base-content/65">
+            <Label className="text-xs text-base-content/75">
               Choose which photo to replace, then pick one below
             </Label>
             <div
@@ -374,7 +432,8 @@ export function SocialPostLayerPanel({
                       aria-label={`Replace photo ${index + 1}`}
                       aria-pressed={isActive}
                       onClick={() => setActiveBackgroundSlot(index)}
-                      className={cn("relative aspect-square overflow-hidden rounded-md ring-2 transition-colors",
+                      className={cn(
+                        "relative aspect-square overflow-hidden rounded-md ring-2 transition-colors",
                         isActive
                           ? "ring-primary"
                           : "ring-base-300 hover:ring-base-content/40",
@@ -388,7 +447,7 @@ export function SocialPostLayerPanel({
                           className="h-full w-full object-cover"
                         />
                       ) : (
-                        <div className="flex h-full w-full items-center justify-center bg-muted text-xs text-base-content/65">
+                        <div className="flex h-full w-full items-center justify-center bg-muted text-xs text-base-content/75">
                           {index + 1}
                         </div>
                       )}
@@ -410,7 +469,7 @@ export function SocialPostLayerPanel({
               : "Choose a photo"}
           </p>
           {!imagePool.length ? (
-            <div className="rounded-xl border border-dashed border-base-300 p-5 text-sm text-base-content/65">
+            <div className="rounded-xl border border-dashed border-base-300 p-5 text-sm text-base-content/75">
               <ImagePlus className="mb-2 size-5" aria-hidden="true" />
               <p>
                 No property photos yet. Add photos to your listing, then return
@@ -433,7 +492,8 @@ export function SocialPostLayerPanel({
                   type="button"
                   aria-label={`Use listing photo ${index + 1}`}
                   aria-pressed={selected}
-                  className={cn("relative aspect-square overflow-hidden rounded-md ring-2 transition-colors",
+                  className={cn(
+                    "relative aspect-square overflow-hidden rounded-md ring-2 transition-colors",
                     usedInCollage
                       ? "ring-primary/70"
                       : "ring-transparent hover:ring-base-content/40",
@@ -465,7 +525,7 @@ export function SocialPostLayerPanel({
         collapsible={!section}
         title="Agency logo"
         description={
-          agency.logo_url
+          agency.logo_url || (coordinated && agency.logo_light_url)
             ? "Always at the top of the post"
             : "Add a logo in brand settings"
         }
@@ -475,7 +535,9 @@ export function SocialPostLayerPanel({
           <LayerVisibilityToggle
             label="Logo"
             enabled={layers.logo.enabled}
-            disabled={!agency.logo_url}
+            disabled={
+              !agency.logo_url && !(coordinated && agency.logo_light_url)
+            }
             disabledHint="Add a logo in brand settings first"
             onToggle={(enabled) =>
               updateLayers({ logo: { ...layers.logo, enabled } })
@@ -483,37 +545,59 @@ export function SocialPostLayerPanel({
           />
         }
       >
-        {layers.logo.enabled && agency.logo_url ? (
-          <>
-            <FineTune label="Logo appearance">
-              <LayerTopCornerPicker
-                label="Top position"
-                value={normalizeLogoPlacement(layers.logo.placement)}
-                onChange={(placement) =>
-                  updateLayers({ logo: { ...layers.logo, placement } })
-                }
-              />
-              <LayerScaleControl
-                id="social-logo-scale"
-                label="Logo size"
-                value={normalizeLogoScale(layers.logo.scale)}
-                min={LOGO_SCALE_MIN}
-                max={LOGO_SCALE_MAX}
-                onChange={(scale) =>
-                  updateLayers({ logo: { ...layers.logo, scale } })
-                }
-              />
-              <LayerChoiceControl
-                id="social-logo-colour"
-                label="Logo colour"
-                value={normalizeLogoColour(layers.logo.colour)}
-                options={SOCIAL_POST_LOGO_COLOUR_OPTIONS}
-                onChange={(colour) =>
-                  updateLayers({ logo: { ...layers.logo, colour } })
-                }
-              />
-            </FineTune>
-          </>
+        {layers.logo.enabled &&
+          coordinated &&
+          (agency.logo_url || agency.logo_light_url) && (
+            <LayerChoiceControl<"auto" | "light" | "dark">
+              id="social-logo-background"
+              label="Logo background"
+              value={document.campaign?.logoBackground ?? "auto"}
+              options={[
+                { value: "auto", label: "Auto" },
+                { value: "light", label: "Light" },
+                { value: "dark", label: "Dark" },
+              ]}
+              onChange={(logoBackground) =>
+                onChange((previous) =>
+                  previous.campaign
+                    ? {
+                        ...previous,
+                        campaign: { ...previous.campaign, logoBackground },
+                      }
+                    : previous,
+                )
+              }
+            />
+          )}
+        {layers.logo.enabled && agency.logo_url && !coordinated ? (
+          <FineTune label="Logo appearance">
+            <LayerTopCornerPicker
+              label="Top position"
+              value={normalizeLogoPlacement(layers.logo.placement)}
+              onChange={(placement) =>
+                updateLayers({ logo: { ...layers.logo, placement } })
+              }
+            />
+            <LayerScaleControl
+              id="social-logo-scale"
+              label="Logo size"
+              value={normalizeLogoScale(layers.logo.scale)}
+              min={LOGO_SCALE_MIN}
+              max={LOGO_SCALE_MAX}
+              onChange={(scale) =>
+                updateLayers({ logo: { ...layers.logo, scale } })
+              }
+            />
+            <LayerChoiceControl
+              id="social-logo-colour"
+              label="Logo colour"
+              value={normalizeLogoColour(layers.logo.colour)}
+              options={SOCIAL_POST_LOGO_COLOUR_OPTIONS}
+              onChange={(colour) =>
+                updateLayers({ logo: { ...layers.logo, colour } })
+              }
+            />
+          </FineTune>
         ) : null}
       </LayerSection>
 
@@ -531,6 +615,8 @@ export function SocialPostLayerPanel({
         trailing={
           <LayerVisibilityToggle
             label="Headline"
+            disabled={coordinated}
+            disabledHint="The address or headline is required for this layout"
             enabled={layers.title.enabled}
             onToggle={(enabled) =>
               updateLayers({ title: { ...layers.title, enabled } })
@@ -543,13 +629,14 @@ export function SocialPostLayerPanel({
             <div className="space-y-1.5">
               <Label
                 htmlFor="social-headline"
-                className="text-xs text-base-content/65"
+                className="text-xs text-base-content/75"
               >
                 Headline text
               </Label>
               <Input
                 className="min-h-11 text-base md:text-sm"
                 id="social-headline"
+                maxLength={coordinated ? 130 : 500}
                 value={layers.title.text}
                 onChange={(e) =>
                   updateLayers({
@@ -564,7 +651,7 @@ export function SocialPostLayerPanel({
                 </p>
               )}
             </div>
-            <FineTune label="Text size">
+            <FineTune hidden={coordinated} label="Text size">
               <LayerScaleControl
                 id="social-title-scale"
                 label="Size"
@@ -575,7 +662,7 @@ export function SocialPostLayerPanel({
                   updateLayers({ title: { ...layers.title, scale } })
                 }
               />
-              <p className="text-xs text-base-content/65">
+              <p className="text-xs text-base-content/75">
                 {formatTextScaleHint(
                   document.active_variant_id,
                   "title",
@@ -586,7 +673,7 @@ export function SocialPostLayerPanel({
             </FineTune>
           </>
         ) : (
-          <p className="text-xs text-base-content/65">
+          <p className="text-xs text-base-content/75">
             Turn on the headline to add it to your post.
           </p>
         )}
@@ -629,13 +716,14 @@ export function SocialPostLayerPanel({
             <div className="space-y-1.5">
               <Label
                 htmlFor="social-subcopy"
-                className="text-xs text-base-content/65"
+                className="text-xs text-base-content/75"
               >
                 Supporting text
               </Label>
               <Input
                 className="min-h-11 text-base md:text-sm"
                 id="social-subcopy"
+                maxLength={coordinated ? 100 : 500}
                 value={layers.subcopy.text}
                 placeholder="Supporting line under headline"
                 onChange={(e) =>
@@ -651,7 +739,7 @@ export function SocialPostLayerPanel({
                 </p>
               )}
             </div>
-            <FineTune label="Text size">
+            <FineTune hidden={coordinated} label="Text size">
               <LayerScaleControl
                 id="social-subcopy-scale"
                 label="Size"
@@ -662,7 +750,7 @@ export function SocialPostLayerPanel({
                   updateLayers({ subcopy: { ...layers.subcopy, scale } })
                 }
               />
-              <p className="text-xs text-base-content/65">
+              <p className="text-xs text-base-content/75">
                 {formatTextScaleHint(
                   document.active_variant_id,
                   "subcopy",
@@ -673,7 +761,7 @@ export function SocialPostLayerPanel({
             </FineTune>
           </>
         ) : (
-          <p className="text-xs text-base-content/65">
+          <p className="text-xs text-base-content/75">
             Optional line between the headline and property details.
           </p>
         )}
@@ -758,7 +846,7 @@ export function SocialPostLayerPanel({
             <div className="space-y-1.5">
               <Label
                 htmlFor="social-land-area"
-                className="text-xs text-base-content/65"
+                className="text-xs text-base-content/75"
               >
                 Land area (m²)
               </Label>
@@ -781,7 +869,7 @@ export function SocialPostLayerPanel({
                 }}
               />
             </div>
-            <FineTune label="Text size">
+            <FineTune hidden={coordinated} label="Text size">
               <LayerScaleControl
                 id="social-features-scale"
                 label="Size"
@@ -792,7 +880,7 @@ export function SocialPostLayerPanel({
                   updateLayers({ features: { ...layers.features, scale } })
                 }
               />
-              <p className="text-xs text-base-content/65">
+              <p className="text-xs text-base-content/75">
                 {formatTextScaleHint(
                   document.active_variant_id,
                   "features",
@@ -802,17 +890,17 @@ export function SocialPostLayerPanel({
               </p>
             </FineTune>
             {featuresPreview ? (
-              <p className="rounded-md bg-muted/40 px-2 py-1.5 text-xs text-base-content/65">
+              <p className="rounded-md bg-muted/40 px-2 py-1.5 text-xs text-base-content/75">
                 Preview: {featuresPreview}
               </p>
             ) : (
-              <p className="text-xs text-base-content/65">
+              <p className="text-xs text-base-content/75">
                 No stats to show. Refresh from listing or add land area.
               </p>
             )}
           </>
         ) : (
-          <p className="text-xs text-base-content/65">
+          <p className="text-xs text-base-content/75">
             Beds, baths, parking and land size appear below the supporting line
             when enabled.
           </p>
@@ -820,7 +908,7 @@ export function SocialPostLayerPanel({
       </LayerSection>
 
       <LayerSection
-        hidden={!!section && section !== "wording"}
+        hidden={coordinated || (!!section && section !== "wording")}
         title="Fine-tune text layout"
         description="Position, spacing and alignment"
         open={isSectionOpen("textLayout")}
@@ -842,7 +930,7 @@ export function SocialPostLayerPanel({
                 });
               }}
             />
-            <p className="text-xs text-base-content/65">
+            <p className="text-xs text-base-content/75">
               Middle band between logo and agent. Corner sets where the text
               block sits.
             </p>
@@ -886,7 +974,7 @@ export function SocialPostLayerPanel({
                 })
               }
             />
-            <p className="text-xs text-base-content/65">
+            <p className="text-xs text-base-content/75">
               Gap between headline, supporting line, and property details. 100%
               is the default spacing.
             </p>
@@ -918,7 +1006,7 @@ export function SocialPostLayerPanel({
             />
           </>
         ) : (
-          <p className="text-xs text-base-content/65">
+          <p className="text-xs text-base-content/75">
             Turn on headline, supporting line, or property details to adjust
             layout.
           </p>
@@ -929,7 +1017,11 @@ export function SocialPostLayerPanel({
         hidden={!!section && section !== "branding"}
         collapsible={!section}
         title="Agent"
-        description="Avatar, phone and email"
+        description={
+          coordinated
+            ? "Name and phone on the image, contact details in the caption"
+            : "Avatar, phone and email"
+        }
         open={isSectionOpen("agent")}
         onOpenChange={(open) => setSectionOpen("agent", open)}
         trailing={
@@ -938,7 +1030,7 @@ export function SocialPostLayerPanel({
               type="button"
               variant="ghost"
               size="sm"
-              className="min-h-11 px-2 text-xs text-base-content/65"
+              className="min-h-11 px-2 text-xs text-base-content/75"
               onClick={() =>
                 updateLayers({
                   agent: { ...agentLayer, enabled: false },
@@ -985,7 +1077,7 @@ export function SocialPostLayerPanel({
             <div className="space-y-1.5">
               <Label
                 htmlFor="social-agent-name"
-                className="text-xs text-base-content/65"
+                className="text-xs text-base-content/75"
               >
                 Name
               </Label>
@@ -999,7 +1091,7 @@ export function SocialPostLayerPanel({
             <div className="space-y-1.5">
               <Label
                 htmlFor="social-agent-phone"
-                className="text-xs text-base-content/65"
+                className="text-xs text-base-content/75"
               >
                 Phone
               </Label>
@@ -1014,7 +1106,7 @@ export function SocialPostLayerPanel({
             <div className="space-y-1.5">
               <Label
                 htmlFor="social-agent-email"
-                className="text-xs text-base-content/65"
+                className="text-xs text-base-content/75"
               >
                 Email
               </Label>
@@ -1026,7 +1118,7 @@ export function SocialPostLayerPanel({
                 onChange={(e) => updateAgent({ email: e.target.value })}
               />
             </div>
-            <FineTune label="Agent appearance">
+            <FineTune hidden={coordinated} label="Agent appearance">
               <LayerBottomCornerPicker
                 label="Position"
                 value={normalizeAgentPlacement(agentLayer.placement)}
@@ -1034,7 +1126,7 @@ export function SocialPostLayerPanel({
                   updateLayers({ agent: { ...agentLayer, placement } })
                 }
               />
-              <p className="text-xs text-base-content/65">
+              <p className="text-xs text-base-content/75">
                 Bottom of the post. With vertical layout, left / center / right
                 also aligns the photo and text.
               </p>
@@ -1147,7 +1239,7 @@ export function SocialPostLayerPanel({
 
               {normalizeAgentBackgroundStyle(agentLayer.background_style) ===
               "brand" ? (
-                <p className="text-xs text-base-content/65">
+                <p className="text-xs text-base-content/75">
                   Background uses{" "}
                   <span
                     className="inline-block h-3 w-3 align-middle rounded-sm ring-1 ring-border"
@@ -1193,7 +1285,16 @@ export function SocialPostLayerPanel({
   );
 }
 
-function FineTune({ label, children }: { label: string; children: ReactNode }) {
+function FineTune({
+  label,
+  children,
+  hidden,
+}: {
+  label: string;
+  children: ReactNode;
+  hidden?: boolean;
+}) {
+  if (hidden) return null;
   return (
     <details className="group/fine border-t border-base-300 pt-1">
       <summary className="flex min-h-11 cursor-pointer [list-style:none] items-center justify-between gap-2 rounded text-sm font-medium text-base-content/70 focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">

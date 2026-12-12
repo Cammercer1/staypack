@@ -6,6 +6,7 @@ import type { SocialPostBackgroundLayout } from "@/lib/collateral/templates/type
 import { cn } from "@/lib/utils";
 
 type Props = {
+  available: number;
   value: SocialPostBackgroundLayout;
   onChange: (layout: SocialPostBackgroundLayout) => void;
 };
@@ -19,21 +20,31 @@ const gridClasses: Record<SocialPostBackgroundLayout, string> = {
   col_3: "grid-cols-1 grid-rows-3",
 };
 
-export function SocialPostBackgroundLayoutPicker({ value, onChange }: Props) {
+export function SocialPostBackgroundLayoutPicker({
+  value,
+  onChange,
+  available,
+}: Props) {
   function choice(spec: (typeof SOCIAL_POST_BACKGROUND_LAYOUTS)[number]) {
     const selected = value === spec.id;
+    const unavailable = spec.cellCount > available;
     return (
       <button
         key={spec.id}
         type="button"
-        title={spec.description}
+        disabled={unavailable}
+        title={
+          unavailable
+            ? `Choose at least ${spec.cellCount} photos`
+            : spec.description
+        }
         aria-pressed={selected}
         onClick={() => onChange(spec.id)}
         className={cn(
-          "relative flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border p-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-primary",
+          "relative flex disabled:cursor-not-allowed disabled:opacity-50 min-h-20 flex-col items-center justify-center gap-2 rounded-xl border p-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-primary",
           selected
             ? "border-primary bg-primary/5 text-primary"
-            : "border-base-300 text-base-content/65 hover:bg-base-200",
+            : "border-base-300 text-base-content/80 hover:bg-base-200",
         )}
       >
         <span
@@ -78,7 +89,7 @@ export function SocialPostBackgroundLayoutPicker({ value, onChange }: Props) {
         }
         className="group/layout"
       >
-        <summary className="flex min-h-11 cursor-pointer [list-style:none] items-center justify-between rounded text-xs font-medium text-base-content/65 focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 cursor-pointer [list-style:none] items-center justify-between rounded text-xs font-medium text-base-content/80 focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
           More photo layouts
           <ChevronDown
             className="size-4 group-open/layout:rotate-180"

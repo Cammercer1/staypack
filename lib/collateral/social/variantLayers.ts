@@ -150,7 +150,8 @@ export function buildDefaultVariantLayers(
 
   const titleText = content?.title?.text ?? address;
   const subcopyText = content?.subcopy?.text ?? "";
-  const subcopyEnabled = content?.subcopy?.enabled ?? Boolean(subcopyText.trim());
+  const subcopyEnabled =
+    content?.subcopy?.enabled ?? Boolean(subcopyText.trim());
   const agentEnabled = content?.agent?.enabled ?? false;
 
   const featuresDefaults = defaultFeaturesLayer(variantId, {
@@ -261,9 +262,7 @@ export function setVariantLayers(
   };
 
   const activeLayers =
-    variantId === document.active_variant_id
-      ? normalized
-      : document.layers;
+    variantId === document.active_variant_id ? normalized : document.layers;
 
   return {
     ...document,
@@ -282,9 +281,23 @@ export function syncSharedContentAcrossVariants(
     const existing =
       nextVariants[variantId]?.layers ??
       getLayersForVariant(document, variantId);
+    const layers = syncSharedLayerContent(existing, sourceLayers);
+    // Only the new coordinated designs link visibility. Classic artwork keeps
+    // its independent per-format choices, including previously saved drafts.
+    if (document.campaign && document.campaign.kind !== "classic") {
+      for (const key of [
+        "logo",
+        "title",
+        "subcopy",
+        "features",
+        "agent",
+      ] as const) {
+        layers[key].enabled = sourceLayers[key].enabled;
+      }
+    }
     nextVariants[variantId] = {
       ...nextVariants[variantId],
-      layers: syncSharedLayerContent(existing, sourceLayers),
+      layers,
     };
   }
 
@@ -341,9 +354,11 @@ export function applyDocumentLayerUpdate(
     document.agency,
   );
 
-  const withShared = layerPatchTouchesSharedContent(patch)
-    ? syncSharedContentAcrossVariants(document, merged)
-    : document;
+  const withShared =
+    (document.campaign && document.campaign.kind !== "classic") ||
+    layerPatchTouchesSharedContent(patch)
+      ? syncSharedContentAcrossVariants(document, merged)
+      : document;
 
   return setVariantLayers(withShared, activeId, merged, {
     layoutCustomized: options?.layoutCustomized ?? true,
