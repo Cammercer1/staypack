@@ -3,7 +3,7 @@ import { useAppraisalRoutes } from "@/components/appraisals/AppraisalRoutes";
 import { AppraisalStepPanel, AppraisalStepTabs } from "@/components/appraisals/AppraisalStepTabs";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { ArrowDown, ArrowRight, Eye, LayoutList, Pencil, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, Eye, LayoutList, Paperclip, Pencil, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { UnsavedListingGuard } from "@/components/listings/UnsavedListingGuard";
 import { applyAssignment, assignmentBrand } from "@/lib/digital-proposals/assignment";
@@ -39,6 +39,8 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
   const [loadError, setLoadError] = useState<{ key: string; message: string } | null>(null);
   const [section, setSection] = useState<"content" | "preview">(reviewAndShare ? "preview" : "content");
   const sharingPanel = useRef<HTMLDivElement>(null);
+  const documentsPreview = useRef<HTMLDivElement>(null);
+  const [documentsPreviewRevision, setDocumentsPreviewRevision] = useState(0);
   const [shareTab, setShareTab] = useState("share");
   const [customising, setCustomising] = useState(false);
   const [message, setMessage] = useState("");
@@ -122,7 +124,7 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
     setCommitting(true); setMessage("");
     try {
       const revision = await saver.flush(updateDraft);
-      if (revision !== null) setMessage("Changes saved.");
+      if (revision !== null && !reviewAndShare) setMessage("Changes saved.");
       return revision;
     } finally { commits.current -= 1; setCommitting(commits.current > 0); }
   }
@@ -131,10 +133,39 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
     if (revision === null) return false;
     setMessage("Photos saved to this proposal. Preview updated.");
     setPhotoPreviewRevision(current => current + 1);
+    setShareTab("share");
     setSection("preview");
     return true;
   }
   function editPhotos() { setPhotoPickerOpen(true); }
+  function selectSharingTab(tab: string) {
+    // On phones the preview moves below the editor so adding an item never
+    // pushes the actions down. Keep the tab list in view across that change.
+    if (reviewAndShare && (tab === "documents" || shareTab === "documents") && window.matchMedia?.("(width < 80rem)").matches) {
+      jumpToSharing(tab);
+    } else {
+      setShareTab(tab);
+    }
+  }
+  function jumpToSharing(tab: string) {
+    setShareTab(tab);
+    // Wait for the selected tab and the preview above it to finish changing size.
+    requestAnimationFrame(() => {
+      sharingPanel.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+      sharingPanel.current?.scrollIntoView({ block: "start" });
+    });
+  }
+  function previewDocuments() {
+    // The agent may have navigated to a different page within the preview.
+    if (!documentsPreview.current?.querySelector("[data-current] [data-proposal-resources]")) {
+      setDocumentsPreviewRevision(revision => revision + 1);
+    }
+    requestAnimationFrame(() => {
+      const target = documentsPreview.current?.querySelector<HTMLElement>("[data-proposal-resources]") ?? documentsPreview.current;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "start" });
+    });
+  }
   async function finishCustomising() {
     if (busy || disabled) return;
     if (form.formState.isDirty && (await save()) === null) return;
@@ -152,28 +183,44 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
   const pages = proposalPagesForData(draft.pages, previewData);
   const forecastOmitted = draft.pages.some(page => page.enabled && page.kind === "forecast" && !pages.includes(page));
   const missingYieldValue = !previewData.appraisal && draft.templateId === "editorial-base" && (previewData.property.estimatedValue ?? 0) <= 0;
-  const preview = !pages.length ? <p className="p-5">{EMPTY_FORECAST_GUIDANCE}</p> : <MultiPageProposal key={photoPreviewRevision} initialPage={photoPreviewRevision ? draft.pages.find(page => page.kind === "hero" && page.enabled)?.id : undefined} data={previewData} draft={{ ...draft, pages }} brand={assignmentBrand(workspace.assignment)} previewPdfDownload
-    attachments={workspace.attachments.filter(item => draft.attachmentIds.includes(item.id)).map(item => ({ ...item, href: `${paths.api}/proposal/attachments/${item.id}` }))} />;
   const combinedPreview = reviewAndShare && section === "preview";
+  const showingDocuments = combinedPreview && shareTab === "documents";
+  const documentsPage = showingDocuments ? pages.find(page => page.kind === "next_steps")?.id : undefined;
+  const needsNextSteps = needsProposalNextSteps(draft);
+  const sharingDisabled = busy || sharing || disabled;
+  const included = [
+    draft.links.length && `${draft.links.length} ${draft.links.length === 1 ? "link" : "links"}`,
+    draft.attachmentIds.length && `${draft.attachmentIds.length} ${draft.attachmentIds.length === 1 ? "PDF" : "PDFs"}`,
+  ].filter(Boolean).join(" · ");
+  const sharingDetails = combinedPreview ? <>
+    {customerPanel}
+    <button type="button" disabled={sharingDisabled} className="du-btn du-btn-ghost mt-1 h-auto min-h-11 w-full justify-start gap-2 rounded-xl bg-base-200/60 px-3 py-2.5 text-left text-sm font-medium whitespace-normal" onClick={() => jumpToSharing("documents")}>
+      <Paperclip size={17} className="shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1">{needsNextSteps ? "Include Next steps to share" : included ? `Manage ${included}` : "Add a contract, PDF or link"}</span>
+      <ChevronRight size={16} className="shrink-0" aria-hidden="true" />
+    </button>
+  </> : customerPanel;
+  const preview = !pages.length ? <p className="p-5">{EMPTY_FORECAST_GUIDANCE}</p> : <MultiPageProposal key={documentsPage ? `${documentsPage}-${documentsPreviewRevision}` : photoPreviewRevision} initialPage={documentsPage ?? (photoPreviewRevision ? draft.pages.find(page => page.kind === "hero" && page.enabled)?.id : undefined)} data={previewData} draft={{ ...draft, pages }} brand={assignmentBrand(workspace.assignment)} previewPdfDownload
+    attachments={workspace.attachments.filter(item => draft.attachmentIds.includes(item.id)).map(item => ({ ...item, href: `${paths.api}/proposal/attachments/${item.id}` }))} />;
+  const saveNotice = saveError && !photoPickerOpen && !customising && <div role="alert" className="du-alert du-alert-error du-alert-soft flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1">{saveError}</span><button type="button" disabled={busy || disabled} className="du-btn du-btn-sm min-h-11" onClick={() => void save()}>Retry save</button></div>;
   const previewPanel = <div className="mx-auto w-full min-w-0 max-w-5xl overflow-hidden rounded-xl border border-base-300">{validation.draft ? preview : <p className="p-5">{validation.errors.join(" ")}</p>}</div>;
   return <section data-theme="staypack-workspace" className="min-w-0 space-y-5 text-base-content">
     <UnsavedListingGuard dirty={form.formState.isDirty || savingDraft} description="Your latest proposal changes have not finished saving. Stay to save them, or discard them and leave." />
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-xl font-semibold">{stage === "proposal" ? "Check your proposal" : "Get link or PDF"}</h2>
       {stage === "proposal" && <div className="flex flex-wrap gap-2">
-        {combinedPreview && <button type="button" className="du-btn du-btn-sm min-h-11 xl:hidden" disabled={disabled || busy || sharing} onClick={() => {
-          setShareTab("share");
-          sharingPanel.current?.focus({ preventScroll: true });
-          sharingPanel.current?.scrollIntoView({ block: "start" });
-        }}>Link &amp; PDF<ArrowDown size={16} aria-hidden="true" /></button>}
         {!reviewAndShare && <button type="button" className="du-btn du-btn-sm du-btn-primary h-auto min-h-12 w-full whitespace-normal py-3 sm:w-auto" disabled={busy || savingDraft || disabled} onClick={onContinue}>Continue to get link or PDF<ArrowRight size={16} className="shrink-0" aria-hidden="true" /></button>}
-        <button type="button" disabled={busy || sharing || disabled || savingDraft} className="du-btn du-btn-sm min-h-11" onClick={() => setSection(section === "preview" ? "content" : "preview")}>{combinedPreview ? <Pencil size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}{reviewAndShare ? (combinedPreview ? "Edit proposal" : "Review & share") : section === "preview" ? "Close preview" : "Preview proposal"}</button>
+        <button type="button" disabled={busy || sharing || disabled || savingDraft} className="du-btn du-btn-sm min-h-11" onClick={() => { setShareTab("share"); setSection(section === "preview" ? "content" : "preview"); }}>{combinedPreview ? <Pencil size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}{reviewAndShare ? (combinedPreview ? "Edit proposal" : "Review & share") : section === "preview" ? "Close preview" : "Preview proposal"}</button>
       </div>}
     </div>
     {(stage === "proposal" || savingDraft) && <p role="status" className="text-sm text-base-content/65">{savingDraft || (form.formState.isDirty && !autosavePaused) ? "Saving…" : saveError ? "Changes not saved" : form.formState.isDirty ? "Unsaved changes." : workspace.draft ? "Saved" : "Changes save automatically."}</p>}
     {workspace.needsEvidenceReview && <div role="status" className="du-alert du-alert-warning du-alert-soft flex flex-wrap items-center gap-3"><p className="min-w-0 flex-1">Review the updated estimate before publishing. Your shared proposal is unchanged.</p>{onReviewEvidence && <button type="button" className="du-btn du-btn-sm min-h-11" disabled={busy || savingDraft || sharing || disabled} onClick={onReviewEvidence}>Review estimate</button>}</div>}
     {stage === "proposal" && message && !form.formState.isDirty && <p role="status" className="text-sm">{message}</p>}
-    {saveError && !photoPickerOpen && !customising && <div role="alert" className="du-alert du-alert-error du-alert-soft flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1">{saveError}</span><button type="button" disabled={busy || disabled} className="du-btn du-btn-sm min-h-11" onClick={() => void save()}>Retry save</button></div>}
+    {!combinedPreview && saveNotice}
+    {combinedPreview && !showingDocuments && <div className="flex flex-wrap gap-2 xl:hidden">
+      <button type="button" className="du-btn du-btn-sm min-h-11 flex-auto px-2" disabled={sharingDisabled} onClick={() => jumpToSharing("share")}><span>Share <span className="max-[360px]:sr-only">proposal</span></span><ArrowDown size={15} aria-hidden="true" /></button>
+      <button type="button" className="du-btn du-btn-sm min-h-11 flex-auto px-2" disabled={sharingDisabled} onClick={() => jumpToSharing("documents")}>Links &amp; documents<ArrowDown size={15} aria-hidden="true" /></button>
+    </div>}
     {photoPickerOpen && <ProposalPhotoPicker open review={photoReview} onOpenChange={setPhotoPickerOpen} availablePhotos={workspace.availablePhotos ?? photoSelection.gallery} value={photoSelection} onSave={savePhotos} error={saveError} coverPageIncluded={draft.pages.some(page => page.kind === "hero" && page.enabled)} disabled={busy || sharing || disabled} />}
     {flagged.length > 0 && <div className="du-alert du-alert-warning du-alert-soft flex flex-wrap items-center gap-3">
       <p className="min-w-40 flex-1">Possible watermark on {flagged.length} selected {flagged.length === 1 ? "photo" : "photos"}. Check the images before sharing.</p>
@@ -187,7 +234,7 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
             <summary className="du-collapse-title font-medium">Proposal agents ({draft.agentIds?.length ?? 0})</summary>
             <div className="du-collapse-content"><ProposalAgentPicker form={form} selected={draft.agentIds ?? []} agents={workspace.availableAgents ?? []} disabled={busy || disabled} /></div>
           </details>
-          <details open={needsProposalNextSteps(draft) || undefined} className="du-collapse du-collapse-arrow border border-base-300">
+          <details open={needsNextSteps || undefined} className="du-collapse du-collapse-arrow border border-base-300">
             <summary className="du-collapse-title font-medium">Documents and links ({draft.attachmentIds.length + draft.links.length})</summary>
             <div className="du-collapse-content"><ProposalDocumentsEditor form={form} draft={draft} reportId={reportId} workspace={workspace} onWorkspaceChange={updateWorkspace} disabled={busy || disabled} onBusyChange={setUploading} /></div>
           </details>
@@ -222,17 +269,33 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
     {stage === "proposal" && !reviewAndShare && section === "preview" && previewPanel}
     {stage === "proposal" && !combinedPreview ? <p className="text-sm text-base-content/65">Changes save automatically. Nothing is published or sent.</p> :
       <div className={combinedPreview ? "grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]" : "min-w-0"}>
-      {combinedPreview && previewPanel}
-      <div ref={sharingPanel} tabIndex={combinedPreview ? -1 : undefined} className="min-w-0 scroll-mt-20">
-      <AppraisalStepTabs label="Sharing and activity" value={shareTab} onValueChange={setShareTab} disabled={busy || sharing || disabled} tabs={[{ value: "share", label: "Share proposal" }, { value: "activity", label: "Client activity" }]}>
-      <AppraisalStepPanel value="share">
-        <ProposalSharePanel reportId={reportId} workspace={workspace} customerPanel={customerPanel} onSave={save} onWorkspaceChange={updateWorkspace} hasUnsavedChanges={form.formState.isDirty} valid={Boolean(validation.draft) && pages.length > 0 && !disabled && !workspace.needsEvidenceReview} disabled={disabled || busy || savingDraft} onBusyChange={setSharing} onPreviewDraft={combinedPreview ? undefined : () => setSection(section === "preview" ? "content" : "preview")} previewingDraft={section === "preview"} draftPreview={!combinedPreview && section === "preview" ? previewPanel : undefined} />
-      </AppraisalStepPanel>
-      <AppraisalStepPanel value="activity" keepMounted={false}>
-        <ProposalActivity reportId={reportId} hasLiveLink={Boolean(currentProposalPublication(workspace))} onShare={() => setShareTab("share")} refreshKey={workspace.versions.map(item => `${item.id}:${item.revoked_at ?? "active"}`).join()} />
-      </AppraisalStepPanel>
-    </AppraisalStepTabs>
+      {combinedPreview && !showingDocuments && previewPanel}
+      <div ref={sharingPanel} className="@container/sharing min-w-0 scroll-mt-20 space-y-4">
+        {combinedPreview && saveNotice}
+        <AppraisalStepTabs label="Sharing and activity" value={shareTab} onValueChange={selectSharingTab} disabled={sharingDisabled} compact={combinedPreview} tabs={combinedPreview ? [
+          { value: "share", label: <span>Share <span className="@max-[23rem]/sharing:sr-only">proposal</span></span> },
+          { value: "documents", label: "Links & documents" },
+          { value: "activity", label: <span className="@max-[23rem]/sharing:capitalize"><span className="@max-[23rem]/sharing:sr-only">Client</span> activity</span> },
+        ] : [{ value: "share", label: "Share proposal" }, { value: "activity", label: "Client activity" }]}>
+          <AppraisalStepPanel value="share">
+            <ProposalSharePanel reportId={reportId} workspace={workspace} customerPanel={sharingDetails} onSave={save} onWorkspaceChange={updateWorkspace} hasUnsavedChanges={form.formState.isDirty} valid={Boolean(validation.draft) && pages.length > 0 && !disabled && !workspace.needsEvidenceReview && !(combinedPreview && needsNextSteps)} disabled={disabled || busy || savingDraft} onBusyChange={setSharing} onPreviewDraft={combinedPreview ? undefined : () => setSection(section === "preview" ? "content" : "preview")} previewingDraft={section === "preview"} draftPreview={!combinedPreview && section === "preview" ? previewPanel : undefined} />
+          </AppraisalStepPanel>
+          {combinedPreview && <AppraisalStepPanel value="documents" keepMounted={false}>
+            <ProposalDocumentsEditor layout="sharing" onPreview={included && documentsPage && validation.draft ? previewDocuments : undefined} form={form} draft={draft} reportId={reportId} workspace={workspace} onWorkspaceChange={updateWorkspace} disabled={sharingDisabled} onBusyChange={setUploading} />
+            <div className="flex flex-wrap items-center gap-3">
+              <p role="status" className="min-w-36 flex-1 text-xs leading-relaxed text-base-content/75">{saveError ? "Changes not saved" : savingDraft || form.formState.isDirty ? "Saving…" : currentProposalPublication(workspace) ? "Publish changes to update the shared proposal." : "Your changes stay private until you publish."}</p>
+              <button type="button" className="du-btn du-btn-sm min-h-11" disabled={sharingDisabled} onClick={() => jumpToSharing("share")}>Back to sharing<ArrowRight size={16} aria-hidden="true" /></button>
+            </div>
+          </AppraisalStepPanel>}
+          <AppraisalStepPanel value="activity" keepMounted={false}>
+            <ProposalActivity reportId={reportId} hasLiveLink={Boolean(currentProposalPublication(workspace))} onShare={() => setShareTab("share")} refreshKey={workspace.versions.map(item => `${item.id}:${item.revoked_at ?? "active"}`).join()} />
+          </AppraisalStepPanel>
+        </AppraisalStepTabs>
       </div>
+      {showingDocuments && <div ref={documentsPreview} tabIndex={-1} className="min-w-0 scroll-mt-20 space-y-3 xl:col-start-1 xl:row-start-1">
+        {previewPanel}
+        {included && documentsPage && <button type="button" className="du-btn du-btn-sm min-h-11 w-full xl:hidden" disabled={sharingDisabled} onClick={() => jumpToSharing("documents")}><ArrowUp size={16} aria-hidden="true" />Back to links &amp; documents</button>}
+      </div>}
     </div>}
   </section>;
 });

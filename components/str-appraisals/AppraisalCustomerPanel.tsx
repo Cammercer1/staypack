@@ -34,7 +34,7 @@ export function AppraisalCustomerPanel({ initialAppraisal, archived, onEditingCh
     <section data-theme="staypack-workspace" aria-labelledby={headingId} className={inline ? "flex min-w-0 flex-wrap items-center justify-between gap-3 text-base-content" : card ? "du-card du-card-border min-w-0 self-start bg-base-100 text-base-content" : "flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-base-300 bg-base-100 p-4 text-base-content"}>
       {inline ? <>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2"><h2 id={headingId} className="text-sm font-medium">Prepared for</h2><span aria-hidden="true" className="text-base-content/40">·</span><span className="text-xs text-base-content/60">Optional</span></div>
+          <div className="flex flex-wrap items-center gap-2"><h2 id={headingId} className="text-sm font-medium">Prepared for</h2><span aria-hidden="true" className="text-base-content/40">·</span><span className="text-xs text-base-content/70">Optional</span></div>
           {hasDetails && <div className="mt-1 space-y-0.5 text-sm">{details}</div>}
         </div>
         {action}
