@@ -46,7 +46,7 @@ export const AppraisalPropertyStep = forwardRef<{ save: () => Promise<boolean> }
   useImperativeHandle(ref, () => ({ save }));
   const errors = form.formState.errors;
   const continueAction = <button type="submit" className="du-btn du-btn-sm du-btn-primary h-auto min-h-12 whitespace-normal py-3" disabled={form.formState.isSubmitting}>
-    {form.formState.isSubmitting ? "Saving…" : "Continue to review estimate"}<ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+    {form.formState.isSubmitting ? "Saving…" : appraisal.kind === "lease" ? "Confirm & review rentals" : "Continue to review estimate"}<ArrowRight className="size-4 shrink-0" aria-hidden="true" />
   </button>;
   return <form data-theme="staypack-workspace" noValidate className="space-y-5 text-base-content" onSubmit={event => { event.preventDefault(); void save().then(saved => { if (saved) onContinue(); }); }}>
     <UnsavedListingGuard dirty={form.formState.isDirty} description="Save this appraisal's property details before leaving." />

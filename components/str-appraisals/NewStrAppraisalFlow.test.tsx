@@ -41,12 +41,12 @@ it("reuses the pending creation request after refreshing and clears it on succes
   vi.stubGlobal("fetch", fetcher);
   const fixture = createLintRegressionFixtures().listing;
   const view = render(<NewStrAppraisalFlow initialListing={fixture} storageKey="refresh-test" kind="lease" />);
-  fireEvent.click(screen.getByRole("button", { name: "Create appraisal" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm & review rent" }));
   await screen.findByRole("alert");
   const requestId = JSON.parse(fetcher.mock.calls[0][1].body).request_id;
   view.unmount();
   render(<NewStrAppraisalFlow initialListing={fixture} storageKey="refresh-test" kind="lease" />);
-  fireEvent.click(screen.getByRole("button", { name: "Create appraisal" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm & review rent" }));
   await waitFor(() => expect(router.push).toHaveBeenCalled());
   expect(JSON.parse(fetcher.mock.calls[1][1].body).request_id).toBe(requestId);
   expect(sessionStorage.getItem(`refresh-test:appraisal-request:lease:${fixture.id}`)).toBeNull();
@@ -58,7 +58,7 @@ it.each(["str", "lease", "sales"] as const)("carries an explicit source contact 
   const recipient = { mode: "named" as const, contact_id: "00000000-0000-4000-8000-000000000001", name: "Jordan Taylor", email: "jordan@example.com", phone: "0412345678" };
   render(<NewStrAppraisalFlow kind={kind} initialRecipient={recipient} initialListing={createLintRegressionFixtures().listing} storageKey="source" />);
   expect(screen.getByText("Jordan Taylor")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Create appraisal" }));
+  fireEvent.click(screen.getByRole("button", { name: kind === "lease" ? "Confirm & review rent" : "Create appraisal" }));
   await waitFor(() => expect(router.push).toHaveBeenCalled());
   expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({ kind, recipient });
   expect(fetcher).toHaveBeenCalledOnce();

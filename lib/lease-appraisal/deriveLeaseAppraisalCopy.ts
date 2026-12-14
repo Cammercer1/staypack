@@ -166,12 +166,11 @@ export function deriveLeaseAppraisalCopy({
   );
   const blurb = blurb_variants.medium || propertyLead;
 
-  const suburb = listing.suburb ?? parsed.suburb ?? "the area";
   const appeal_points = [
-    propertyLead || `Well-located ${(listing.property_type ?? parsed.propertyType ?? "property").toLowerCase()} in ${suburb}.`,
-    rentLine || "Rent range informed by comparable lease listings nearby.",
-    suburbLine || "Review local demand, condition and inclusions before setting the rent.",
-    "Confirm inclusions, condition and letting strategy when finalising rent.",
+    "Compare the condition and layout with the featured rental properties.",
+    "Confirm which furnishings, parking spaces and utilities are included.",
+    "Review local demand, condition and inclusions before setting the rent.",
+    "Allow for vacancy, management fees and maintenance when budgeting.",
   ].slice(0, PAGE_ONE_BULLET_COUNT);
 
   const comparable_evidence = us ? `${compCount} matching active rental listings are available for review. Advertised monthly asking rents are in USD and are not evidence of executed leases. The subject guide reflects the available automated estimate or your appraisal override; it is not a guaranteed achievable rent.` : deriveComparableEvidence({

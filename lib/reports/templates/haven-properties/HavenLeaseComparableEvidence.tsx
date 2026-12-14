@@ -38,7 +38,7 @@ export function HavenLeaseComparableEvidence({
         <ReportCopyComparableDisclaimer
           text={comparableDisclaimer}
           as="p"
-          className="pt-1 text-[0.56rem] leading-relaxed text-neutral-400"
+          className="pt-1 text-[0.75rem] leading-[1.35] text-neutral-600"
           style={{ fontFamily: bodyFont }}
         />
       ) : null}

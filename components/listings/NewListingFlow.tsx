@@ -14,11 +14,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NewListingReview } from "./NewListingReview";
+import { exactAddressCandidate } from "@/lib/listings/addressSearch";
+import { SavedRentalProperties } from "./SavedRentalProperties";
 import { AddressAutocomplete } from "./AddressAutocomplete";
 import { UnsavedListingGuard } from "./UnsavedListingGuard";
 import { createEmptyListingDraft } from "@/lib/listings/emptyListingDraft";
 import {
   newListingFormSchema,
+  rentalListingFormSchema,
   newListingPayload,
   restoreNewListingDraft,
   valuesFromListing,
@@ -59,6 +62,7 @@ type NewListingFlowProps = {
   storageKey?: string;
   initialQuery?: string;
   onQueryChange?: (query: string) => void;
+  onRentalCreated?: (listing: Listing) => Promise<void>;
   onSaved?: (listingId: string) => void | Promise<void>;
   includeAgents?: boolean;
 };
@@ -72,10 +76,12 @@ function CountryListingFlow({
   initialQuery = "",
   onQueryChange,
   onSaved,
+  onRentalCreated,
   includeAgents = true,
   country,
 }: NewListingFlowProps & { country: "AU" | "US" }) {
   const router = useRouter();
+  const rental = Boolean(onRentalCreated);
   const storageKey = `${storageKeyPrefix}:${country}`;
   const [incomingQuery] = useState(() => initialQuery.trim());
   const [step, setStep] = useState<"find" | "review">("find");
@@ -98,7 +104,7 @@ function CountryListingFlow({
   const completed = useRef(false);
   const saving = useRef(false);
   const form = useForm<NewListingValues>({
-    resolver: zodResolver(newListingFormSchema),
+    resolver: zodResolver(rental ? rentalListingFormSchema : newListingFormSchema),
     defaultValues: valuesFromListing(createEmptyListingDraft({ country: countryName(country) })),
   });
   const values = useWatch({ control: form.control });
@@ -188,6 +194,14 @@ function CountryListingFlow({
           result.error ||
             "Property lookup failed. Try again or enter the details manually.",
         );
+      if (rental && result.candidates && "query" in body && typeof body.query === "string") {
+        const match = exactAddressCandidate(body.query, result.candidates);
+        if (match) {
+          setCandidates(result.candidates);
+          await lookup({ action: "select", candidate: match });
+          return;
+        }
+      }
       if (result.duplicate) {
         setDuplicate(result.duplicate);
         return;
@@ -255,9 +269,10 @@ function CountryListingFlow({
       } catch {
         /* Saving the listing succeeded even if browser storage is unavailable. */
       }
-      toast.success("Property saved");
-      if (result.geocode_warning) toast.message(result.geocode_warning);
-      if (onSaved) await onSaved(result.listing.id);
+      if (!rental) toast.success("Property saved");
+      if (result.geocode_warning) toast.message(result.geocode_warning, rental ? { position: "top-center" } : undefined);
+      if (onRentalCreated) await onRentalCreated(result.listing);
+      else if (onSaved) await onSaved(result.listing.id);
       else {
         router.push(`/listings/${result.listing.id}`);
         router.refresh();
@@ -324,7 +339,7 @@ function CountryListingFlow({
   return (
     <div className="mx-auto max-w-4xl space-y-5 lg:mx-0">
       <UnsavedListingGuard dirty={storageFailed && Boolean(draft) && !saved} />
-      <div className="flex items-center gap-3 text-sm">
+      {!rental && <div className="flex items-center gap-3 text-sm">
         <span
           className={
             step === "find"
@@ -344,7 +359,7 @@ function CountryListingFlow({
         >
           2. Review and create
         </span>
-      </div>
+      </div>}
       {restored && (
         <p role="status" className="rounded-xl bg-primary/5 px-4 py-3 text-sm">
           Your unfinished listing has been restored. You can continue where you
@@ -360,9 +375,9 @@ function CountryListingFlow({
       {step === "find" ? (
         <section className="space-y-5 rounded-2xl border bg-card p-5 sm:p-7">
           <div>
-            <h2 className="text-xl font-semibold">Start with an address</h2>
+            <h2 className="text-xl font-semibold">{rental ? "Which property?" : "Start with an address"}</h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              {includeAgents
+              {rental ? "Search saved properties or look up a new address. You can also paste a listing link." : includeAgents
                 ? "We’ll look for property details, photos and any active listing agents. You can review everything before creating the listing."
                 : "We’ll look for property details and photos. You can review everything before saving the property."}
             </p>
@@ -449,6 +464,9 @@ function CountryListingFlow({
                 <AddressAutocomplete
                   key={country}
                   country={country}
+                  savedResults={rental && onSaved && !pastedUrl && !candidates.length && !busy && !duplicate
+                    ? <SavedRentalProperties query={query} disabled={addressResolving} onSelect={onSaved} />
+                    : undefined}
                   allowListingUrl
                   id="new-property-search"
                   value={query}
@@ -597,13 +615,14 @@ function CountryListingFlow({
                   agents={agents}
                   onAgentsChange={setAgents}
                   agencyAgents={agencyAgents}
+                  rental={rental}
                   includeAgents={includeAgents}
                 />
               </fieldset>
               {notices}
               <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border bg-card p-5 sm:flex-row sm:items-center">
                 <p className="max-w-lg text-sm text-muted-foreground">
-                  {onSaved ? "Save the property details and continue." : "Create the property record, then choose an appraisal or marketing document. You can add photos and update details at any time."}
+                  {rental ? "Save this property to your agency library and start a private rental appraisal. Nothing is published." : onSaved ? "Save the property details and continue." : "Create the property record, then choose an appraisal or marketing document. You can add photos and update details at any time."}
                 </p>
                 <Button
                   type="submit"
@@ -616,7 +635,7 @@ function CountryListingFlow({
                     ? "Creating…"
                     : saved
                       ? (onSaved ? "Property saved" : "Listing created")
-                      : (onSaved ? "Save property and continue" : "Create listing")}
+                      : rental ? "Confirm & find rentals" : (onSaved ? "Save property and continue" : "Create listing")}
                 </Button>
               </div>
             </form>

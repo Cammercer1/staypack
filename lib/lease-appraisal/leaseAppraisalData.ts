@@ -11,6 +11,16 @@ import { mergeRentalComps, rentalCompDedupeKey } from "@/lib/rental/mergeRentalC
 /** Page 2 comparable grid (2×3). */
 export const MAX_LEASE_APPRAISAL_FEATURED_COMPS = 6;
 
+export function hasLeaseAppraisalComps(parsed: ParsedListing | null | undefined) {
+  const appraisal = parsed?.rentalAppraisal;
+  return Boolean(
+    appraisal?.compCount != null &&
+      appraisal.compCount > 0 &&
+      (appraisal.weeklyMidpoint != null ||
+        (appraisal.weeklyMin != null && appraisal.weeklyMax != null)),
+  );
+}
+
 export function hasLeaseAppraisalSelectedComps(
   parsed: ParsedListing | null | undefined,
 ): boolean {

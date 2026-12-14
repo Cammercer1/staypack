@@ -41,6 +41,7 @@ export function ProposalSharePanel({ reportId, workspace, onSave, onWorkspaceCha
 }) {
   const paths = useAppraisalRoutes(reportId);
   const [busy, setBusy] = useState(false);
+  const [preparingPdf, setPreparingPdf] = useState<string | null>(null);
   const [progress, setProgress] = useState("");
   const [feedback, setFeedback] = useState<{ error: boolean; text: string; versionId?: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -116,6 +117,7 @@ export function ProposalSharePanel({ reportId, workspace, onSave, onWorkspaceCha
   }
   async function preparePdf(version: ProposalVersionSummary) {
     setPollNotice(null);
+    setPreparingPdf(version.id);
     setProgress(version.pdf_status === "generating" ? "Checking PDF status…" : "Preparing PDF…");
     try {
       const { status } = await proposalFetch<{ status: "ready" | "generating" }>(`${paths.api}/proposal/pdf`, {
@@ -145,7 +147,7 @@ export function ProposalSharePanel({ reportId, workspace, onSave, onWorkspaceCha
         }
       }
       throw error;
-    }
+    } finally { setPreparingPdf(null); }
   }
   function handlePreparePdf(version: ProposalVersionSummary) {
     void run(() => preparePdf(version));
@@ -216,7 +218,7 @@ export function ProposalSharePanel({ reportId, workspace, onSave, onWorkspaceCha
         <label htmlFor={`share-${version.id}`} className="mb-2 block text-xs font-medium text-base-content/65">{linkLabel}</label>
         <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
           <input id={`share-${version.id}`} aria-label={linkLabel} readOnly value={`${origin}${version.path}`} onFocus={event => event.currentTarget.select()} className="du-input du-input-sm min-h-12 w-full min-w-0 flex-1 text-xs" />
-          <button type="button" disabled={blocked} className={cn("du-btn du-btn-sm min-h-12 shrink-0", isCurrent ? "du-btn-primary" : "du-btn-outline")} onClick={() => void copyLink(version)}>{copiedId === version.id ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}{copiedId === version.id ? "Link copied" : isCurrent ? "Copy link" : isLiveLink ? "Copy published link" : "Copy previous link"}</button>
+          <button type="button" disabled={disabled || (busy && !(isCurrent && preparingPdf === version.id))} className={cn("du-btn du-btn-sm min-h-12 shrink-0", isCurrent ? "du-btn-primary" : "du-btn-outline")} onClick={() => void copyLink(version)}>{copiedId === version.id ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}{copiedId === version.id ? "Link copied" : isCurrent ? "Copy link" : isLiveLink ? "Copy published link" : "Copy previous link"}</button>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -249,6 +251,7 @@ export function ProposalSharePanel({ reportId, workspace, onSave, onWorkspaceCha
               ? "An existing link is available, but we can’t confirm it includes your current draft."
               : "Publish when you’re ready for clients to view it."}</p>
       </div>
+      <p className="text-sm leading-relaxed text-base-content/75">Anyone with the link can view it until you revoke access. Nothing is sent automatically.</p>
       {currentPublication && latest ? versionControls(latest, true) : <div className="space-y-3">
         <div className="du-card-actions gap-2">
           <button type="button" disabled={blocked || !valid} className="du-btn du-btn-sm du-btn-primary h-auto min-h-12 w-full whitespace-normal py-3 sm:w-auto" onClick={() => void publish()}>{busy ? <Loader2 size={17} className="motion-safe:animate-spin" aria-hidden="true" /> : <Globe size={17} aria-hidden="true" />}{busy ? progress || "Working…" : latest ? "Update published proposal" : "Publish proposal"}</button>
@@ -259,7 +262,6 @@ export function ProposalSharePanel({ reportId, workspace, onSave, onWorkspaceCha
       </div>}
       {busy && currentPublication && <p aria-live="polite" className="flex items-center gap-2 text-xs text-base-content/65"><Loader2 size={16} className="motion-safe:animate-spin" aria-hidden="true" />{progress || "Working…"}</p>}
       {showGlobalFeedback && feedbackMessage()}
-      <p className="text-xs leading-relaxed text-base-content/65">Anyone with the link can view it until you revoke access. Nothing is sent automatically.</p>
       {!currentPublication && draftPreview}
       {(latest || previousVersions.length > 0) && <details key={`${currentPublication ? "current" : "previous"}:${latestId ?? "none"}`} className="du-collapse du-collapse-arrow min-w-0 rounded-none border-t border-base-300">
         <summary className="du-collapse-title min-h-11 py-3 pl-0 text-sm font-medium text-base-content/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">{currentPublication ? "Link settings & history" : workspace.shareLink && latest ? "Published proposal & history" : previousVersions.length === 1 ? "Previous published version" : "Previous published versions"}</summary>
