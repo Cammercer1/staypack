@@ -1,13 +1,24 @@
 import { expect, it } from "vitest";
 import { createLintRegressionFixtures } from "@/components/dev/lintRegressionFixtures";
 import { applyAssignment, defaultAssignment } from "./assignment";
-import { proposalAgentOptions, withProposalAgents } from "./agents";
+import { currentProposalAgentId, proposalAgentOptions, withProposalAgents } from "./agents";
 import { proposalFromAppraisal } from "./fromAppraisal";
 import { DEFAULT_PROPOSAL_DRAFT, proposalDraftSchema } from "./template";
 import { resolveTokenText } from "./tokens";
 import { proposalPrintHtml } from "./print";
 import { BRAND_DEFAULTS } from "./brand";
 const f = createLintRegressionFixtures();
+
+it("only offers Add me for a unique active email match in this agency", () => {
+  const profile = { ...f.agent, email: "Agent@agency.example" };
+  const roster = proposalAgentOptions([profile, { ...profile, id: crypto.randomUUID(), archived_at: "2026-01-01" },
+    { ...profile, id: crypto.randomUUID(), agency_id: "other" }], f.agency.id);
+  expect(currentProposalAgentId(roster, " agent@AGENCY.EXAMPLE ")).toBe(profile.id);
+  expect(currentProposalAgentId(roster, null)).toBeUndefined();
+  expect(currentProposalAgentId(roster, "another@agency.example")).toBeUndefined();
+  expect(currentProposalAgentId([{ ...roster[0], email: "" }], " ")).toBeUndefined();
+  expect(currentProposalAgentId([...roster, { ...roster[0], id: crypto.randomUUID() }], profile.email)).toBeUndefined();
+});
 
 it("uses account page definitions while preserving selection and order", () => {
   const assignment = defaultAssignment(f.agency);

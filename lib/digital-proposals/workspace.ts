@@ -23,6 +23,7 @@ export type ProposalWorkspace = {
   shareLink?: ProposalShareLink | null;
   assignment?: ProposalAssignment; data?: z.infer<typeof proposalDataSchema>;
   availableAgents?: ProposalAgentOption[];
+  currentAgentId?: string;
   availablePhotos?: string[];
   needsEvidenceReview?: boolean;
 };

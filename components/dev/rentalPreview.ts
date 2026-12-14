@@ -2,6 +2,7 @@ import { mergeAppraisalResults, resolveAppraisalInput } from "@/lib/appraisals/r
 import { appraisalEvidenceSchema, appraisalPropertySchema, editAppraisalEvidence } from "@/lib/appraisals/workspaceInputs";
 import type { WorkspaceAppraisal } from "@/lib/appraisals/workspaceTypes";
 import { defaultAssignment } from "@/lib/digital-proposals/assignment";
+import { currentProposalAgentId } from "@/lib/digital-proposals/agents";
 import { proposalFromAppraisalReport } from "@/lib/digital-proposals/data";
 import { isPdf, safeDocumentName, type ProposalVersionSummary, type ProposalWorkspace } from "@/lib/digital-proposals/workspace";
 import { buildLeaseAppraisalReport } from "@/lib/lease-appraisal/buildLeaseAppraisalReport";
@@ -23,6 +24,9 @@ export function rentalPreview(data: RegressionFixtures) {
   const candidate = { source: "domain", address, streetAddress: "78 Sample Street", suburb: "Manly", state: "NSW", postcode: "2095" };
   const agency = { ...data.agency, name: "Sample Agency", default_disclaimer: "" };
   const assignment = defaultAssignment(agency, "lease");
+  const availableAgents = ["Alex Morgan", "Taylor Lee", "Sam Rivera"].map(name => ({
+    id: crypto.randomUUID(), name, email: `${name.split(" ")[0].toLowerCase()}@example.test`, role: "Property manager", phone: "", photoUrl: "",
+  }));
   const now = () => new Date().toISOString();
   let listing: Listing = { ...saved, id: "new-rental", property_address: candidate.streetAddress, listing_url: null,
     listing_description: "", listing_title: "", scraped_listing_json: null };
@@ -98,7 +102,8 @@ export function rentalPreview(data: RegressionFixtures) {
       return Response.json({ draft, revision: ++revision });
     }
     if (route === "/proposal" && appraisal.document_json) {
-      return Response.json({ assignment, draft, revision, versions, sourceFingerprint: appraisal.updated_at, attachments, availableAgents: [],
+      return Response.json({ assignment, draft, revision, versions, sourceFingerprint: appraisal.updated_at, attachments, availableAgents,
+        currentAgentId: currentProposalAgentId(availableAgents, "alex@example.test"),
         data: proposalFromAppraisalReport(appraisal.document_json, "lease", appraisal.recipient_name, assignment.defaults.templateId),
         needsEvidenceReview: appraisal.input_revision !== appraisal.document_revision });
     }

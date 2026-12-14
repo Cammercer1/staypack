@@ -8,7 +8,7 @@ import { loadAgencyAgentProfiles } from "@/lib/reports/loadReportAgent";
 import { reportForProposal } from "./fromAppraisal";
 import { proposalFromReport, proposalFromAppraisalReport } from "./data";
 import { buildProposalPdfReport, withPdfAgents, withPdfPhotos } from "./pdfReport";
-import { proposalAgentOptions, withProposalAgents } from "./agents";
+import { currentProposalAgentId, proposalAgentOptions, withProposalAgents } from "./agents";
 import { resolveProposalBrand } from "./brand";
 import { applyAssignment, assignmentSchema, defaultAssignment } from "./assignment";
 import { EMPTY_FORECAST_GUIDANCE, needsProposalNextSteps, proposalPagesForData, validateProposalDraft, proposalDraftSchema } from "./template";
@@ -117,6 +117,7 @@ export async function loadProposalWorkspace(context: Context): Promise<ProposalW
     draft: draft.data ? proposalDraftSchema.parse(draft.data.draft_json) : null, revision: draft.data?.revision ?? 0,
     attachments: z.array(attachmentSchema).parse(attachments.data ?? []), versions: summaries,
     ...(migrated ? { shareLink: primary ? shareLinkSummary({ ...primary, published_revision: primary.published_revision!, published_source_fingerprint: primary.published_source_fingerprint! }) : null } : {}),
+    currentAgentId: currentProposalAgentId(context.availableAgents, context.user?.email),
     sourceFingerprint: context.sourceFingerprint, assignment: context.assignment, data: context.data, availableAgents: context.availableAgents, availablePhotos: context.availablePhotos, needsEvidenceReview: context.needsEvidenceReview,
   };
 }

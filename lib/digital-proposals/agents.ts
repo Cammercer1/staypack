@@ -10,6 +10,14 @@ export function proposalAgentOptions(profiles: AgentProfile[], agencyId: string)
     photoUrl: assetUrlSchema.safeParse(profile.photo_url ?? "").success ? profile.photo_url ?? "" : "",
   }));
 }
+/** Only offer "Add me" for a single active profile in this agency. */
+export function currentProposalAgentId(available: ProposalAgentOption[], email?: string | null) {
+  const address = email?.trim().toLowerCase();
+  if (!address) return;
+  const matches = available.filter(agent => agent.email?.trim().toLowerCase() === address);
+  return matches.length === 1 ? matches[0].id : undefined;
+}
+
 /** Resolve only this account's selected agents; never accept contact fields from a draft. */
 export function withProposalAgents(data: ProposalData, ids: string[], available: ProposalAgentOption[]): ProposalData {
   const agents = ids.flatMap(id => {

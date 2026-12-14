@@ -624,3 +624,48 @@ it("waits for an in-flight draft save before refreshing a changed client", async
   expect(screen.queryByRole("button", { name: "Publish autosave" })).toBeNull();
   expect(mocks.share).not.toHaveBeenCalled();
 });
+
+it("adds the signed-in agent from sharing, restores Next steps and saves only the ID without publishing", async () => {
+  const agent = { id: "eaf04b64-711d-4e5c-aa1c-57310e390e0c", name: "Alex Morgan", role: "Property specialist", phone: "", email: "alex@agency.example", photoUrl: "" };
+  const initial = { ...workspace("agents"), availableAgents: [agent], currentAgentId: agent.id };
+  initial.draft!.pages.find(page => page.kind === "next_steps")!.enabled = false;
+  mocks.fetch.mockImplementationOnce(async (_url, options) => ({ draft: JSON.parse(options.body).draft, revision: 1 }));
+  render(<ProposalWorkflow reportId="report" stage="proposal" initialWorkspace={initial} reviewAndShare />);
+  const addMe = await screen.findByRole("button", { name: "Add me" });
+  const panel = screen.getByRole("region", { name: "Publish and share proposal" });
+  expect(screen.getByTestId("preview-agents").textContent).toBe("[]");
+  expect(panel.getAttribute("data-valid")).toBe("true");
+  vi.useFakeTimers();
+  fireEvent.click(addMe);
+  expect(screen.getByRole("button", { name: "Edit agents" })).toBe(document.activeElement);
+  expect(screen.queryByRole("button", { name: "Add me" })).toBeNull();
+  expect(JSON.parse(screen.getByTestId("preview-agents").textContent!)).toEqual([expect.objectContaining({ name: agent.name, email: agent.email })]);
+  expect(panel.getAttribute("data-valid")).toBe("false");
+  fireEvent.click(screen.getByRole("button", { name: "Include Next steps" }));
+  expect(panel.getAttribute("data-valid")).toBe("true");
+  await act(async () => { await vi.advanceTimersByTimeAsync(PROPOSAL_AUTOSAVE_DELAY); });
+  expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  const request = mocks.fetch.mock.calls[0][1];
+  expect(request.method).toBe("PUT");
+  expect(JSON.parse(request.body).draft.agentIds).toEqual([agent.id]);
+  expect(request.body).not.toContain(agent.email);
+  expect(request.body).not.toContain("currentAgentId");
+  expect(mocks.share).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Edit proposal" }));
+  expect(screen.getByRole("button", { name: "Remove Alex Morgan from proposal" })).toBeTruthy();
+});
+
+it("lets a standalone share step recover from an unavailable agent without assuming a personal profile", async () => {
+  const initial = workspace("missing");
+  initial.draft!.agentIds = ["eaf04b64-711d-4e5c-aa1c-57310e390e0c"];
+  render(<ProposalWorkflow reportId="report" stage="share" initialWorkspace={initial} />);
+  const panel = await screen.findByRole("region", { name: "Publish and share proposal" });
+  expect(panel.getAttribute("data-valid")).toBe("false");
+  expect(screen.queryByRole("button", { name: "Add me" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Edit agents" }));
+  expect(screen.getByRole("link", { name: /Manage team/ }).getAttribute("href")).toBe("/settings/agents");
+  fireEvent.click(screen.getByRole("button", { name: "Remove unavailable agent" }));
+  fireEvent.click(screen.getByRole("button", { name: "Update agents" }));
+  expect(panel.getAttribute("data-valid")).toBe("true");
+  expect(screen.getByRole("button", { name: "Add agents" })).toBeTruthy();
+});

@@ -35,6 +35,17 @@ function context(options: { links?: typeof link[]; versions?: typeof first[]; mi
 }
 beforeEach(() => vi.clearAllMocks());
 
+it("keeps the personal shortcut separate from the draft and publication shared by the team", async () => {
+  const ctx = context();
+  ctx.availableAgents = [{ id: secondId, name: "Alex", email: "alex@example.test", role: "", phone: "", photoUrl: "" }];
+  const mine = await loadProposalWorkspace({ ...ctx, user: { ...ctx.user, email: "alex@example.test" } });
+  const theirs = await loadProposalWorkspace({ ...ctx, user: { ...ctx.user, email: "colleague@example.test" } });
+  expect(mine.currentAgentId).toBe(secondId);
+  expect(theirs.currentAgentId).toBeUndefined();
+  expect(mine.draft?.agentIds).toEqual([]);
+  expect({ ...mine, currentAgentId: undefined }).toEqual(theirs);
+});
+
 it("reloads the latest publication receipt when A -> B -> A reuses an older snapshot", async () => {
   const workspace = await loadProposalWorkspace(context());
   expect(workspace.shareLink).toMatchObject({ path: `/proposal/${link.token}`, versionId: id, draft_revision: 3, source_fingerprint: "source" });
