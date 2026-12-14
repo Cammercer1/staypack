@@ -1,0 +1,112 @@
+import { mergeAppraisalResults, resolveAppraisalInput } from "@/lib/appraisals/resolveAppraisalInput";
+import { appraisalEvidenceSchema, appraisalPropertySchema, editAppraisalEvidence } from "@/lib/appraisals/workspaceInputs";
+import type { WorkspaceAppraisal } from "@/lib/appraisals/workspaceTypes";
+import { defaultAssignment } from "@/lib/digital-proposals/assignment";
+import { proposalFromAppraisalReport } from "@/lib/digital-proposals/data";
+import type { ProposalVersionSummary, ProposalWorkspace } from "@/lib/digital-proposals/workspace";
+import { buildLeaseAppraisalReport } from "@/lib/lease-appraisal/buildLeaseAppraisalReport";
+import { addressSearch } from "@/lib/listings/addressSearch";
+import { recipientSchema, recipientPayload } from "@/lib/str-appraisals/validation";
+import type { Listing } from "@/lib/types";
+import type { RegressionFixtures } from "./lintRegressionFixtures";
+
+export function rentalPreviewDraft(data: RegressionFixtures, id: string, listing: Listing): WorkspaceAppraisal {
+  return { ...data.appraisal, kind: "lease", report_id: id, inputs_json: { version: 1, listing },
+    updated_at: listing.updated_at, document_json: null, input_revision: 1, document_revision: null };
+}
+
+// In-memory only. The blocked API routes of a branch preview are never contacted.
+export function rentalPreview(data: RegressionFixtures) {
+  const saved = { ...data.listing, property_address: "21 Sample Avenue" };
+  saved.scraped_listing_json = mergeAppraisalResults(saved, "lease", resolveAppraisalInput(data.listing));
+  const address = "78 Sample Street, Manly NSW 2095";
+  const candidate = { source: "domain", address, streetAddress: "78 Sample Street", suburb: "Manly", state: "NSW", postcode: "2095" };
+  const agency = { ...data.agency, name: "Sample Agency", default_disclaimer: "" };
+  const assignment = defaultAssignment(agency, "lease");
+  const now = () => new Date().toISOString();
+  let listing: Listing = { ...saved, id: "new-rental", property_address: candidate.streetAddress, listing_url: null,
+    listing_description: "", listing_title: "", scraped_listing_json: null };
+  let appraisal = rentalPreviewDraft(data, "mock-rental", listing);
+  let revision = 0;
+  let draft: ProposalWorkspace["draft"] = null;
+  const versions: ProposalVersionSummary[] = [];
+  const stale = () => Response.json({ error: "This draft has changed. Reload to try again." }, { status: 409 });
+  return async (url: URL, method: string, body: Record<string, unknown>) => {
+    const path = url.pathname;
+    if (path === "/api/properties") return Response.json({ properties: [saved].filter(addressSearch(url.searchParams.get("q") ?? "").matches) });
+    if (path === "/api/listings/" + saved.id) return Response.json({ listing: saved });
+    if (path === "/api/listings/address-suggestions") return Response.json(body.action === "select" ? { address } :
+      { suggestions: [{ address, mainText: candidate.streetAddress, secondaryText: "Manly NSW 2095", placeId: "sample" }] });
+    if (path === "/api/listings/lookup") return Response.json(body.action === "search" ? { candidates: [candidate] } : { draft: listing });
+    if (path === "/api/listings") {
+      listing = { ...listing, ...body, updated_at: now() };
+      return Response.json({ listing });
+    }
+    if (path === "/api/appraisals") {
+      if (body.listing_id === saved.id) listing = saved;
+      appraisal = rentalPreviewDraft(data, String(body.request_id), listing);
+      return Response.json({ report: { id: appraisal.report_id } });
+    }
+    const root = "/api/appraisals/" + appraisal.report_id;
+    if (!path.startsWith(root)) return null;
+    if (body.expected_updated_at && body.expected_updated_at !== listing.updated_at) return stale();
+    const route = path.slice(root.length);
+    if (!route && method === "PATCH") {
+      const contact = recipientPayload(recipientSchema.parse(body.recipient));
+      listing = { ...listing, updated_at: now() };
+      appraisal = { ...appraisal, updated_at: listing.updated_at, recipient_mode: contact.mode === "named" ? "named" : "general",
+        recipient_name: contact.name, recipient_email: contact.email, recipient_phone: contact.phone };
+      return Response.json({ appraisal });
+    }
+    if (route === "/evidence/enrich") return Response.json({ job: { id: "search", status: "pending" } }, { status: 202 });
+    if (route === "/evidence/jobs/search") {
+      const evidence = resolveAppraisalInput(data.listing);
+      listing = { ...listing, updated_at: now(), scraped_listing_json: mergeAppraisalResults(listing, "lease", {
+        ...resolveAppraisalInput(listing), rentalAppraisal: evidence.rentalAppraisal, rentalComps: evidence.rentalComps,
+      }) };
+      appraisal = { ...appraisal, updated_at: listing.updated_at, input_revision: appraisal.input_revision + 1 };
+      return Response.json({ listing, job: { id: "search", status: "completed" } });
+    }
+    if (route === "/property" || route === "/evidence/data") {
+      const edited = route === "/property" ? { ...listing, ...appraisalPropertySchema.parse(body.property) }
+        : editAppraisalEvidence(listing, "lease", appraisalEvidenceSchema.parse(body));
+      listing = { ...edited, updated_at: now() };
+      appraisal = { ...appraisal, input_revision: appraisal.input_revision + 1, updated_at: listing.updated_at };
+      return Response.json({ appraisal, listing });
+    }
+    if (route === "/prepare") {
+      const report = buildLeaseAppraisalReport({ listing, agency, report: data.lease, parsed: resolveAppraisalInput(listing),
+        templateId: "classic-lease-appraisal", resolvedAgents: [], agencyAgents: [data.agent] });
+      listing = { ...listing, updated_at: now() };
+      appraisal = { ...appraisal, updated_at: listing.updated_at, document_json: report, document_revision: appraisal.input_revision };
+      return Response.json({ appraisal });
+    }
+    if (route === "/proposal" && method === "PUT") {
+      if (body.revision !== revision) return stale();
+      draft = body.draft as ProposalWorkspace["draft"];
+      return Response.json({ draft, revision: ++revision });
+    }
+    if (route === "/proposal" && appraisal.document_json) {
+      return Response.json({ assignment, draft, revision, versions, sourceFingerprint: appraisal.updated_at, attachments: [], availableAgents: [],
+        data: proposalFromAppraisalReport(appraisal.document_json, "lease", appraisal.recipient_name, assignment.defaults.templateId),
+        needsEvidenceReview: appraisal.input_revision !== appraisal.document_revision });
+    }
+    if (route === "/proposal/publish") {
+      if (body.revision !== revision || body.sourceFingerprint !== appraisal.updated_at) return stale();
+      versions.unshift({ id: crypto.randomUUID(), path: "/proposal/" + "a".repeat(64), draft_revision: revision,
+        source_fingerprint: appraisal.updated_at, pdf_status: "pending", created_at: now(), revoked_at: null });
+      return Response.json({ version: versions[0] });
+    }
+    const version = versions.find(item => item.id === body.versionId);
+    if (route === "/proposal/pdf" && version) {
+      await new Promise(resolve => setTimeout(resolve, 1800));
+      version.pdf_status = "ready";
+      return Response.json({ status: "ready" });
+    }
+    if (route === "/proposal/revoke" && version) {
+      version.revoked_at = now();
+      return Response.json({ revokedAt: version.revoked_at });
+    }
+    return null;
+  };
+}

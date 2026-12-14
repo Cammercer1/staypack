@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useImperativeHandle, type Ref, type ReactNode } from "react";
+import { StrictMode, useImperativeHandle, type Ref, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppraisalWorkspace } from "./AppraisalWorkspace";
 import { createLintRegressionFixtures } from "@/components/dev/lintRegressionFixtures";
 import type { WorkspaceAppraisal } from "@/lib/appraisals/workspaceTypes";
 import type { LeaseAppraisalJob } from "@/lib/types";
 import { editAppraisalEvidence } from "@/lib/appraisals/workspaceInputs";
+import { confirmRental, takeRentalConfirmation } from "@/lib/appraisals/rentalConfirmation";
 
 const { savePendingEdits } = vi.hoisted(() => ({ savePendingEdits: vi.fn() }));
 
@@ -26,7 +27,7 @@ it.each(["lease", "sales"] as const)("%s: opens published proposals at sharing e
   const fixture = createLintRegressionFixtures();
   const appraisal: WorkspaceAppraisal = { ...fixture.appraisal, kind, inputs_json: { version: 1, listing: fixture.listing }, input_revision: 2, document_revision: 1, document_json: fixture[kind].final_report_json };
   render(<AppraisalWorkspace initialAppraisal={appraisal} initialListing={fixture.listing} hasPublishedProposal archived={false} />);
-  expect(screen.getByRole("button", { name: "4. Get link or PDF" }).getAttribute("aria-current")).toBe("step");
+  expect(screen.getByRole("button", { name: kind === "lease" ? "3. Check proposal" : "4. Get link or PDF" }).getAttribute("aria-current")).toBe("step");
   expect(screen.getByRole("button", { name: "Edit customer" }).getAttribute("data-layout")).toBe("inline");
   expect(screen.queryByText("Edit property details")).toBeNull();
 });
@@ -36,6 +37,11 @@ it.each(["lease", "sales"] as const)("%s: keeps the optional client in sharing a
   const appraisal: WorkspaceAppraisal = { ...fixture.appraisal, kind, inputs_json: { version: 1, listing: fixture.listing }, input_revision: 1, document_revision: 1, document_json: fixture[kind].final_report_json };
   render(<AppraisalWorkspace initialAppraisal={appraisal} initialListing={fixture.listing} archived={false} />);
   expect(screen.getByRole("button", { name: "3. Check proposal" }).getAttribute("aria-current")).toBe("step");
+  if (kind === "lease") {
+    expect(screen.queryByRole("button", { name: "4. Get link or PDF" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit customer" }).getAttribute("data-layout")).toBe("inline");
+    return;
+  }
   expect(screen.queryByRole("button", { name: "Edit customer" })).toBeNull();
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "4. Get link or PDF" })); });
   expect(screen.getByRole("button", { name: "Edit customer" }).getAttribute("data-layout")).toBe("inline");
@@ -47,13 +53,13 @@ it("keeps navigation in place after a save error and allows a successful retry",
   const appraisal: WorkspaceAppraisal = { ...fixture.appraisal, kind: "lease", inputs_json: { version: 1, listing: fixture.listing }, input_revision: 1, document_revision: 1, document_json: fixture.lease.final_report_json };
   savePendingEdits.mockRejectedValueOnce(new Error("Connection lost. Try again.")).mockResolvedValueOnce(true);
   render(<AppraisalWorkspace initialAppraisal={appraisal} initialListing={fixture.listing} archived={false} />);
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "4. Get link or PDF" })); });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "2. Review estimate" })); });
   expect(screen.getByRole("button", { name: "3. Check proposal" }).getAttribute("aria-current")).toBe("step");
   expect(screen.getByRole("alert").textContent).toBe("Connection lost. Try again.");
   expect(document.activeElement).toBe(screen.getByRole("alert"));
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "4. Get link or PDF" })); });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "2. Review estimate" })); });
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(screen.getByRole("button", { name: "4. Get link or PDF" }).getAttribute("aria-current")).toBe("step");
+  expect(screen.getByRole("button", { name: "2. Review estimate" }).getAttribute("aria-current")).toBe("step");
 });
 
 it("saves once and locks navigation and client editing until a step change finishes", async () => {
@@ -108,7 +114,7 @@ it.each(["lease", "sales"] as const)("%s: disables customer controls for the ful
   const fixture = createLintRegressionFixtures();
   const appraisal: WorkspaceAppraisal = { ...fixture.appraisal, kind, inputs_json: { version: 1, listing: fixture.listing }, input_revision: 1, document_revision: 1, document_json: fixture[kind].final_report_json };
   render(<AppraisalWorkspace initialAppraisal={appraisal} initialListing={fixture.listing} archived={false} />);
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "4. Get link or PDF" })); });
+  if (kind === "sales") await act(async () => { fireEvent.click(screen.getByRole("button", { name: "4. Get link or PDF" })); });
   const customer = screen.getByRole("button", { name: "Edit customer" });
   expect(customer.matches(":disabled")).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Begin publishing" }));
@@ -158,7 +164,7 @@ it.each(["lease", "sales"] as const)("%s: keeps pending evidence in place until 
   fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
   expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe(value);
   expect(fetcher).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Use this estimate" }));
+  fireEvent.click(screen.getByRole("button", { name: kind === "lease" ? "Review proposal" : "Use this estimate" }));
   await screen.findByText("Proposal editor");
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({ expected_updated_at: fixture.listing.updated_at, [kind === "lease" ? "weekly_min" : "price_min"]: Number(value) });
@@ -175,15 +181,15 @@ it.each(["lease", "sales"] as const)("%s: a failed evidence save keeps figures a
   const label = kind === "lease" ? "Weekly min ($)" : "Price min ($)";
   const value = kind === "lease" ? "1250" : "2450000";
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  fireEvent.click(screen.getByRole("tab", { name: "Comparables" }));
+  if (kind === "sales") fireEvent.click(screen.getByRole("tab", { name: "Comparables" }));
   fireEvent.click(screen.getByRole("button", { name: /20 Coast Street/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Use this estimate" }));
+  fireEvent.click(screen.getByRole("button", { name: kind === "lease" ? "Review proposal" : "Use this estimate" }));
   await waitFor(() => expect((screen.getByRole("button", { name: "3. Check proposal" }) as HTMLButtonElement).disabled).toBe(false));
   expect(fetcher).toHaveBeenCalledOnce();
   expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe(value);
   expect(screen.getByRole("button", { name: /20 Coast Street/ }).getAttribute("aria-pressed")).toBe("false");
   fireEvent.click(screen.getByRole("button", { name: "3. Check proposal" }));
-  expect(screen.getByText(/Choose ‘Use this estimate’ to save your evidence changes/).getAttribute("role")).toBe("alert");
+  expect(screen.getByText(/Choose ‘(Use this estimate|Review proposal)’ to save your evidence changes/).getAttribute("role")).toBe("alert");
   expect(screen.queryByText("Proposal editor")).toBeNull();
 });
 
@@ -205,4 +211,37 @@ it.each(["lease", "sales"] as const)("%s: starts the comparable search from the 
   ]);
   fireEvent.click(screen.getByRole("button", { name: "Review property details" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "1. Confirm property" }).getAttribute("aria-current")).toBe("step"));
+});
+
+it("consumes a rental confirmation once, uses the working revision, and offers retry if the search fails", async () => {
+  const fixture = createLintRegressionFixtures();
+  const listing = { ...fixture.listing, scraped_listing_json: null, appraisal_overrides_json: undefined };
+  const appraisal: WorkspaceAppraisal = { ...fixture.appraisal, kind: "lease", inputs_json: { version: 1, listing }, input_revision: 1, document_revision: null, document_json: null };
+  const working = { ...listing, updated_at: "2026-10-15T12:00:00Z" };
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ error: "Search temporarily unavailable" }, { status: 503 }));
+  vi.stubGlobal("fetch", fetcher);
+  confirmRental(appraisal.report_id, listing);
+  const editor = <StrictMode><AppraisalWorkspace initialAppraisal={appraisal} initialListing={working} archived={false} /></StrictMode>;
+  const view = render(editor);
+  expect(await screen.findByText("Search temporarily unavailable")).toBeTruthy();
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(fetcher.mock.calls[0][0]).toBe(`/api/appraisals/${appraisal.report_id}/evidence/enrich`);
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ expected_updated_at: working.updated_at });
+  expect(screen.getByRole("button", { name: "Find comparables" }).matches(":disabled")).toBe(false);
+  view.unmount();
+  render(editor);
+  expect(screen.getByRole("button", { name: "1. Confirm property" }).getAttribute("aria-current")).toBe("step");
+  expect(fetcher).toHaveBeenCalledOnce();
+});
+
+it.each(["expired", "changed", "different report", "different property"] as const)("requires fresh confirmation for a %s rental", reason => {
+  vi.useFakeTimers();
+  const { listing } = createLintRegressionFixtures();
+  confirmRental("confirmed", listing);
+  if (reason === "expired") vi.advanceTimersByTime(121_000);
+  const current = { ...listing };
+  if (reason === "changed") current.updated_at = "2026-10-15T12:00:00Z";
+  if (reason === "different property") current.id = "unconfirmed";
+  expect(takeRentalConfirmation(reason === "different report" ? "other" : "confirmed", current)).toBe(false);
+  expect(takeRentalConfirmation("confirmed", listing)).toBe(reason === "different report");
 });

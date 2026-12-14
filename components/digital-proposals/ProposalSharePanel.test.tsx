@@ -167,7 +167,9 @@ it("recovers after a failed render without requiring another published version",
   expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith("/publish"))).toBe(false);
 });
 
-it("holds the parent busy through publishing and PDF preparation", async () => {
+it("allows confirmed copy while keeping changes locked through PDF preparation", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
   let completePdf!: (value: Response) => void;
   const waitingPdf = new Promise<Response>(resolve => { completePdf = resolve; });
   vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ version: pendingVersion })).mockReturnValueOnce(waitingPdf).mockResolvedValueOnce(Response.json({ versions: [{ ...pendingVersion, pdf_status: "ready" }] })));
@@ -177,7 +179,13 @@ it("holds the parent busy through publishing and PDF preparation", async () => {
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   expect(onBusyChange).toHaveBeenLastCalledWith(true);
   expect(screen.getByText("Preparing PDF…")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Copy link" }).hasAttribute("disabled")).toBe(true);
+  const copy = screen.getByRole("button", { name: "Copy link" });
+  expect(copy.matches(":disabled")).toBe(false);
+  expect(screen.getByRole("button", { name: "Prepare PDF" }).matches(":disabled")).toBe(true);
+  await act(async () => fireEvent.click(copy));
+  expect(writeText).toHaveBeenCalledWith(window.location.origin + pendingVersion.path);
+  expect(screen.getByRole("button", { name: "Link copied" })).toBeTruthy();
+  expect(fetch).toHaveBeenCalledTimes(2);
   completePdf(Response.json({ status: "ready" }));
   await screen.findByRole("link", { name: "Download PDF" });
   await waitFor(() => expect(onBusyChange).toHaveBeenLastCalledWith(false));

@@ -9,14 +9,12 @@ import { appraisalGuideCopy, rentalGuideComparison } from "@/lib/copy/appraisalG
 
 import { resolveAppraisalInput, appraisalInputError, hasStaleAppraisal } from "@/lib/appraisals/resolveAppraisalInput";
 
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import Image from "next/image";
 import { Check, House, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import {
   hasLeaseAppraisalComps,
-} from "@/lib/lease-appraisal/generateLeaseAppraisalForListing";
-import {
   MAX_LEASE_APPRAISAL_FEATURED_COMPS,
   defaultSelectedCompListingIds,
   orderLeaseAppraisalCompPool,
@@ -39,6 +37,8 @@ const POLL_INTERVAL_MS = 2000;
 type Props = {
   ref?: Ref<AppraisalStepHandle>;
   appraisalEndpoint?: string;
+  searchRequested?: boolean;
+  onSearchHandled?: (requested: false) => void;
   onDirtyChange?: (dirty: boolean) => void;
   onBusyChange?: (busy: boolean) => void;
   listing: Listing;
@@ -58,6 +58,8 @@ type ApiError = {
 export function LeaseAppraisalDataStep({
   ref,
   appraisalEndpoint,
+  searchRequested,
+  onSearchHandled,
   onDirtyChange,
   listing,
   activeJob = null,
@@ -188,15 +190,40 @@ export function LeaseAppraisalDataStep({
 
   const inputError = appraisalInputError(listing);
   const staleEvidence = hasStaleAppraisal(listing, "lease");
-  const compsReady = hasLeaseAppraisalComps(parsed);
+  const compsReady = hasLeaseAppraisalComps(parsed) && (!appraisalEndpoint || pool.length > 0);
   const noCompsFound = activeJob?.status === "completed" && !compsReady && !staleEvidence && !inputError;
   const initialCompsProcessing = jobProcessing && !compsReady;
   const refreshingComps = jobProcessing && compsReady;
   const enteredAmounts = [weeklyMin, weeklyMax, weeklyMid].map(value => value.trim() ? Number(value) : null);
-  const estimateError = enteredAmounts.some(value => value != null && (!Number.isFinite(value) || value <= 0))
+  const missingGuide = appraisalEndpoint && enteredAmounts[2] == null && (enteredAmounts[0] == null || enteredAmounts[1] == null);
+  const estimateError = missingGuide ? "Enter a rent range or a midpoint before reviewing the proposal."
+    : enteredAmounts.some(value => value != null && (!Number.isFinite(value) || value <= 0))
     ? "Enter amounts greater than zero."
     : !validPriceBand(enteredAmounts[0], enteredAmounts[1], enteredAmounts[2]) ? "Minimum must not exceed maximum, and midpoint must be within the range." : null;
-  const canContinue = compsReady && selectedIds.length > 0 && !estimateError;
+  const canContinue = compsReady && selectedIds.length > 0 && !estimateError && (!appraisalEndpoint || (!staleEvidence && !inputError));
+  const handleSearch = useEffectEvent(() => {
+    onSearchHandled?.(false);
+    if (!jobProcessing && !inputError && (!compsReady || staleEvidence)) void fetchComps({ silent: true });
+  });
+  useEffect(() => {
+    if (searchRequested) handleSearch();
+  }, [searchRequested]);
+
+  const manualMidpoint = useRef(hasPriceOverride && appraisal?.weeklyMidpoint != null);
+  function editBound(bound: "min" | "max", value: string) {
+    priceEdited.current = true;
+    if (bound === "min") setWeeklyMin(value);
+    else setWeeklyMax(value);
+    const low = Number(bound === "min" ? value : weeklyMin);
+    const high = Number(bound === "max" ? value : weeklyMax);
+    if (appraisalEndpoint && !manualMidpoint.current && low > 0 && high >= low) {
+      setWeeklyMid(String(Math.round((low + high) / 2)));
+    }
+  }
+  const invalidField = enteredAmounts.findIndex(amount => amount != null && (!Number.isFinite(amount) || amount <= 0));
+  const invalidId = invalidField >= 0 ? ["weekly-min", "weekly-max", "weekly-mid"][invalidField]
+    : Number(weeklyMin) > Number(weeklyMax) && weeklyMax ? "weekly-min" : "weekly-mid";
+  const refreshNeeded = !compsReady || staleEvidence;
 
   useEffect(() => {
     if (!jobProcessing || !activeJob?.id) {
@@ -206,8 +233,11 @@ export function LeaseAppraisalDataStep({
     const jobId = activeJob.id;
     let cancelled = false;
     let interval: ReturnType<typeof setInterval> | null = null;
+    let polling = false;
 
     async function pollListing() {
+      if (polling) return;
+      polling = true;
       try {
         const response = await fetch(
           `${endpoint}/jobs/${jobId}`,
@@ -221,6 +251,10 @@ export function LeaseAppraisalDataStep({
         const nextJob = payload.job as LeaseAppraisalJob | undefined;
         const nextListing = payload.listing as Listing | undefined;
         if (!cancelled && nextJob) {
+          if (pollErrorShownRef.current) {
+            pollErrorShownRef.current = false;
+            setError("");
+          }
           onJobChange?.(nextJob);
         }
         if (!cancelled && nextListing) {
@@ -234,15 +268,16 @@ export function LeaseAppraisalDataStep({
             if (jobCompletionToastRef.current !== nextJob.id) {
               jobCompletionToastRef.current = nextJob.id;
               if (nextJob.status === "completed") {
+                if (appraisalEndpoint) return; // The results and empty state are announced inline.
                 if (nextListing && hasLeaseAppraisalComps(resolveAppraisalInput(nextListing))) {
                   toast.success("Rental comps updated");
                 } else {
                   toast.info("Search completed without suitable comparables");
                 }
               } else {
-                const message = nextJob.error_message ?? "Rental comparables failed to update. Open Comparables and try again.";
+                const message = nextJob.error_message ?? "Rental comparables failed to update. Try the search again.";
                 setError(message);
-                toast.error(message);
+                if (!appraisalEndpoint) toast.error(message);
               }
             }
           }
@@ -252,9 +287,9 @@ export function LeaseAppraisalDataStep({
           pollErrorShownRef.current = true;
           const message = error instanceof Error ? error.message : "Unable to refresh appraisal data";
           setError(message);
-          toast.error(message);
+          if (!appraisalEndpoint) toast.error(message);
         }
-      }
+      } finally { polling = false; }
     }
 
     void pollListing();
@@ -270,6 +305,7 @@ export function LeaseAppraisalDataStep({
     };
   }, [
     activeJob?.id,
+    appraisalEndpoint,
     listing.id,
     endpoint,
     jobProcessing,
@@ -311,7 +347,7 @@ export function LeaseAppraisalDataStep({
       if (payload.job) {
         onJobChange?.(payload.job as LeaseAppraisalJob);
       }
-      if (!options?.silent) {
+      if (!appraisalEndpoint && !options?.silent) {
         toast.success(
           response.status === 202
             ? "Rental comps are updating in the background"
@@ -321,7 +357,7 @@ export function LeaseAppraisalDataStep({
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to fetch rental comparables";
       setError(message);
-      toast.error(message);
+      if (!appraisalEndpoint) toast.error(message);
     } finally {
       requestingComps.current = false;
       setFetching(false);
@@ -339,12 +375,13 @@ export function LeaseAppraisalDataStep({
       });
       const payload = await response.json();
       if (!response.ok || !payload.listing) throw new Error(payload.error ?? "Unable to reset appraisal");
+      manualMidpoint.current = false;
       priceEdited.current = false;
       onListingChange(payload.listing);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to reset appraisal";
       setError(message);
-      toast.error(message);
+      if (!appraisalEndpoint) toast.error(message);
     } finally { savingRef.current = false; setSaving(false); }
   }
 
@@ -398,13 +435,13 @@ export function LeaseAppraisalDataStep({
         onListingChange(payload.listing);
       }
       priceEdited.current = false;
-      toast.success("Appraisal data saved");
+      if (!appraisalEndpoint) toast.success("Appraisal data saved");
       if (continueAfterSave) onContinue(payload.listing);
       return "saved";
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to save appraisal data";
       setError(message);
-      toast.error(message);
+      if (!appraisalEndpoint) toast.error(message);
       return "failed";
     } finally {
       savingRef.current = false;
@@ -419,41 +456,12 @@ export function LeaseAppraisalDataStep({
   const loading = fetching || saving;
   const fetchingComps = compsPrefetching || fetching || initialCompsProcessing;
 
-  return (
-    <div data-theme="staypack-workspace" className="space-y-5 text-base-content">
-      {appraisalEndpoint && <UnsavedListingGuard dirty={evidenceDirty} description="Your estimate and comparable changes are unsaved." />}
-      <AppraisalDataToolbar
-        summary={rentSummary}
-        selectedCount={selectedIds.length}
-        maxSelected={MAX_LEASE_APPRAISAL_FEATURED_COMPS}
-        saving={saving}
-        disabled={loading || !canContinue}
-        guidance={inputError ?? estimateError ?? (staleEvidence ? "Property details changed. Refresh comparables to continue."
-          : fetchingComps && !compsReady ? "Finding comparables…"
-          : !compsReady ? "Find comparables to support this estimate."
-          : selectedIds.length === 0 ? "Choose at least one comparable to continue."
-          : "Review the estimate and comparables, then continue.")}
-        guidanceAction={loading || inputError ? undefined
-          : estimateError ? { label: "Review estimate", onClick: () => setSection("estimate") }
-          : fetchingComps || jobProcessing ? undefined
-          : staleEvidence || !compsReady ? { label: "Find comparables", onClick: () => { setSection("comparables"); void fetchComps(); } }
-          : selectedIds.length === 0 ? { label: "Choose comparables", onClick: () => setSection("comparables") }
-          : undefined}
-        continueLabel={continueLabel}
-        onContinue={saveAndContinue}
-      />
-      {error && <p ref={errorRef} role="alert" tabIndex={-1} className="du-alert du-alert-error du-alert-soft text-left text-sm outline-none">{error}</p>}
-      {!error && jobFailed && <p role="alert" className="du-alert du-alert-error du-alert-soft text-left text-sm">{activeJob?.error_message ?? "Unable to update comparables. Open Comparables and try again."}</p>}
-      <fieldset disabled={saving || (Boolean(appraisalEndpoint) && jobProcessing)} className="min-w-0 space-y-5">
-      {inputError ? <p role="alert" className="du-alert du-alert-error du-alert-soft text-left text-sm">{inputError}</p> : staleEvidence ? <p role="status" className="du-alert du-alert-warning text-left text-sm">Property details changed. Fetch comparables again to update the appraisal.</p> : null}
-
-      <AppraisalStepTabs label="Evidence sections" value={section} onValueChange={setSection} disabled={loading} tabs={[{ value: "estimate", label: "Rent estimate" }, { value: "comparables", label: "Comparables" }]}>
-        <AppraisalStepPanel value="estimate">
+  const estimatePanel = (
           <div className="grid gap-5 rounded-2xl border border-base-300 bg-base-100 p-5 sm:grid-cols-3 sm:p-6">
             <div className="space-y-2 text-sm sm:col-span-3">
               <h3 className="text-lg font-semibold">{hasPriceOverride ? "Your rent estimate" : "Suggested rent estimate"}</h3>
               <p className="leading-relaxed text-base-content/65">Adjust the figures if needed. Refreshing comparables keeps your saved figures.</p>
-              <p className="leading-relaxed text-base-content/65">{priceEdited.current ? "The rental guide uses your entered figures." : guideCopy.description} Selecting comparables changes the evidence included, not your guide.</p>
+              <p className="leading-relaxed text-base-content/65">{priceEdited.current ? "The rental guide uses your entered figures." : guideCopy.description} {appraisalEndpoint ? "Selecting rentals updates the evidence. Your figures stay the same." : "Selecting comparables changes the evidence included, not your guide."}</p>
               {estimate && <p className="rounded-xl bg-base-200/60 px-3 py-2.5 text-xs leading-relaxed text-base-content/65">Automated estimate: {estimate.display}{estimate.date ? ` · ${estimate.date}` : ""}{estimate.confidence ? ` · ${estimate.confidence} confidence` : ""}. This may be outdated; use your local knowledge.</p>}
               {hasPriceOverride && <button type="button" className="du-btn du-btn-sm min-h-11 h-auto w-full py-2 text-wrap sm:w-auto" disabled={loading || refreshingComps} onClick={resetPrice}>Use latest suggested appraisal</button>}
             </div>
@@ -464,10 +472,12 @@ export function LeaseAppraisalDataStep({
                 className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
                 inputMode="decimal"
                 id="weekly-min"
+                aria-invalid={Boolean(estimateError && invalidId === "weekly-min")}
+                aria-describedby={estimateError && appraisalEndpoint ? "rental-range-error" : undefined}
                 type="number"
                 min={0}
                 value={weeklyMin}
-                onChange={(e) => { priceEdited.current = true; setWeeklyMin(e.target.value); }}
+                onChange={(e) => { editBound("min", e.target.value); }}
               />
             </div>
             <div className="space-y-2">
@@ -476,10 +486,12 @@ export function LeaseAppraisalDataStep({
                 className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
                 inputMode="decimal"
                 id="weekly-max"
+                aria-invalid={Boolean(estimateError && invalidId === "weekly-max")}
+                aria-describedby={estimateError && appraisalEndpoint ? "rental-range-error" : undefined}
                 type="number"
                 min={0}
                 value={weeklyMax}
-                onChange={(e) => { priceEdited.current = true; setWeeklyMax(e.target.value); }}
+                onChange={(e) => { editBound("max", e.target.value); }}
               />
             </div>
             <div className="space-y-2">
@@ -488,12 +500,16 @@ export function LeaseAppraisalDataStep({
                 className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
                 inputMode="decimal"
                 id="weekly-mid"
+                aria-invalid={Boolean(estimateError && invalidId === "weekly-mid")}
+                aria-describedby={estimateError && appraisalEndpoint ? "rental-range-error" : undefined}
                 type="number"
                 min={0}
                 value={weeklyMid}
-                onChange={(e) => { priceEdited.current = true; setWeeklyMid(e.target.value); }}
+                onChange={(e) => { priceEdited.current = true; manualMidpoint.current = Boolean(e.target.value); setWeeklyMid(e.target.value); }}
               />
             </div>
+            {appraisalEndpoint && estimateError && <p id="rental-range-error" role="alert" className="text-sm text-error sm:col-span-3">{estimateError}</p>}
+            {appraisalEndpoint && <p className="text-xs text-base-content/70 sm:col-span-3">Changing the range updates the midpoint until you enter your own.</p>}
             {rentSummary ? (
               <p className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-base-200/60 px-4 py-3 text-sm text-base-content/65 sm:col-span-3">
                 Guide range: <span className="text-lg font-semibold tabular-nums text-base-content">{rentSummary}</span>
@@ -501,9 +517,8 @@ export function LeaseAppraisalDataStep({
             ) : null}
             {guideComparison && <p role="status" className="du-alert du-alert-warning text-left text-sm sm:col-span-3">The guide is {guideComparison} all selected matching advertised rents. Review the figures and differences between the properties before publishing.</p>}
           </div>
-
-        </AppraisalStepPanel>
-        <AppraisalStepPanel value="comparables">
+  );
+  const comparablesPanel = (<>
           <div className="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -511,7 +526,7 @@ export function LeaseAppraisalDataStep({
               {refreshingComps ? (
                 <span className="du-badge du-badge-sm du-badge-ghost">Refreshing</span>
               ) : compsReady ? (
-                <span className="du-badge du-badge-sm du-badge-success">Ready</span>
+                <span role="status" className="du-badge du-badge-sm du-badge-success">Ready</span>
               ) : jobProcessing ? (
                 <span className="du-badge du-badge-sm du-badge-ghost">Fetching</span>
               ) : jobFailed ? (
@@ -523,7 +538,7 @@ export function LeaseAppraisalDataStep({
 
             <button
               type="button"
-              className="du-btn du-btn-sm min-h-11 w-full sm:w-auto"
+              className={cn("du-btn du-btn-sm min-h-11 w-full sm:w-auto", appraisalEndpoint && refreshNeeded && "du-btn-primary")}
               onClick={() => void fetchComps()}
               disabled={loading || compsPrefetching || jobProcessing || Boolean(inputError)}
             >
@@ -535,7 +550,7 @@ export function LeaseAppraisalDataStep({
               ) : compsReady ? (
                 "Refresh comparables"
               ) : (
-                "Find comparable rentals"
+                appraisalEndpoint ? "Find comparables" : "Find comparable rentals"
               )}
             </button>
             </div>
@@ -545,7 +560,7 @@ export function LeaseAppraisalDataStep({
               </p>
             ) : jobProcessing ? (
               <p role="status" className="mt-3 text-sm leading-relaxed text-base-content/65">
-                Finding comparables. This may take a few minutes.
+                Finding comparables. This may take a few minutes.{appraisalEndpoint && " Your draft is saved. You can reopen it from Rental appraisals."}
               </p>
             ) : noCompsFound ? (
               <div className="mt-3 space-y-2">
@@ -555,7 +570,7 @@ export function LeaseAppraisalDataStep({
             ) : null}
           </div>
 
-          <div className="space-y-5 rounded-2xl border border-base-300 bg-base-100 p-5 sm:p-6">
+          {(!appraisalEndpoint || compsReady) && <div className="space-y-5 rounded-2xl border border-base-300 bg-base-100 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div><h3 className="text-lg font-semibold">Featured comparables</h3><p className="mt-1 text-sm text-base-content/65">Choose up to {MAX_LEASE_APPRAISAL_FEATURED_COMPS} to include in the proposal.</p></div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-base-content/65 sm:justify-end">
@@ -646,7 +661,7 @@ export function LeaseAppraisalDataStep({
                           {group.description}
                         </p>
                       </div>
-                      <ul className="grid gap-3 md:grid-cols-2">
+                      <ul className={appraisalEndpoint ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2" : "grid gap-3 md:grid-cols-2"}>
                         {group.rows.map(({ comp, id, tier }) => {
                           const selected = selectedIds.includes(id);
                           const propertyType = formatPropertyType(
@@ -726,10 +741,66 @@ export function LeaseAppraisalDataStep({
                 )}
               </div>
             ))}
-          </div>
-        </AppraisalStepPanel>
-      </AppraisalStepTabs>
+          </div>}
+  </>);
+
+  return (
+    <div data-theme="staypack-workspace" className="space-y-5 text-base-content">
+      {appraisalEndpoint && <UnsavedListingGuard dirty={evidenceDirty} description="Your estimate and comparable changes are unsaved." />}
+      {!appraisalEndpoint && <AppraisalDataToolbar
+        summary={rentSummary}
+        selectedCount={selectedIds.length}
+        maxSelected={MAX_LEASE_APPRAISAL_FEATURED_COMPS}
+        saving={saving}
+        disabled={loading || !canContinue}
+        guidance={inputError ?? estimateError ?? (staleEvidence ? "Property details changed. Refresh comparables to continue."
+          : fetchingComps && !compsReady ? "Finding comparables…"
+          : !compsReady ? "Find comparables to support this estimate."
+          : selectedIds.length === 0 ? "Choose at least one comparable to continue."
+          : "Review the estimate and comparables, then continue.")}
+        guidanceAction={loading || inputError ? undefined
+          : estimateError ? { label: "Review estimate", onClick: () => setSection("estimate") }
+          : fetchingComps || jobProcessing ? undefined
+          : staleEvidence || !compsReady ? { label: "Find comparables", onClick: () => { setSection("comparables"); void fetchComps(); } }
+          : selectedIds.length === 0 ? { label: "Choose comparables", onClick: () => setSection("comparables") }
+          : undefined}
+        continueLabel={continueLabel}
+        onContinue={saveAndContinue}
+      />}
+      {error && <p ref={errorRef} role="alert" tabIndex={-1} className="du-alert du-alert-error du-alert-soft text-left text-sm outline-none">{error}</p>}
+      {!error && jobFailed && <p role="alert" className="du-alert du-alert-error du-alert-soft text-left text-sm">{activeJob?.error_message ?? "Unable to update comparables. Try the search again."}</p>}
+      <fieldset disabled={saving || (Boolean(appraisalEndpoint) && (fetching || jobProcessing))} className="min-w-0 space-y-5">
+      {inputError ? <p role="alert" className="du-alert du-alert-error du-alert-soft text-left text-sm">{inputError}</p> : staleEvidence ? <p role="status" className="du-alert du-alert-warning text-left text-sm">Property details changed. Fetch comparables again to update the appraisal.</p> : null}
+
+      {appraisalEndpoint && refreshNeeded ? comparablesPanel : appraisalEndpoint ? (
+        <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(20rem,2fr)_minmax(0,3fr)]">
+          <div className="min-w-0 lg:sticky lg:top-4">{estimatePanel}</div>
+          <div className="min-w-0 space-y-4">{comparablesPanel}</div>
+        </div>
+      ) : (
+        <AppraisalStepTabs label="Evidence sections" value={section} onValueChange={setSection} disabled={loading} tabs={[{ value: "estimate", label: "Rent estimate" }, { value: "comparables", label: "Comparables" }]}>
+          <AppraisalStepPanel value="estimate">{estimatePanel}</AppraisalStepPanel>
+          <AppraisalStepPanel value="comparables">{comparablesPanel}</AppraisalStepPanel>
+        </AppraisalStepTabs>
+      )}
       </fieldset>
+      {appraisalEndpoint && !refreshNeeded && <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border border-base-300 bg-base-100 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-5px_20px_#00000008]">
+        <div aria-live="polite" className="flex w-full flex-wrap items-center justify-between gap-2 text-sm sm:w-auto sm:gap-4">
+          <strong className="tabular-nums">{estimateError ? "Check the rent range" : rentSummary ?? "Review rent"}</strong>
+          <span className="text-xs text-base-content/70">{selectedIds.length ? selectedIds.length + " selected" : "Select at least one rental"}</span>
+        </div>
+        <button type="button" className="du-btn du-btn-primary min-h-12 w-full sm:w-auto"
+          disabled={loading || jobProcessing || (!canContinue && !estimateError)}
+          onClick={() => {
+            if (estimateError) {
+              const field = document.getElementById(invalidId);
+              field?.focus({ preventScroll: true });
+              field?.scrollIntoView?.({ block: "center" });
+            } else void saveAndContinue();
+          }}>
+          {saving ? "Saving…" : estimateError ? "Review estimate" : continueLabel ?? "Review proposal"}
+        </button>
+      </div>}
     </div>
   );
 }

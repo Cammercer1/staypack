@@ -1,3 +1,4 @@
+import { rentalPreview } from "./rentalPreview";
 import { createActivityExample } from "./proposalActivityFixture";
 import { initialStrManagementScenario, applyStrEstimateAdjustments, reconcileStrEstimate, readStrRateOverride, saveStrRateOverride, strAdjustmentSchema, strManagementPresetsSchema } from "@/lib/reports/strEstimateAdjustments";
 import { selectStrComps } from "@/lib/str/comparables";
@@ -99,6 +100,7 @@ export type RegressionFixtures = ReturnType<typeof createLintRegressionFixtures>
 export function installRegressionMocks(fixtures: RegressionFixtures, onRequest: (label: string) => void, draftAppraisal?: "lease" | "sales" | "sales_brochure" | "rental_brochure" | "str", activityScreen?: string) {
   const original = window.fetch;
   const data = structuredClone(fixtures);
+  const rental = activityScreen === "rental-journey" ? rentalPreview(data) : null;
   const exampleActivity = createActivityExample(Date.now(), activityScreen === "proposal-first-visit");
   let proposalDraft: ProposalDraft | null = null;
   let proposalRevision = 0;
@@ -118,6 +120,8 @@ export function installRegressionMocks(fixtures: RegressionFixtures, onRequest: 
     await new Promise((resolve) => window.setTimeout(resolve, 250));
     if (init?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
     onRequest(label);
+    const rentalResponse = await rental?.(url, method, body);
+    if (rentalResponse) return rentalResponse;
     // Keep image analysis in mock sessions on local fixtures, regardless of the source URL.
     if (url.pathname === "/api/collateral/export-image" && method === "GET") {
       return original("/marketing/property-exterior.webp", { signal: init?.signal });

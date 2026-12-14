@@ -274,7 +274,7 @@ export function HavenLeaseAppraisalPageOne({ report }: { report: FinalReportJson
             <ReportCopyDisclaimer
               text={report.copy.disclaimer}
               as="p"
-              className="shrink-0 text-[0.56rem] leading-relaxed text-neutral-400"
+              className="shrink-0 text-[0.75rem] leading-[1.35] text-neutral-600"
               style={{ fontFamily: bodyFont }}
             />
           ) : null}

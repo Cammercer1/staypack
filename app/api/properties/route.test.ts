@@ -19,3 +19,16 @@ it("applies address matching within the agency's active country library before t
   expect(address.test("16/8-12 Ashcott Street")).toBe(true);
   expect(address.test("116/8-12 Ashcott Street")).toBe(false);
 });
+
+it("finds a pasted address across separately stored fields beyond the first page", async () => {
+  const property = { property_address: "78 Sample Street", suburb: "Manly", state: "NSW", postcode: "2095" };
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json(Array.from({ length: 100 }, () => ({ ...property, suburb: "Other" }))))
+    .mockResolvedValueOnce(Response.json([property]));
+  const supabase = createClient("http://localhost:54321", "test", { global: { fetch: fetcher } });
+  requireAgency.mockResolvedValue({ supabase, agency: { id: "agency", country_code: "AU" } });
+  const response = await GET(new Request("http://localhost/api/properties?q=78%20Sample%20St,%20Manly,%20NSW%202095"));
+  expect(await response.json()).toEqual({ properties: [property] });
+  const filters = new URL(fetcher.mock.calls[1][0]).searchParams;
+  expect(Object.fromEntries(filters)).toMatchObject({ agency_id: "eq.agency", country: "eq.Australia", offset: "100" });
+  expect(new RegExp(filters.get("property_address")!.slice(7), "i").test(property.property_address)).toBe(true);
+});

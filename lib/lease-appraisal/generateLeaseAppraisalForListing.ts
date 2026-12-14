@@ -8,6 +8,7 @@ import { isLeaseAppraisalTemplateId } from "@/lib/reports/templates/shared/isLea
 import { ltrEnrichmentFromParsed } from "@/lib/lease-appraisal/ltrEnrichmentFromParsed";
 import { generateLeaseAppraisalCopy } from "@/lib/openai/generateLeaseAppraisalCopy";
 import {
+  hasLeaseAppraisalComps,
   hasLeaseAppraisalSelectedComps,
 } from "@/lib/lease-appraisal/leaseAppraisalData";
 import type {
@@ -35,15 +36,7 @@ export function resolveAgentProfile(
   return agencyAgents.find((agent) => agent.is_default && !agent.archived_at) ?? agencyAgents.find((agent) => !agent.archived_at) ?? null;
 }
 
-export function hasLeaseAppraisalComps(parsed: ParsedListing | null | undefined) {
-  const appraisal = parsed?.rentalAppraisal;
-  return Boolean(
-    appraisal?.compCount != null &&
-      appraisal.compCount > 0 &&
-      (appraisal.weeklyMidpoint != null ||
-        (appraisal.weeklyMin != null && appraisal.weeklyMax != null)),
-  );
-}
+export { hasLeaseAppraisalComps } from "./leaseAppraisalData";
 
 export async function createLeaseAppraisalDraft({
   supabase,

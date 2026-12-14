@@ -35,6 +35,13 @@ export const newListingFormSchema = z.object({
   const valid = marketForCountry(values.country).country === "US" ? /^\d{5}(?:-\d{4})?$/.test(values.postcode.trim()) : /^\d{4}$/.test(values.postcode.trim());
   if (values.postcode.trim() && !valid) ctx.addIssue({ code: "custom", path: ["postcode"], message: values.country === "US" ? "Enter a five-digit ZIP code (optional +4)" : "Enter a four-digit postcode" });
 });
+export const rentalListingFormSchema = newListingFormSchema.superRefine((values, ctx) => {
+  const required = { suburb: values.country === "US" ? "city" : "suburb", state: "state", postcode: values.country === "US" ? "ZIP code" : "postcode", property_type: "property type" };
+  for (const [field, label] of Object.entries(required)) {
+    if (!values[field as keyof typeof required].trim()) ctx.addIssue({ code: "custom", path: [field], message: "Enter the " + label });
+  }
+  if (Number(values.bedrooms) < 1 || Number(values.bedrooms) > 50) ctx.addIssue({ code: "custom", path: ["bedrooms"], message: "Enter 1 to 50 bedrooms" });
+});
 export type NewListingValues = z.infer<typeof newListingFormSchema>;
 
 export function valuesFromListing(listing: Listing): NewListingValues {

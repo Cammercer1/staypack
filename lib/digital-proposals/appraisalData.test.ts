@@ -18,6 +18,10 @@ describe("typed appraisal proposals", () => {
     expect(data.version).toBe(2);
     expect(data.appraisal?.kind).toBe(kind);
     expect(data.appraisal?.comparables).toHaveLength(6);
+    if (data.appraisal?.kind === "lease") {
+      expect(data.appraisal.reviewedCount).toBe(8);
+      expect(data.appraisal.comparables.map(item => item.name)).not.toContain("27 Coast Street");
+    }
     expect(data.appraisal?.comparables[0].status).toBe(kind === "lease" ? "rental" : "sold");
     const pdf = buildProposalPdfReport(report)!;
     expect(pdf.template_id).toBe(report.template_id);

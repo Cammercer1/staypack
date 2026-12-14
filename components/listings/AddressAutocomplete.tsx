@@ -1,7 +1,7 @@
 "use client";
 
 import { useAgencyCountry } from "@/components/properties/AgencyCountryProvider";
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type Ref, type ReactNode } from "react";
 import { Loader2, MapPin } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -19,12 +19,13 @@ type Props = {
   onSelect?: (address: string) => void;
   endpoint?: string;
   appearance?: "default" | "calculator";
+  savedResults?: ReactNode;
   inputRef?: Ref<HTMLInputElement>;
   onBlur?: () => void;
   error?: string;
 };
 
-export function AddressAutocomplete({ country: requestedCountry, allowListingUrl = false, id, value, disabled, onChange, onResolvingChange, onSelect, endpoint = "/api/listings/address-suggestions", appearance = "default", inputRef, onBlur, error }: Props) {
+export function AddressAutocomplete({ country: requestedCountry, allowListingUrl = false, id, value, disabled, onChange, onResolvingChange, onSelect, endpoint = "/api/listings/address-suggestions", appearance = "default", inputRef, onBlur, error, savedResults }: Props) {
   const accountCountry = useAgencyCountry();
   const country = requestedCountry ?? accountCountry;
   const compact = appearance === "calculator";
@@ -165,8 +166,9 @@ export function AddressAutocomplete({ country: requestedCountry, allowListingUrl
       {compact && (loading || resolving) && !disabled && <Loader2 aria-hidden className="size-4 shrink-0 motion-safe:animate-spin text-base-content/60" />}
       </div>
       {!compact && (loading || resolving) && !disabled && <Loader2 aria-hidden className="pointer-events-none absolute right-3 top-3 h-4 w-4 animate-spin text-muted-foreground" />}
+      {savedResults}
       {expanded && (
-        <div className={cn("absolute z-30 mt-2 w-full overflow-hidden rounded-xl border shadow-lg", compact ? "border-base-300 bg-base-100 text-base-content" : "bg-popover text-popover-foreground")}>
+        <div className={cn(!savedResults && "absolute z-30", "mt-2 w-full overflow-hidden rounded-xl border shadow-lg", compact ? "border-base-300 bg-base-100 text-base-content" : "bg-popover text-popover-foreground")}>
           <ul id={`${id}-suggestions`} role="listbox" aria-label="Address suggestions" className="max-h-72 overflow-y-auto p-1">
             {suggestions.map((suggestion, index) => (
               <li key={suggestion.placeId} id={`${id}-suggestion-${index}`} role="option" aria-selected={active === index}

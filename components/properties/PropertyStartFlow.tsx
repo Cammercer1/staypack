@@ -11,14 +11,15 @@ import { getMasterPhotoCount } from "@/lib/listings/collateralPhotoRequirements"
 import type { Listing } from "@/lib/types";
 
 type PropertyOption = Pick<Listing, "id" | "property_address" | "suburb" | "hero_image_url">;
-export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 5, continueLabel, busy = false, openReady = false, onContinue }: {
+export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 5, continueLabel, busy = false, openReady = false, rental = false, onContinue }: {
   initialListing: Listing | null;
   storageKey: string;
   minimumPhotos?: number;
   continueLabel: string | ((listing: Listing) => string);
   busy?: boolean;
   openReady?: boolean;
-  onContinue: (listing: Listing) => Promise<void>;
+  rental?: boolean;
+  onContinue: (listing: Listing, editFirst?: boolean) => Promise<void>;
 }) {
   const query = useSearchParams();
   const searchId = useId();
@@ -30,7 +31,7 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef(false);
-  const options = useRemoteOptions<PropertyOption>(`/api/properties?q=${encodeURIComponent(search)}`, "properties", !listing && mode === "existing");
+  const options = useRemoteOptions<PropertyOption>(`/api/properties?q=${encodeURIComponent(search)}`, "properties", !rental && !listing && mode === "existing");
   const disabled = busy || loading;
   function updateLocation(id: string | null, nextMode = mode) {
     const url = new URL(window.location.href);
@@ -52,17 +53,26 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load this property. Try again."); }
     finally { pending.current = false; setLoading(false); }
   }
-  async function proceed() {
-    if (!listing || disabled || dirty || pending.current) return;
+  async function proceed(property = listing, editFirst = false) {
+    if (!property || disabled || dirty || pending.current) return;
     pending.current = true; setLoading(true); setError("");
-    try { await onContinue(listing); }
+    try { if (editFirst) await onContinue(property, true); else await onContinue(property); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to continue. Try again."); }
     finally { pending.current = false; setLoading(false); }
   }
   const photoCount = listing ? getMasterPhotoCount(listing) : 0;
   return <div className="space-y-5">
     {error && <p role="alert" className="du-alert du-alert-error">{error}</p>}
-    {!listing ? <>
+    {!listing && rental ? <fieldset className="min-w-0" disabled={disabled}>
+      <NewListingFlow storageKey={storageKey + ":lease"} includeAgents={false} initialQuery={search}
+        onQueryChange={setSearch} onSaved={select}
+        onRentalCreated={async property => {
+          // Keep the saved property available for retry even if draft creation fails.
+          setListing(property);
+          updateLocation(property.id);
+          await proceed(property);
+        }} />
+    </fieldset> : !listing ? <>
       <h2 className="font-display text-2xl">Which property?</h2>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={disabled} aria-pressed={mode === "existing"} onClick={() => changeMode("existing")} className={mode === "existing" ? "du-btn du-btn-sm min-h-11 du-btn-primary" : "du-btn du-btn-sm min-h-11"}>Saved properties</button>
@@ -82,9 +92,15 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
       </section>}
     </> : <>
       <fieldset disabled={disabled} className="min-w-0 space-y-4">
-        <PropertyContext listing={listing} onEdit={() => setEditing(true)} />
+        <PropertyContext listing={listing} editLabel={rental ? "Edit for this appraisal" : undefined}
+          onEdit={() => rental ? void proceed(listing, true) : setEditing(true)} />
+        {rental && <div className="space-y-1">
+          <p className="font-medium">{[listing.suburb, listing.state, listing.postcode].filter(Boolean).join(" ")}</p>
+          <p className="text-sm text-base-content/75">{listing.property_type || "Property type missing"} · {listing.bedrooms ?? "—"} bed · {listing.bathrooms ?? "—"} bath · {listing.car_spaces ?? "—"} car</p>
+          <p className="text-sm text-base-content/70">Creates a private draft. Edits apply only to this appraisal.</p>
+        </div>}
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-          <p className="text-base-content/65">{photoCount} photo{photoCount === 1 ? "" : "s"} · {listing.bedrooms ?? "—"} bed · {listing.bathrooms ?? "—"} bath</p>
+          {!rental && <p className="text-base-content/65">{photoCount} photo{photoCount === 1 ? "" : "s"} · {listing.bedrooms ?? "—"} bed · {listing.bathrooms ?? "—"} bath</p>}
           <button type="button" disabled={dirty} className="du-btn du-btn-sm du-btn-ghost min-h-11" onClick={() => { setListing(null); setEditing(false); setError(""); updateLocation(null); }}>Change property</button>
         </div>
         {photoCount < minimumPhotos && <p role="status" className="du-alert">Add and save at least {minimumPhotos} property photo{minimumPhotos === 1 ? "" : "s"} below before preparing a new document.</p>}
