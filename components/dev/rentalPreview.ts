@@ -3,7 +3,7 @@ import { appraisalEvidenceSchema, appraisalPropertySchema, editAppraisalEvidence
 import type { WorkspaceAppraisal } from "@/lib/appraisals/workspaceTypes";
 import { defaultAssignment } from "@/lib/digital-proposals/assignment";
 import { proposalFromAppraisalReport } from "@/lib/digital-proposals/data";
-import type { ProposalVersionSummary, ProposalWorkspace } from "@/lib/digital-proposals/workspace";
+import { isPdf, safeDocumentName, type ProposalVersionSummary, type ProposalWorkspace } from "@/lib/digital-proposals/workspace";
 import { buildLeaseAppraisalReport } from "@/lib/lease-appraisal/buildLeaseAppraisalReport";
 import { addressSearch } from "@/lib/listings/addressSearch";
 import { recipientSchema, recipientPayload } from "@/lib/str-appraisals/validation";
@@ -30,8 +30,9 @@ export function rentalPreview(data: RegressionFixtures) {
   let revision = 0;
   let draft: ProposalWorkspace["draft"] = null;
   const versions: ProposalVersionSummary[] = [];
+  const attachments: ProposalWorkspace["attachments"] = [];
   const stale = () => Response.json({ error: "This draft has changed. Reload to try again." }, { status: 409 });
-  return async (url: URL, method: string, body: Record<string, unknown>) => {
+  return async (url: URL, method: string, body: Record<string, unknown>, form?: FormData) => {
     const path = url.pathname;
     if (path === "/api/properties") return Response.json({ properties: [saved].filter(addressSearch(url.searchParams.get("q") ?? "").matches) });
     if (path === "/api/listings/" + saved.id) return Response.json({ listing: saved });
@@ -81,13 +82,23 @@ export function rentalPreview(data: RegressionFixtures) {
       appraisal = { ...appraisal, updated_at: listing.updated_at, document_json: report, document_revision: appraisal.input_revision };
       return Response.json({ appraisal });
     }
+    if (route === "/proposal/attachments" && method === "POST") {
+      const file = form?.get("file");
+      if (!(file instanceof File) || !isPdf(new Uint8Array(await file.slice(0, 6).arrayBuffer()))) {
+        return Response.json({ error: "Choose a valid PDF." }, { status: 400 });
+      }
+      // The synthetic preview keeps only metadata in memory, never the file contents.
+      const attachment = { id: crypto.randomUUID(), name: safeDocumentName(file.name), byte_size: file.size };
+      attachments.push(attachment);
+      return Response.json({ attachment });
+    }
     if (route === "/proposal" && method === "PUT") {
       if (body.revision !== revision) return stale();
       draft = body.draft as ProposalWorkspace["draft"];
       return Response.json({ draft, revision: ++revision });
     }
     if (route === "/proposal" && appraisal.document_json) {
-      return Response.json({ assignment, draft, revision, versions, sourceFingerprint: appraisal.updated_at, attachments: [], availableAgents: [],
+      return Response.json({ assignment, draft, revision, versions, sourceFingerprint: appraisal.updated_at, attachments, availableAgents: [],
         data: proposalFromAppraisalReport(appraisal.document_json, "lease", appraisal.recipient_name, assignment.defaults.templateId),
         needsEvidenceReview: appraisal.input_revision !== appraisal.document_revision });
     }

@@ -422,6 +422,59 @@ const documentsWorkspace = () => ({ ...workspace("autosave"), attachments: [
   { id: "5385bed2-472d-42b1-8438-f0bac965e10e", name: "Guide.pdf", byte_size: 28 },
 ] });
 
+it("keeps the rental document tab and full editor on one draft and requires Next steps before sharing", async () => {
+  const initial = documentsWorkspace();
+  initial.draft!.pages.find(page => page.kind === "next_steps")!.enabled = false;
+  render(<ProposalWorkflow reportId="report" stage="proposal" initialWorkspace={initial} reviewAndShare />);
+  const documents = await screen.findByRole("tab", { name: "Links & documents" });
+  const share = screen.getByRole("tab", { name: "Share proposal" });
+  const panel = screen.getByRole("region", { name: "Publish and share proposal" });
+  expect(panel.getAttribute("data-valid")).toBe("true");
+  vi.useFakeTimers();
+  fireEvent.click(documents);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Include Agreement.pdf" }));
+  expect(screen.getByRole("alert").textContent).toContain("Next steps page is hidden");
+  expect(screen.queryByRole("button", { name: "Preview in proposal" })).toBeNull();
+  fireEvent.click(share);
+  expect(panel.getAttribute("data-valid")).toBe("false");
+  expect(screen.getByRole("button", { name: "Include Next steps to share" })).toBeTruthy();
+  fireEvent.click(documents);
+  fireEvent.click(screen.getByRole("button", { name: "Include Next steps" }));
+  expect(screen.getByTestId("preview-photos").dataset.initialPage).toBe("next-steps");
+  expect(screen.getByRole("button", { name: "Preview in proposal" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Edit proposal" }));
+  const agreement = screen.getByRole("checkbox", { name: "Include Agreement.pdf" }) as HTMLInputElement;
+  expect(agreement.checked).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Review & share" }));
+  expect(screen.getByRole("button", { name: "Manage 1 PDF" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Publish and share proposal" }).getAttribute("data-valid")).toBe("true");
+  expect(mocks.share).not.toHaveBeenCalled();
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it("autosaves a signing URL with an editable default label and keeps publication separate", async () => {
+  mocks.fetch.mockImplementationOnce(async (_url, options) => ({ draft: JSON.parse(options.body).draft, revision: 1 }));
+  render(<ProposalWorkflow reportId="report" stage="proposal" initialWorkspace={documentsWorkspace()} reviewAndShare />);
+  const documents = await screen.findByRole("tab", { name: "Links & documents" });
+  vi.useFakeTimers();
+  fireEvent.click(documents);
+  fireEvent.click(screen.getByRole("button", { name: /Add signing link/ }));
+  const dialog = within(screen.getByRole("dialog", { name: "Add a signing link" }));
+  expect((dialog.getByLabelText("Button label") as HTMLInputElement).value).toBe("Review & sign agreement");
+  fireEvent.change(dialog.getByLabelText("Button label"), { target: { value: "Sign the contract" } });
+  fireEvent.change(dialog.getByLabelText("Link URL"), { target: { value: "https://sign.example/contract" } });
+  await act(async () => { fireEvent.click(dialog.getByRole("button", { name: "Add link" })); });
+  fireEvent.click(screen.getByRole("tab", { name: "Share proposal" }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(PROPOSAL_AUTOSAVE_DELAY); });
+  expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  expect(mocks.fetch.mock.calls[0][1].method).toBe("PUT");
+  expect(JSON.parse(mocks.fetch.mock.calls[0][1].body).draft.links).toEqual([
+    expect.objectContaining({ kind: "sign", label: "Sign the contract", url: "https://sign.example/contract" }),
+  ]);
+  expect(screen.getByRole("button", { name: "Manage 1 link" })).toBeTruthy();
+  expect(mocks.share).not.toHaveBeenCalled();
+});
+
 it("debounces committed document choices without publishing or interrupting further edits", async () => {
   const source = documentsWorkspace();
   let finish!: (saved: SavedProposalDraft) => void;

@@ -46,5 +46,5 @@ it("renders actionable agency contacts and truthful PDF guidance in the next-ste
   expect(screen.getByRole("link", { name: /Call Coast & Country/ }).getAttribute("href")).toBe("tel:+61290001234");
   expect(screen.getByRole("link", { name: /Email Coast & Country/ }).getAttribute("href")).toBe("mailto:team%40example.com");
   expect(screen.queryByRole("button", { name: "Download proposal PDF" })).toBeNull();
-  expect(screen.getByText(/PDF downloads are available in the final Get link or PDF step/)).toBeTruthy();
+  expect(screen.getByText(/Publish your proposal to prepare its PDF/)).toBeTruthy();
 });

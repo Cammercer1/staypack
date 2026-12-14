@@ -456,66 +456,73 @@ export function LeaseAppraisalDataStep({
   const loading = fetching || saving;
   const fetchingComps = compsPrefetching || fetching || initialCompsProcessing;
 
+  const rentPeriod = market.rentPeriod === "month" ? "Monthly" : "Weekly";
+  const currency = market.country === "US" ? "USD" : "$";
   const estimatePanel = (
-          <div className="grid gap-5 rounded-2xl border border-base-300 bg-base-100 p-5 sm:grid-cols-3 sm:p-6">
-            <div className="space-y-2 text-sm sm:col-span-3">
-              <h3 className="text-lg font-semibold">{hasPriceOverride ? "Your rent estimate" : "Suggested rent estimate"}</h3>
+          <div className="@container/rent min-w-0 space-y-5 rounded-2xl border border-base-300 bg-base-100 p-5 sm:p-6">
+            <div className="space-y-2 text-sm">
+              <h3 className="text-lg font-semibold">{hasPriceOverride ? "Your" : "Suggested"} {rentPeriod.toLowerCase()} rent</h3>
               <p className="leading-relaxed text-base-content/65">Adjust the figures if needed. Refreshing comparables keeps your saved figures.</p>
               <p className="leading-relaxed text-base-content/65">{priceEdited.current ? "The rental guide uses your entered figures." : guideCopy.description} {appraisalEndpoint ? "Selecting rentals updates the evidence. Your figures stay the same." : "Selecting comparables changes the evidence included, not your guide."}</p>
               {estimate && <p className="rounded-xl bg-base-200/60 px-3 py-2.5 text-xs leading-relaxed text-base-content/65">Automated estimate: {estimate.display}{estimate.date ? ` · ${estimate.date}` : ""}{estimate.confidence ? ` · ${estimate.confidence} confidence` : ""}. This may be outdated; use your local knowledge.</p>}
               {hasPriceOverride && <button type="button" className="du-btn du-btn-sm min-h-11 h-auto w-full py-2 text-wrap sm:w-auto" disabled={loading || refreshingComps} onClick={resetPrice}>Use latest suggested appraisal</button>}
             </div>
 
-            <div className="space-y-2">
-              <label className="block text-sm font-medium" htmlFor="weekly-min">{market.rentPeriod === "month" ? "Monthly" : "Weekly"} min ({market.country === "US" ? "USD" : "$"})</label>
-              <input
-                className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
-                inputMode="decimal"
-                id="weekly-min"
-                aria-invalid={Boolean(estimateError && invalidId === "weekly-min")}
-                aria-describedby={estimateError && appraisalEndpoint ? "rental-range-error" : undefined}
-                type="number"
-                min={0}
-                value={weeklyMin}
-                onChange={(e) => { editBound("min", e.target.value); }}
-              />
+            <div className={cn(
+              "grid min-w-0 items-end gap-3",
+              market.country === "US" ? "@min-[31rem]/rent:grid-cols-3" : "@min-[19rem]/rent:grid-cols-3",
+            )}>
+              <div className="min-w-0 space-y-2">
+                <label className="block text-sm font-medium capitalize" htmlFor="weekly-min"><span className="sr-only">{rentPeriod} </span>min ({currency})</label>
+                <input
+                  className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
+                  inputMode="decimal"
+                  id="weekly-min"
+                  aria-invalid={Boolean(estimateError && invalidId === "weekly-min")}
+                  aria-describedby={estimateError && appraisalEndpoint ? "rental-range-error" : undefined}
+                  type="number"
+                  min={0}
+                  value={weeklyMin}
+                  onChange={(e) => { editBound("min", e.target.value); }}
+                />
+              </div>
+              <div className="min-w-0 space-y-2">
+                <label className="block text-sm font-medium capitalize" htmlFor="weekly-max"><span className="sr-only">{rentPeriod} </span>max ({currency})</label>
+                <input
+                  className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
+                  inputMode="decimal"
+                  id="weekly-max"
+                  aria-invalid={Boolean(estimateError && invalidId === "weekly-max")}
+                  aria-describedby={estimateError && appraisalEndpoint ? "rental-range-error" : undefined}
+                  type="number"
+                  min={0}
+                  value={weeklyMax}
+                  onChange={(e) => { editBound("max", e.target.value); }}
+                />
+              </div>
+              <div className="min-w-0 space-y-2">
+                <label className="block text-sm font-medium capitalize" htmlFor="weekly-mid"><span className="sr-only">{rentPeriod} </span>midpoint ({currency})</label>
+                <input
+                  className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
+                  inputMode="decimal"
+                  id="weekly-mid"
+                  aria-invalid={Boolean(estimateError && invalidId === "weekly-mid")}
+                  aria-describedby={estimateError && appraisalEndpoint ? "rental-range-error" : undefined}
+                  type="number"
+                  min={0}
+                  value={weeklyMid}
+                  onChange={(e) => { priceEdited.current = true; manualMidpoint.current = Boolean(e.target.value); setWeeklyMid(e.target.value); }}
+                />
+              </div>
             </div>
-            <div className="space-y-2">
-              <label className="block text-sm font-medium" htmlFor="weekly-max">{market.rentPeriod === "month" ? "Monthly" : "Weekly"} max ({market.country === "US" ? "USD" : "$"})</label>
-              <input
-                className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
-                inputMode="decimal"
-                id="weekly-max"
-                aria-invalid={Boolean(estimateError && invalidId === "weekly-max")}
-                aria-describedby={estimateError && appraisalEndpoint ? "rental-range-error" : undefined}
-                type="number"
-                min={0}
-                value={weeklyMax}
-                onChange={(e) => { editBound("max", e.target.value); }}
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="block text-sm font-medium" htmlFor="weekly-mid">{market.rentPeriod === "month" ? "Monthly" : "Weekly"} midpoint ({market.country === "US" ? "USD" : "$"})</label>
-              <input
-                className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
-                inputMode="decimal"
-                id="weekly-mid"
-                aria-invalid={Boolean(estimateError && invalidId === "weekly-mid")}
-                aria-describedby={estimateError && appraisalEndpoint ? "rental-range-error" : undefined}
-                type="number"
-                min={0}
-                value={weeklyMid}
-                onChange={(e) => { priceEdited.current = true; manualMidpoint.current = Boolean(e.target.value); setWeeklyMid(e.target.value); }}
-              />
-            </div>
-            {appraisalEndpoint && estimateError && <p id="rental-range-error" role="alert" className="text-sm text-error sm:col-span-3">{estimateError}</p>}
-            {appraisalEndpoint && <p className="text-xs text-base-content/70 sm:col-span-3">Changing the range updates the midpoint until you enter your own.</p>}
+            {appraisalEndpoint && estimateError && <p id="rental-range-error" role="alert" className="text-sm text-error">{estimateError}</p>}
+            {appraisalEndpoint && <p className="text-xs text-base-content/70">Changing the range updates the midpoint until you enter your own.</p>}
             {rentSummary ? (
-              <p className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-base-200/60 px-4 py-3 text-sm text-base-content/65 sm:col-span-3">
+              <p className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-base-200/60 px-4 py-3 text-sm text-base-content/65">
                 Guide range: <span className="text-lg font-semibold tabular-nums text-base-content">{rentSummary}</span>
               </p>
             ) : null}
-            {guideComparison && <p role="status" className="du-alert du-alert-warning text-left text-sm sm:col-span-3">The guide is {guideComparison} all selected matching advertised rents. Review the figures and differences between the properties before publishing.</p>}
+            {guideComparison && <p role="status" className="du-alert du-alert-warning text-left text-sm">The guide is {guideComparison} all selected matching advertised rents. Review the figures and differences between the properties before publishing.</p>}
           </div>
   );
   const comparablesPanel = (<>

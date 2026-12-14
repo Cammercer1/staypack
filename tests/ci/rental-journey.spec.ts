@@ -31,6 +31,16 @@ for (const width of [1440, 390, 320]) {
     await button("Confirm & find rentals").click();
     await expect(button("Review proposal")).toBeEnabled();
     await expect(page.getByLabel("Weekly min ($)")).toBeVisible();
+    const rentFields = page.getByRole("spinbutton", { name: /^Weekly (min|max|midpoint) / });
+    await expect(rentFields).toHaveCount(3);
+    const positions = await rentFields.evaluateAll(inputs => inputs.map(input => {
+      const label = (input as HTMLInputElement).labels![0];
+      const { x, y, height } = input.getBoundingClientRect();
+      return { x, y, height, lines: label.offsetHeight / parseFloat(getComputedStyle(label).lineHeight) };
+    }));
+    expect(positions.every(field => field.lines === 1 && field.height >= 44)).toBe(true);
+    if (width === 1440) expect(new Set(positions.map(field => field.y)).size).toBe(1);
+    else expect(new Set(positions.map(field => field.x)).size).toBe(1);
     // Notifications must never cover the sticky action on a small screen.
     await button("Review proposal").scrollIntoViewIfNeeded();
     expect(await button("Review proposal").evaluate(button => {
@@ -47,7 +57,7 @@ for (const width of [1440, 390, 320]) {
     await expect(button("Publish proposal")).toBeEnabled();
     await expect(calls).not.toContainText("/proposal/publish");
     if (width < 1280) {
-      await button("Link & PDF").click();
+      await button("Share proposal").click();
       await expect(button("Publish proposal")).toBeInViewport();
       await expect(calls).not.toContainText("/proposal/publish");
     }
@@ -73,6 +83,66 @@ for (const width of [1440, 390, 320]) {
     await button("Revoke access").click();
     await expect(page.getByLabel("Client share link")).toHaveCount(0);
     expect(errors).toEqual([]);
+  });
+}
+
+for (const width of [1440, 320]) {
+  test(`rental links and documents stay private until publication at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 660 : 900 });
+    const unexpected: string[] = [];
+    page.on("request", request => { if (new URL(request.url()).pathname.startsWith("/api/")) unexpected.push(request.method()); });
+    page.on("pageerror", error => unexpected.push(error.message));
+    await openRental(page);
+    const calls = page.getByTestId("mock-requests");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const docs = page.getByRole("tab", { name: "Links & documents" });
+    const preview = page.getByTestId("multi-page-proposal");
+    await page.getByRole("button", { name: /21 Sample Avenue/ }).click();
+    await button("Confirm & review rent").click();
+    await button("Review proposal").click();
+    await expect(button("Add a contract, PDF or link")).toBeVisible();
+    if (width === 320) await button("Links & documents").click();
+    else await docs.click();
+    await expect(docs).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("button", { name: /Upload PDF/ })).toBeInViewport();
+    await page.getByRole("button", { name: /Add signing link/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Add a signing link" });
+    await expect(dialog.getByLabel("Link type")).toHaveValue("sign");
+    await expect(dialog.getByLabel("Link URL")).toBeFocused();
+    await expect(button("Add link")).toBeInViewport();
+    await dialog.getByLabel("Link URL").fill("http://example.test/contract");
+    await button("Add link").click();
+    await expect(dialog.getByRole("alert")).toContainText("HTTPS");
+    await dialog.getByLabel("Link URL").fill("https://example.test/contract");
+    await button("Add link").click();
+    await expect(preview.getByRole("link", { name: /Review & sign agreement/ })).toHaveAttribute("href", "https://example.test/contract");
+    await page.getByLabel("Upload PDF · up to 4 MB").setInputFiles({
+      name: "Fees.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\nSynthetic fee schedule"),
+    });
+    await expect(page.getByRole("checkbox", { name: "Include Fees.pdf" })).toBeChecked();
+    await button("Preview in proposal").click();
+    await expect(preview.getByRole("link", { name: /Fees.pdf/ })).toBeInViewport();
+    await expect(preview.getByRole("link", { name: /Review & sign agreement/ })).toBeInViewport();
+    if (width === 320) {
+      await button("Back to links & documents").click();
+      await expect(docs).toBeFocused();
+    }
+    await fits(page);
+    await button("Back to sharing").click();
+    await expect(button("Manage 1 link · 1 PDF")).toBeVisible();
+    await expect(calls).not.toContainText("/proposal/publish");
+    await button("Publish proposal").click();
+    await expect(button("Copy link")).toBeEnabled();
+    await button("Manage 1 link · 1 PDF").click();
+    await page.getByRole("checkbox", { name: "Include Fees.pdf" }).uncheck();
+    await expect(preview.getByRole("link", { name: /Fees.pdf/ })).toHaveCount(0);
+    await page.getByRole("tab", { name: "Share proposal" }).click();
+    await expect(button("Manage 1 link")).toBeVisible();
+    await expect(button("Update published proposal")).toBeEnabled();
+    await expect(page.getByText("Changes ready to publish", { exact: true })).toBeVisible();
+    expect((await calls.textContent())!.match(/\/proposal\/publish/g)).toHaveLength(1);
+    await fits(page);
+    expect(unexpected).toEqual([]);
   });
 }
 

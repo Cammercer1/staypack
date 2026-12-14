@@ -120,7 +120,7 @@ export function installRegressionMocks(fixtures: RegressionFixtures, onRequest: 
     await new Promise((resolve) => window.setTimeout(resolve, 250));
     if (init?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
     onRequest(label);
-    const rentalResponse = await rental?.(url, method, body);
+    const rentalResponse = await rental?.(url, method, body, init?.body instanceof FormData ? init.body : undefined);
     if (rentalResponse) return rentalResponse;
     // Keep image analysis in mock sessions on local fixtures, regardless of the source URL.
     if (url.pathname === "/api/collateral/export-image" && method === "GET") {
