@@ -177,7 +177,10 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
   // controls for the previous customer while the new workspace is loading.
   if (!workspace?.assignment || !workspace.data || !loaded.current || loadedSourceKey !== sourceKey) return <div role="status" className="p-6">{loadError?.key === sourceKey ? loadError.message : "Loading your proposal…"}</div>;
   const validation = validateProposalDraft(draft, workspace.data);
-  const previewData = withProposalPhotos(withProposalAgents(workspace.data, draft.agentIds ?? [], workspace.availableAgents ?? []), draft.propertyImages);
+  const agentIds = draft.agentIds ?? [];
+  const agents = workspace.availableAgents ?? [];
+  const previewData = withProposalPhotos(withProposalAgents(workspace.data, agentIds, agents), draft.propertyImages);
+  const missingAgent = previewData.agents.length !== agentIds.length;
   const photoSelection = { frames: draft.propertyImages?.frames, heroImageUrl: previewData.property.heroImageUrl, gallery: [...new Set([...previewData.property.gallery, previewData.property.heroImageUrl].filter(Boolean))] };
   const flagged = photoSelection.gallery.filter(url => photoReview.marks.has(url) && !photoSelection.frames?.some(frame => frame.imageUrl === url));
   const pages = proposalPagesForData(draft.pages, previewData);
@@ -192,14 +195,23 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
     draft.links.length && `${draft.links.length} ${draft.links.length === 1 ? "link" : "links"}`,
     draft.attachmentIds.length && `${draft.attachmentIds.length} ${draft.attachmentIds.length === 1 ? "PDF" : "PDFs"}`,
   ].filter(Boolean).join(" · ");
-  const sharingDetails = combinedPreview ? <>
+  const agentNeedsPage = agentIds.length > 0 && needsNextSteps;
+  const nextStepsIndex = draft.pages.findIndex(page => page.kind === "next_steps");
+  const sharingDetails = <>
     {customerPanel}
-    <button type="button" disabled={sharingDisabled} className="du-btn du-btn-ghost mt-1 h-auto min-h-11 w-full justify-start gap-2 rounded-xl bg-base-200/60 px-3 py-2.5 text-left text-sm font-medium whitespace-normal" onClick={() => jumpToSharing("documents")}>
+    <ProposalAgentPicker layout="sharing" form={form} selected={agentIds} agents={agents} currentAgentId={workspace.currentAgentId} disabled={sharingDisabled} />
+    {agentNeedsPage && <div role="alert" className="mb-2 space-y-2 rounded-xl bg-base-200 p-3 text-sm">
+      {nextStepsIndex >= 0 ? <>
+        <p>Include the Next steps page so clients can see your agents’ contact details.</p>
+        <button type="button" disabled={sharingDisabled} className="du-btn du-btn-sm min-h-11" onClick={() => form.setValue(`pages.${nextStepsIndex}.enabled`, true, { shouldDirty: true })}>Include Next steps</button>
+      </> : <p>This template has no Next steps page. Remove the agents to publish.</p>}
+    </div>}
+    {combinedPreview && <button type="button" disabled={sharingDisabled} className="du-btn du-btn-ghost mt-1 h-auto min-h-11 w-full justify-start gap-2 rounded-xl bg-base-200/60 px-3 py-2.5 text-left text-sm font-medium whitespace-normal" onClick={() => jumpToSharing("documents")}>
       <Paperclip size={17} className="shrink-0" aria-hidden="true" />
-      <span className="min-w-0 flex-1">{needsNextSteps ? "Include Next steps to share" : included ? `Manage ${included}` : "Add a contract, PDF or link"}</span>
+      <span className="min-w-0 flex-1">{needsNextSteps && !agentNeedsPage ? "Include Next steps to share" : included ? `Manage ${included}` : "Add a contract, PDF or link"}</span>
       <ChevronRight size={16} className="shrink-0" aria-hidden="true" />
-    </button>
-  </> : customerPanel;
+    </button>}
+  </>;
   const preview = !pages.length ? <p className="p-5">{EMPTY_FORECAST_GUIDANCE}</p> : <MultiPageProposal key={documentsPage ? `${documentsPage}-${documentsPreviewRevision}` : photoPreviewRevision} initialPage={documentsPage ?? (photoPreviewRevision ? draft.pages.find(page => page.kind === "hero" && page.enabled)?.id : undefined)} data={previewData} draft={{ ...draft, pages }} brand={assignmentBrand(workspace.assignment)} previewPdfDownload
     attachments={workspace.attachments.filter(item => draft.attachmentIds.includes(item.id)).map(item => ({ ...item, href: `${paths.api}/proposal/attachments/${item.id}` }))} />;
   const saveNotice = saveError && !photoPickerOpen && !customising && <div role="alert" className="du-alert du-alert-error du-alert-soft flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1">{saveError}</span><button type="button" disabled={busy || disabled} className="du-btn du-btn-sm min-h-11" onClick={() => void save()}>Retry save</button></div>;
@@ -232,7 +244,7 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
         <div className="min-w-0 space-y-3">
           <details className="du-collapse du-collapse-arrow border border-base-300">
             <summary className="du-collapse-title font-medium">Proposal agents ({draft.agentIds?.length ?? 0})</summary>
-            <div className="du-collapse-content"><ProposalAgentPicker form={form} selected={draft.agentIds ?? []} agents={workspace.availableAgents ?? []} disabled={busy || disabled} /></div>
+            <div className="du-collapse-content"><ProposalAgentPicker form={form} selected={agentIds} agents={agents} currentAgentId={workspace.currentAgentId} disabled={busy || disabled} /></div>
           </details>
           <details open={needsNextSteps || undefined} className="du-collapse du-collapse-arrow border border-base-300">
             <summary className="du-collapse-title font-medium">Documents and links ({draft.attachmentIds.length + draft.links.length})</summary>
@@ -278,7 +290,7 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
           { value: "activity", label: <span className="@max-[23rem]/sharing:capitalize"><span className="@max-[23rem]/sharing:sr-only">Client</span> activity</span> },
         ] : [{ value: "share", label: "Share proposal" }, { value: "activity", label: "Client activity" }]}>
           <AppraisalStepPanel value="share">
-            <ProposalSharePanel reportId={reportId} workspace={workspace} customerPanel={sharingDetails} onSave={save} onWorkspaceChange={updateWorkspace} hasUnsavedChanges={form.formState.isDirty} valid={Boolean(validation.draft) && pages.length > 0 && !disabled && !workspace.needsEvidenceReview && !(combinedPreview && needsNextSteps)} disabled={disabled || busy || savingDraft} onBusyChange={setSharing} onPreviewDraft={combinedPreview ? undefined : () => setSection(section === "preview" ? "content" : "preview")} previewingDraft={section === "preview"} draftPreview={!combinedPreview && section === "preview" ? previewPanel : undefined} />
+            <ProposalSharePanel reportId={reportId} workspace={workspace} customerPanel={sharingDetails} onSave={save} onWorkspaceChange={updateWorkspace} hasUnsavedChanges={form.formState.isDirty} valid={Boolean(validation.draft) && pages.length > 0 && !disabled && !workspace.needsEvidenceReview && !missingAgent && !agentNeedsPage && !(combinedPreview && needsNextSteps)} disabled={disabled || busy || savingDraft} onBusyChange={setSharing} onPreviewDraft={combinedPreview ? undefined : () => setSection(section === "preview" ? "content" : "preview")} previewingDraft={section === "preview"} draftPreview={!combinedPreview && section === "preview" ? previewPanel : undefined} />
           </AppraisalStepPanel>
           {combinedPreview && <AppraisalStepPanel value="documents" keepMounted={false}>
             <ProposalDocumentsEditor layout="sharing" onPreview={included && documentsPage && validation.draft ? previewDocuments : undefined} form={form} draft={draft} reportId={reportId} workspace={workspace} onWorkspaceChange={updateWorkspace} disabled={sharingDisabled} onBusyChange={setUploading} />
