@@ -663,9 +663,29 @@ it("lets a standalone share step recover from an unavailable agent without assum
   expect(panel.getAttribute("data-valid")).toBe("false");
   expect(screen.queryByRole("button", { name: "Add me" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Edit agents" }));
-  expect(screen.getByRole("link", { name: /Manage team/ }).getAttribute("href")).toBe("/settings/agents");
+  expect(screen.getByRole("link", { name: /Agent profiles/ }).getAttribute("href")).toBe("/settings/agents");
   fireEvent.click(screen.getByRole("button", { name: "Remove unavailable agent" }));
   fireEvent.click(screen.getByRole("button", { name: "Update agents" }));
   expect(panel.getAttribute("data-valid")).toBe("true");
   expect(screen.getByRole("button", { name: "Add agents" })).toBeTruthy();
+});
+
+it.each([
+  { title: "preselects the linked agent on a new proposal", fresh: true, linked: true, available: true, selected: true },
+  { title: "preserves deliberately empty saved drafts", fresh: false, linked: true, available: true, selected: false },
+  { title: "keeps a matching email optional for unlinked staff", fresh: true, linked: false, available: true, selected: false },
+  { title: "ignores an archived or unavailable preference", fresh: true, linked: true, available: false, selected: false },
+])("$title", async ({ fresh, linked, available, selected }) => {
+  const agent = { id: "eaf04b64-711d-4e5c-aa1c-57310e390e0c", name: "Alex Morgan", role: "Property specialist", phone: "", email: "alex@agency.example", photoUrl: "" };
+  const initial = workspace("preferences");
+  initial.availableAgents = available ? [agent] : [];
+  initial.currentAgentId = agent.id;
+  initial.defaultAgentId = linked ? agent.id : undefined;
+  if (fresh) initial.draft = null;
+  else initial.revision = 3;
+  render(<ProposalWorkflow reportId="report" stage="proposal" initialWorkspace={initial} reviewAndShare />);
+  await screen.findByRole("region", { name: "Publish and share proposal" });
+  expect(JSON.parse(screen.getByTestId("preview-agents").textContent!)).toEqual(selected ? [expect.objectContaining({ name: agent.name })] : []);
+  expect(mocks.fetch).not.toHaveBeenCalled();
+  expect(mocks.share).not.toHaveBeenCalled();
 });

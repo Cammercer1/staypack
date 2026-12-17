@@ -1,3 +1,4 @@
+import { managesOffice } from "@/lib/auth/permissions";
 import { ReportChangedError, preservePublishedReport } from "@/lib/reports/publicationSnapshot";
 import { invalidateReportPdf, preserveReportImages } from "@/lib/reports/invalidateReportPdf";
 import { calculatorPropertyReviewRequired } from "@/lib/str-calculator/propertyReviewRequired";
@@ -288,7 +289,8 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const { supabase, report } = await requireReportWithListing(id);
+    const { supabase, report, role } = await requireReportWithListing(id);
+    if (!managesOffice(role)) return NextResponse.json({error:"Only an Admin or Owner can archive this record."},{status:403});
 
     const { error } = await supabase
       .from("reports")

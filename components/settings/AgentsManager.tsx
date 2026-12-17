@@ -28,12 +28,17 @@ import {
   findDuplicateAgents,
   type AgentDirectoryEntry,
 } from "@/lib/agents/directory";
+import type { TeamProfile } from "@/lib/auth/permissions";
 import type { AgentProfile } from "@/lib/types";
 
 export function AgentsManager({
+  access,
+  canInvite = false,
   canManage = true,
   initialAgents,
 }: {
+  access?: TeamProfile[];
+  canInvite?: boolean;
   canManage?: boolean;
   initialAgents: AgentDirectoryEntry[];
 }) {
@@ -207,8 +212,8 @@ export function AgentsManager({
     <div data-theme="staypack-workspace" className="space-y-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-xl text-sm text-muted-foreground">
-          Agent profiles are used on your branded material. Adding a profile
-          does not invite someone to your workspace.
+          {canManage ? "Creating an agent profile gives no login access. Invite separately when someone needs to work here."
+            : "An Owner or Admin can update these details or link a profile to your account."}
         </p>
         {canManage && (
           <button
@@ -294,7 +299,9 @@ export function AgentsManager({
         )}
         {filtered.length ? (
           <ul className="du-list divide-y divide-base-300">
-            {filtered.map((agent, index) => (
+            {filtered.map((agent, index) => {
+              const person = access?.find(profile => profile.id === agent.id);
+              return (
               <li
                 key={agent.id}
                 className="du-list-row items-center gap-4 rounded-none px-5 py-5"
@@ -328,6 +335,15 @@ export function AgentsManager({
                     {[agent.email, agent.phone].filter(Boolean).join(" · ") ||
                       "No contact details added"}
                   </p>
+                  {access && canManage && !agent.archived_at && (
+                    <div className="mt-2 text-xs">
+                      {person?.linked ? <span className="du-badge du-badge-soft du-badge-sm du-badge-primary">Linked</span>
+                        : person?.invited ? <Link className="du-link" href="/settings/team">Invitation pending</Link>
+                        : canInvite && <Link className="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline underline-offset-4" href={`/settings/team?profile=${agent.id}`}>
+                            <UserPlus aria-hidden className="size-3.5"/>Invite to StayPack
+                          </Link>}
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -338,7 +354,8 @@ export function AgentsManager({
                   {canManage && !agent.archived_at ? "Edit" : "View"}
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ul>
         ) : (
           <div className="px-6 py-16 text-center">
@@ -565,9 +582,9 @@ export function AgentsManager({
             <DialogDescription>
               This hides the agent from new selections. Existing listing
               assignments and saved report details remain. You can restore this
-              profile at any time.
+              profile at any time. Any profile link is cleared. Workspace access stays the same.
               {archiveTarget?.is_default
-                ? " This also clears the agency default; choose another agent afterwards."
+                ? " This also clears the agency default. Choose another agent afterwards."
                 : ""}
             </DialogDescription>
           </DialogHeader>

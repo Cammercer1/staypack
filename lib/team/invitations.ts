@@ -2,28 +2,19 @@ import { createHash, randomBytes } from "crypto";
 import { getSiteUrl } from "@/lib/env";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import type { AgencyRole } from "@/lib/types";
-import type { User } from "@supabase/supabase-js";
 
 export type TeamInviteRole = Extract<AgencyRole, "admin" | "member">;
 
 export type AgencyInvitationRow = {
   id: string;
-  agency_id: string;
   email: string;
   role: TeamInviteRole;
-  token_hash: string;
-  invited_by: string | null;
-  accepted_by: string | null;
+  revision: number;
   accepted_at: string | null;
   revoked_at: string | null;
   expires_at: string;
-  created_at: string;
-  updated_at: string;
-  agency?: {
-    id: string;
-    name: string;
-    slug: string;
-  } | null;
+  agency: { name: string } | null;
+  profile: { name: string } | null;
 };
 
 type AdminClient = ReturnType<typeof createAdminClient>;
@@ -49,53 +40,11 @@ export function isInvitationExpired(invitation: Pick<AgencyInvitationRow, "expir
 }
 
 export function invitationIsAcceptable(
-  invitation: Pick<
-    AgencyInvitationRow,
-    "accepted_at" | "revoked_at" | "expires_at"
-  > | null,
+  invitation: Pick<AgencyInvitationRow, "accepted_at" | "revoked_at" | "expires_at"> | null,
 ) {
   return Boolean(
-    invitation &&
-      !invitation.accepted_at &&
-      !invitation.revoked_at &&
-      !isInvitationExpired(invitation),
+    invitation && !invitation.accepted_at && !invitation.revoked_at && !isInvitationExpired(invitation),
   );
-}
-
-export async function findAuthUserByEmail(
-  admin: AdminClient,
-  email: string,
-): Promise<User | null> {
-  const normalized = normalizeInvitationEmail(email);
-  let page = 1;
-  const perPage = 1000;
-
-  while (page < 20) {
-    const { data, error } = await admin.auth.admin.listUsers({
-      page,
-      perPage,
-    });
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    const match =
-      data.users.find(
-        (user) => normalizeInvitationEmail(user.email ?? "") === normalized,
-      ) ?? null;
-    if (match) {
-      return match;
-    }
-
-    if (!data.nextPage) {
-      return null;
-    }
-
-    page = data.nextPage;
-  }
-
-  return null;
 }
 
 export async function getInvitationByToken(
@@ -105,13 +54,15 @@ export async function getInvitationByToken(
   const tokenHash = hashInviteToken(token);
   const { data, error } = await admin
     .from("agency_invitations")
-    .select("*, agency:agencies(id, name, slug)")
+    .select(
+      "id,email,role,revision,accepted_at,revoked_at,expires_at,agency:agencies(name),profile:agent_profiles(name)",
+    )
     .eq("token_hash", tokenHash)
     .maybeSingle();
 
   if (error) {
-    throw new Error(error.message);
+    throw new Error("Unable to load the invitation.");
   }
 
-  return data as AgencyInvitationRow | null;
+  return data as unknown as AgencyInvitationRow | null;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useOfficeManager } from "@/components/app-shell/WorkspaceAccess";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Link2, Loader2 } from "lucide-react";
@@ -31,6 +32,7 @@ type Props = {
 };
 
 export function ListingUrlStep({ listing, onComplete, onManualEntry }: Props) {
+  const canManage = useOfficeManager();
   const [listingUrl, setListingUrl] = useState(listing.listing_url ?? "");
   const [loading, setLoading] = useState(false);
   const [pendingListing, setPendingListing] = useState<Listing | null>(null);
@@ -132,7 +134,7 @@ export function ListingUrlStep({ listing, onComplete, onManualEntry }: Props) {
       const importedListing = payload.listing as Listing;
       const unknown = (payload.unknown_agents ?? []) as UnknownAgent[];
 
-      if (unknown.length > 0) {
+      if (canManage && unknown.length > 0) {
         setPendingListing(importedListing);
         setUnknownAgents(unknown);
         setAgentModalOpen(true);

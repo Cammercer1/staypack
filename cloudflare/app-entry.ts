@@ -24,6 +24,11 @@ const worker = {
     }
     const response = await application.fetch(request, env, context);
     const headers = new Headers(response.headers);
+    if (/^\/(?:join|api\/team|settings\/(?:team|agents))(?:\/|$)/.test(url.pathname)) {
+      headers.set("Cache-Control", "private, no-store");
+      headers.set("Referrer-Policy", "no-referrer");
+      headers.set("X-Robots-Tag", "noindex");
+    }
     headers.set("X-StayPack-Hosting", "cloudflare-app");
     if (env.RELEASE_SHA) headers.set("X-StayPack-Revision", env.RELEASE_SHA);
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });

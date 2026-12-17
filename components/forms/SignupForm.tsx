@@ -34,7 +34,7 @@ export function SignupForm({ nextPath, pending = false }: { nextPath?: string; p
   async function onSubmit(values: SignupForm) {
     setLoading(true);
     const supabase = createClient();
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email: values.email,
       password: values.password,
       options: {
@@ -48,7 +48,12 @@ export function SignupForm({ nextPath, pending = false }: { nextPath?: string; p
       return;
     }
 
-    toast.success("Account created. You can sign in now.");
+    if (redirectTo === "/join" && data.session) {
+      router.replace(redirectTo);
+      router.refresh();
+      return;
+    }
+    toast.success(data.session ? "Account created. You can sign in now." : "Check your email to verify your account, then sign in.");
     router.push(`/login?next=${encodeURIComponent(redirectTo)}`);
   }
 

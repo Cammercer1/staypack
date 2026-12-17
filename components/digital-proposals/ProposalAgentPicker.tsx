@@ -132,11 +132,11 @@ export function ProposalAgentPicker({ form, selected, agents, currentAgentId, la
             <label htmlFor={searchId} className="du-input flex min-h-11 w-full items-center gap-2 rounded-xl border-base-300 bg-base-100">
               <Search size={17} className="shrink-0 text-base-content/45" aria-hidden="true" />
               <span className="sr-only">Search agents</span>
-              <input id={searchId} type="search" value={search} disabled={disabled} onChange={event => setSearch(event.target.value)} placeholder="Search your team" className="min-w-0 grow text-base" />
+              <input id={searchId} type="search" value={search} disabled={disabled} onChange={event => setSearch(event.target.value)} placeholder="Search agents" className="min-w-0 grow text-base" />
             </label>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <p role="status" className="font-medium text-base-content/65">{pending.length} of {MAX_LISTING_AGENTS} selected</p>
-              <a href="/settings/agents" target="_blank" rel="noreferrer" className="underline underline-offset-4">Manage team{" "}<span className="sr-only">(opens in a new tab)</span></a>
+              <a href="/settings/agents" target="_blank" rel="noreferrer" className="underline underline-offset-4">Agent profiles{" "}<span className="sr-only">(opens in a new tab)</span></a>
             </div>
             {pending.length >= MAX_LISTING_AGENTS && <p className="rounded-lg bg-base-200 px-3 py-2 text-xs leading-relaxed text-base-content/75">Deselect an agent to choose someone else.</p>}
           </div>
@@ -163,7 +163,7 @@ export function ProposalAgentPicker({ form, selected, agents, currentAgentId, la
             {!matching.length && <div className="py-8 text-center">
               <Users size={24} className="mx-auto mb-3 text-base-content/35" aria-hidden="true" />
               <p className="text-sm font-medium">{agents.length ? "No matching agents" : "Your team starts here"}</p>
-              <p className="mt-1 text-xs leading-relaxed text-base-content/60">{agents.length ? "Try another name, role or email." : "Add a profile in Manage team, then reload this appraisal."}</p>
+              <p className="mt-1 text-xs leading-relaxed text-base-content/60">{agents.length ? "Try another name, role or email." : "Ask an Admin or Owner to add an agent profile, then reload this appraisal."}</p>
             </div>}
           </div>
         </div>

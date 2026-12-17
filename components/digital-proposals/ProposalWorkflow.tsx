@@ -105,7 +105,15 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
       setWorkspace(value);
       setLoadedSourceKey(sourceKey);
       setLoadError(null);
-      if (!loaded.current && value.assignment) { reset(applyAssignment(value.draft, value.assignment)); loaded.current = true; }
+      if (!loaded.current && value.assignment) {
+        const initialDraft = applyAssignment(value.draft, value.assignment);
+        if (!value.draft && value.revision === 0 && !initialDraft.agentIds.length && value.defaultAgentId &&
+          value.availableAgents?.some(agent => agent.id === value.defaultAgentId)) {
+          initialDraft.agentIds = [value.defaultAgentId];
+        }
+        reset(initialDraft);
+        loaded.current = true;
+      }
       saver.setSource(value.data ? { data: value.data, draft: value.draft, revision: value.revision } : null);
       setMessage("");
     };

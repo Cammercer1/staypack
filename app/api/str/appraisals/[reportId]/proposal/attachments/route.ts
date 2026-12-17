@@ -24,9 +24,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ rep
     const uploaded = await assetBucket(admin, "proposal-documents").upload(path, bytes, { contentType: "application/pdf", upsert: false });
     if (uploaded.error) throw new ProposalError("Document upload failed. Please try again.", 500);
     const attachment = { id, name: safeDocumentName(file.name), byte_size: file.size };
-    const saved = await admin.from("digital_proposal_attachments").insert({ ...attachment, storage_path: path, report_id: context.report.id, agency_id: context.agency.id });
+    const saved = await admin.rpc("team_attach_proposal", {
+      p_actor: context.user.id, p_member: context.membershipId, p_agency: context.agency.id, p_report: context.report.id,
+      p_id: id, p_name: attachment.name, p_bytes: attachment.byte_size,
+    });
     if (saved.error) {
       await assetBucket(admin, "proposal-documents").remove([path]);
+      if (saved.error.code === "42501") throw new ProposalError("Your workspace access changed. Sign in again.", 403);
+      if (saved.error.code === "PT409") throw new ProposalError(saved.error.message, 409);
+      if (saved.error.code === "PT404") throw new ProposalError("Active appraisal not found.", 404);
       throw new ProposalError("Unable to save the document.", 500);
     }
     return privateJson({ attachment }, 201);

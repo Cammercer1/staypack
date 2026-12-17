@@ -1,3 +1,4 @@
+import { teamPreview } from "./teamPreview";
 import { rentalPreview } from "./rentalPreview";
 import { createActivityExample } from "./proposalActivityFixture";
 import { initialStrManagementScenario, applyStrEstimateAdjustments, reconcileStrEstimate, readStrRateOverride, saveStrRateOverride, strAdjustmentSchema, strManagementPresetsSchema } from "@/lib/reports/strEstimateAdjustments";
@@ -100,6 +101,7 @@ export type RegressionFixtures = ReturnType<typeof createLintRegressionFixtures>
 export function installRegressionMocks(fixtures: RegressionFixtures, onRequest: (label: string) => void, draftAppraisal?: "lease" | "sales" | "sales_brochure" | "rental_brochure" | "str", activityScreen?: string) {
   const original = window.fetch;
   const data = structuredClone(fixtures);
+  const team = teamPreview(activityScreen);
   const rental = activityScreen === "rental-journey" ? rentalPreview(data) : null;
   const exampleActivity = createActivityExample(Date.now(), activityScreen === "proposal-first-visit");
   let proposalDraft: ProposalDraft | null = null;
@@ -120,6 +122,7 @@ export function installRegressionMocks(fixtures: RegressionFixtures, onRequest: 
     await new Promise((resolve) => window.setTimeout(resolve, 250));
     if (init?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
     onRequest(label);
+    if (url.pathname === "/api/team" || url.pathname.startsWith("/api/team/")) return team(url, method, body);
     const rentalResponse = await rental?.(url, method, body, init?.body instanceof FormData ? init.body : undefined);
     if (rentalResponse) return rentalResponse;
     // Keep image analysis in mock sessions on local fixtures, regardless of the source URL.

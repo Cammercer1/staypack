@@ -35,6 +35,15 @@ The app configuration sets `APP_ENV=production`, `CLOUDFLARE_APP=1`,
 `BILLING_MODE` remains `disabled` in runtime secrets; migration and ordinary
 deployment do not activate billing. No customer-delivery email cron is enabled.
 
+The Team invitation sender uses the existing `RESEND_API_KEY` and verified
+`DELIVERY_FROM_EMAIL` on `staypack-app`. Configure `TEAM_INVITE_OFFICES` as a
+Worker runtime secret containing comma-separated agency UUIDs for the pilot.
+Unset or empty disables new invitations and resends. A literal `*` enables
+all offices. Keep this switch out of branch builds and local deploy uploads.
+Existing membership, cancellation and valid join links remain usable when sends
+are off. This feature does not activate a delivery schedule. See the
+[Team release checklist](../docs/team-access/release.md).
+
 Not every `.env.example` entry needs a hosted override: optional values can use
 code defaults. For example, `RAPIDAPI_REA_MAX_LISTINGS` defaults to 100, matching
 the former Netlify setting. Node 24 is selected by GitHub Actions, Docker and

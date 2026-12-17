@@ -24,6 +24,8 @@ export type ProposalWorkspace = {
   assignment?: ProposalAssignment; data?: z.infer<typeof proposalDataSchema>;
   availableAgents?: ProposalAgentOption[];
   currentAgentId?: string;
+  /** Explicit membership preference only. Never infer a default from a shared inbox. */
+  defaultAgentId?: string;
   availablePhotos?: string[];
   needsEvidenceReview?: boolean;
 };

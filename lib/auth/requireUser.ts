@@ -5,7 +5,7 @@ import type { Agency, AgencyRole, CollateralItem, Listing, Report } from "@/lib/
 
 // Deduped per server render so multiple requireUser/requireAgency calls in a
 // single request share one Supabase Auth round-trip instead of re-validating.
-const getAuthContext = cache(async () => {
+export const getAuthContext = cache(async () => {
   const supabase = await createClient();
   const {
     data: { user },
@@ -29,7 +29,7 @@ export const getAgencyMembership = cache(async (userId: string) => {
 
   const { data, error } = await supabase
     .from("agency_members")
-    .select("role, agency:agencies(*)")
+    .select("*, agency:agencies(*)")
     .eq("user_id", userId)
     .maybeSingle();
 
@@ -37,7 +37,7 @@ export const getAgencyMembership = cache(async (userId: string) => {
     throw new Error(error.message);
   }
 
-  if (!data?.agency) {
+  if (!data?.agency || !["member", "admin", "owner"].includes(data.role)) {
     return null;
   }
 
@@ -49,6 +49,9 @@ export const getAgencyMembership = cache(async (userId: string) => {
 
   return {
     role: data.role as AgencyRole,
+    membershipId: data.id as string,
+    membershipRevision: data.revision as number,
+    linkedAgentId: (data.agent_profile_id ?? null) as string | null,
     agency: agency as Agency,
   };
 });

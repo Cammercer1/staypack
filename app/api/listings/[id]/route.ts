@@ -1,3 +1,4 @@
+import { managesOffice } from "@/lib/auth/permissions";
 import { countryName } from "@/lib/property-market";
 import { assertPropertyCountry } from "@/lib/property-market/agencyCountry";
 import { NextResponse } from "next/server";
@@ -93,7 +94,8 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const { supabase, listing } = await requireListingAccess(id);
+    const { supabase, listing, role } = await requireListingAccess(id);
+    if (!managesOffice(role)) return NextResponse.json({error:"Only an Admin or Owner can archive this record."},{status:403});
 
     const { error } = await supabase
       .from("listings")

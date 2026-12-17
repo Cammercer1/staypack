@@ -25,13 +25,13 @@ function setup(initialDraft: ProposalDraft = structuredClone(DEFAULT_PROPOSAL_DR
     return builder;
   };
   mocks.rpc.mockImplementation(async (name: string, args: { p_draft?: ProposalDraft }) => {
-    if (name === "save_digital_proposal") {
+    if (name === "team_save_proposal") {
       stored = { draft_json: structuredClone(args.p_draft!), revision: stored.revision + 1 };
       return { data: stored, error: null };
     }
     return { data: { id, share_token: "a".repeat(64), share_link: { id, token: "a".repeat(64), version_id: id, draft_revision: 1, source_fingerprint: "source", created_at: "2026-10-21T00:00:00Z", updated_at: "2026-10-21T00:00:00Z", revoked_at: null } }, error: null };
   });
-  return { agency: { id }, report: fixture.report, listing: fixture.listing,
+  return { user: { id }, membershipId: id, agency: { id }, report: fixture.report, listing: fixture.listing,
     appraisal: { kind: "str", updated_at: "2026-10-21T00:00:00Z" }, supabase: { from },
     data: createProposalFixture(), availablePhotos: [cover, gallery], availableAgents: [],
     pdfReport: buildProposalPdfReport({ ...fixture.report.final_report_json!, template_id: "haven-properties-str" }),
@@ -59,7 +59,7 @@ it("saves and reloads proposal photos, then freezes matching web and PDF images 
   expect(snapshot.pdfReport?.property).toMatchObject({ hero_image_url: cover, selected_image_urls: selection.gallery });
   expect(snapshot.draft.propertyImages).toEqual(selection);
   expect({ listing: context.listing, data: context.data, pdfReport: context.pdfReport }).toEqual(before);
-  expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(["save_digital_proposal", "publish_digital_proposal_v3"]);
+  expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(["team_save_proposal", "team_publish_proposal"]);
 });
 
 it.each([false, true])("rejects photos outside the property pool before saving (studio=%s)", async studio => {
