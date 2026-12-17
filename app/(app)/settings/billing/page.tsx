@@ -7,7 +7,7 @@ import { readBillingAccount, usageTotals } from "@/lib/billing/server";
 
 export default async function BillingPage() {
   const { agency, role } = await requireAgency();
-  if (!["owner", "admin"].includes(role)) return <PageHeader highlight="Billing" title="access." description="Ask your agency owner or admin to manage your subscription." />;
+  if (role !== "owner") return <PageHeader highlight="Billing" title="access." description="Ask your agency owner to manage your subscription." />;
   const mode = billingMode();
   if (mode === "disabled") return <div className="space-y-8">
     <PageHeader highlight="Agency" title="billing." description="One subscription shared by your whole team." />

@@ -783,3 +783,14 @@ fresh dedicated container of that name) includes legacy-link backfill,
 adoption, snapshot reuse, event attribution, revocation, isolation, archive and
 API-compatibility key/data-preservation checks. The opt-in live suite is `lib/digital-proposals/integration.live.test.ts`;
 run it only against an explicitly designated test environment.
+
+## Team access
+
+Apply `20261217034000_team_access.sql` once in the coordinated Team release.
+It requires the existing stable proposal links, agent directory, contacts,
+billing policies and original membership and invitation migrations. The new
+Worker uses these functions for onboarding, proposals and team management.
+See the [preflight and cutover checklist](../docs/team-access/release.md)
+before applying. Run the disposable tests with `node scripts/ci/test-database.mjs`
+as described in [CI](../cloudflare/CI.md). Files under `supabase/tests/` must
+never be applied to a hosted database.

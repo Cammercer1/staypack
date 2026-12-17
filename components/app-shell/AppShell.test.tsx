@@ -34,3 +34,17 @@ it("includes STR in the mobile navigation too", async () => {
   expect(within(dialog).getByRole("link", { name: "Social media" }).getAttribute("href")).toBe("/social");
   expect(within(dialog).getByRole("link", { name: "Short-Term Rentals" }).getAttribute("href")).toBe("/short-term-rentals");
 });
+
+it.each(["owner", "admin", "member"] as const)("shows the correct office navigation for %s", role => {
+  render(<AppShell role={role} billing>Workspace</AppShell>);
+  const nav = within(screen.getByRole("navigation", { name: "Main navigation" }));
+  expect(nav.getByRole("link", { name: "Team" }).getAttribute("href")).toBe(role === "member" ? "/settings/agents" : "/settings/team");
+  expect(Boolean(nav.queryByRole("link", { name: "Billing" }))).toBe(role === "owner");
+  expect(Boolean(nav.queryByRole("link", { name: "Agency settings" }))).toBe(role !== "member");
+  expect(Boolean(nav.queryByRole("link", { name: "Brand settings" }))).toBe(role !== "member");
+});
+
+it("keeps billing out of the menu when disabled", () => {
+  render(<AppShell role="owner" billing={false}>Workspace</AppShell>);
+  expect(screen.queryByRole("link", { name: "Billing" })).toBeNull();
+});

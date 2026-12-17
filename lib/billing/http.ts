@@ -13,7 +13,7 @@ export function assertBillingOrigin(request: Request) {
 export function billingError(error: unknown) {
   unstable_rethrow(error);
   // Do not expose Stripe, database or credential diagnostics to customers.
-  if (error instanceof Error && error.message === "Admin access required") return billingJson({ error: "Only agency owners and admins can manage billing." }, 403);
+  if (error instanceof Error && error.message === "Admin access required") return billingJson({ error: "Only Owners can manage billing." }, 403);
   console.error("Billing request failed", error instanceof Error ? error.name : "Unknown error");
   return billingJson({ error: "Billing could not be updated. Please try again or contact support." }, 400);
 }

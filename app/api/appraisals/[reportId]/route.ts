@@ -1,3 +1,4 @@
+import { managesOffice } from "@/lib/auth/permissions";
 import { proposalRequest, proposalApiError, sameOrigin } from "@/lib/digital-proposals/http";
 import { requireAppraisalAccess } from "@/lib/appraisals/workspace";
 import { recipientPayload, updateRecipientSchema } from "@/lib/str-appraisals/validation";
@@ -26,7 +27,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ re
 export async function DELETE(request: Request, { params }: { params: Promise<{ reportId: string }> }) {
   try {
     sameOrigin(request);
-    const { supabase, agency, report } = await requireAppraisalAccess((await params).reportId);
+    const { supabase, agency, report, role } = await requireAppraisalAccess((await params).reportId);
+    if (!managesOffice(role)) return privateJson({error:"An Admin or Owner can archive or restore appraisals."},403);
     const { error } = await supabase.from("reports").update({ status: "archived" }).eq("id", report.id).eq("agency_id", agency.id);
     if (error) throw new Error(error.message);
     return privateJson({ archived: true });
@@ -36,7 +38,8 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ r
 export async function POST(request: Request, { params }: { params: Promise<{ reportId: string }> }) {
   try {
     sameOrigin(request);
-    const { supabase, agency, report } = await requireAppraisalAccess((await params).reportId);
+    const { supabase, agency, report, role } = await requireAppraisalAccess((await params).reportId);
+    if (!managesOffice(role)) return privateJson({error:"An Admin or Owner can archive or restore appraisals."},403);
     if (report.status !== "archived") return privateJson({ error: "This appraisal is already active." }, 409);
     // Restoration never silently republishes a previously shared link.
     const status = report.final_report_json ? "generated" : "draft";

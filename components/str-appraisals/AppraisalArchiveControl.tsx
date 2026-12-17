@@ -1,4 +1,5 @@
 "use client";
+import { useOfficeManager } from "@/components/app-shell/WorkspaceAccess";
 import { useAppraisalRoutes } from "@/components/appraisals/AppraisalRoutes";
 
 import { useState } from "react";
@@ -12,6 +13,7 @@ export function AppraisalArchiveControl({ reportId, archived = false }: { report
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  if (!useOfficeManager()) return null;
 
   async function changeArchive() {
     setBusy(true); setError(null);

@@ -7,7 +7,7 @@ vi.mock("@/lib/billing/server", () => ({ createBillingCheckout: vi.fn() }));
 beforeEach(() => {
   vi.clearAllMocks(); vi.stubEnv("BILLING_MODE", "test"); vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   vi.stubEnv("STRIPE_ACCOUNT_ID", "acct_fixture"); vi.stubEnv("BILLING_SITE_URL", "http://localhost:3000");
-  vi.mocked(requireAgencyAdmin).mockResolvedValue({ agency: { id: "agency-from-session", name: "Test" } } as Awaited<ReturnType<typeof requireAgencyAdmin>>);
+  vi.mocked(requireAgencyAdmin).mockResolvedValue({ role: "owner", agency: { id: "agency-from-session", name: "Test" } } as Awaited<ReturnType<typeof requireAgencyAdmin>>);
   vi.mocked(createBillingCheckout).mockResolvedValue("https://checkout.stripe.com/example");
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -23,5 +23,11 @@ it("blocks ordinary members and cross-origin requests", async () => {
   vi.mocked(requireAgencyAdmin).mockRejectedValueOnce(new Error("Admin access required"));
   expect((await POST(request({ planId: "test-v1" }))).status).toBe(403);
   expect((await POST(request({ planId: "test-v1" }, "https://untrusted.example"))).status).toBe(400);
+  expect(createBillingCheckout).not.toHaveBeenCalled();
+});
+
+it("keeps billing with Owners even when an Admin manages office settings", async () => {
+  vi.mocked(requireAgencyAdmin).mockResolvedValueOnce({ role: "admin" } as Awaited<ReturnType<typeof requireAgencyAdmin>>);
+  expect((await POST(request({ planId: "test-v1" }))).status).toBe(403);
   expect(createBillingCheckout).not.toHaveBeenCalled();
 });

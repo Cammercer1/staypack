@@ -1,7 +1,7 @@
 "use client";
 
 import { LogOut } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { clearWorkspaceStorage } from "@/lib/auth/workspaceStorage";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,6 @@ export function LogoutButton({
   redirectTo?: string;
   className?: string;
 }) {
-  const router = useRouter();
   const [loading, setLoading] = useState(false);
 
   async function handleLogout() {
@@ -29,8 +28,9 @@ export function LogoutButton({
     }
 
     toast.success("Signed out");
-    router.push(redirectTo);
-    router.refresh();
+    clearWorkspaceStorage();
+    // Discard private in-memory editor state and prefetched routes in this tab.
+    window.location.replace(redirectTo);
   }
 
   return (

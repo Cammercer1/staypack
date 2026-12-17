@@ -2,7 +2,12 @@
 
 import { IntentLink as Link } from "./IntentLink";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import type { AgencyRole } from "@/lib/types";
+import { clearWorkspaceStorage } from "@/lib/auth/workspaceStorage";
+import { managesOffice } from "@/lib/auth/permissions";
+
+import { Access } from "./WorkspaceAccess";
 import { Dialog } from "@base-ui/react/dialog";
 import {
   Calculator,
@@ -50,7 +55,7 @@ const navigationGroups = [
     items: [
       { href: "/settings/agency", label: "Agency settings", icon: Building2 },
       { href: "/settings/brand", label: "Brand settings", icon: Palette },
-      { href: "/settings/agents", label: "Agents", icon: Users },
+      { href: "/settings/team", label: "Team", icon: Users },
       { href: "/settings/billing", label: "Billing", icon: CreditCard },
     ],
   },
@@ -58,6 +63,7 @@ const navigationGroups = [
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const { role, billing } = useContext(Access);
 
   return (
     <div className="flex min-h-full flex-col px-5 pb-5 pt-8">
@@ -80,8 +86,12 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               {group.label}
             </p>
             <ul className="mt-2 w-full space-y-1">
-              {group.items.map(({ href, label, icon: Icon }) => {
-                const active =
+              {group.items.map(({ href: route, label, icon: Icon }) => {
+                const team = route === "/settings/team";
+                if (group.label === "Agency" && !team && !managesOffice(role)) return null;
+                if (route === "/settings/billing" && (!billing || role !== "owner")) return null;
+                const href = team && role === "member" ? "/settings/agents" : route;
+                const active = (team && ["/settings/agents","/settings/team"].includes(pathname)) ||
                   pathname === href || (href !== "/appraisals" && pathname.startsWith(`${href}/`));
                 return (
                   <li key={href}>
@@ -119,7 +129,30 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, role, billing, accessKey }: { children: React.ReactNode; role?: AgencyRole; billing?: boolean; accessKey?: string }) {
+  useEffect(() => {
+    if (!accessKey) return;
+    const controller = new AbortController();
+    const refresh = async () => {
+      if (document.visibilityState === "hidden") return;
+      try {
+        const response = await fetch("/api/team/access", { cache: "no-store", signal: controller.signal });
+        const current = response.ok ? (await response.json()).accessKey as string : null;
+        if (controller.signal.aborted) return;
+        if (response.status === 401 || response.status === 403 || (current && current !== accessKey)) {
+          if (current?.split(":")[0] !== accessKey.split(":")[0]) clearWorkspaceStorage();
+          window.location.reload();
+        }
+      } catch { /* Offline. The server still checks every private operation. */ }
+    };
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pageshow", refresh);
+    return () => {
+      controller.abort();
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("pageshow", refresh);
+    };
+  }, [accessKey]);
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -132,7 +165,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div className="min-h-dvh">
+    <Access.Provider value={{role,billing}}><div className="min-h-dvh">
       <a
         href="#workspace-content"
         className="sr-only z-50 rounded-lg bg-background px-4 py-3 text-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
@@ -190,6 +223,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
-    </div>
+    </div></Access.Provider>
   );
 }

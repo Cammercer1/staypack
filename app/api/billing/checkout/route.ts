@@ -7,7 +7,8 @@ import { assertBillingOrigin, billingError, billingJson } from "@/lib/billing/ht
 export async function POST(request: Request) {
   if (billingMode() === "disabled") return billingJson({ error: "Billing disabled" }, 503);
   try {
-    const { agency } = await requireAgencyAdmin();
+    const { agency, role } = await requireAgencyAdmin();
+    if (role !== "owner") return billingJson({ error: "Only Owners can manage billing." },403);
     assertBillingOrigin(request);
     const { planId } = z.object({ planId: z.string().min(1).max(80) }).strict().parse(await request.json());
     return billingJson({ url: await createBillingCheckout(agency, planId) });

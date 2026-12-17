@@ -37,7 +37,11 @@ import { REPORT_TEMPLATES } from "@/lib/reports/templates/registry";
 import { Button } from "@/components/ui/button";
 import type { AgencyInput } from "@/lib/validation/schemas";
 
-const cases = [...appraisalListScreens, "rental-journey", "proposal-activity", "proposal-first-visit", "brochure", "sales-brochure-new", "lease-brochure-new", "brochure-generation", "editor", "wizard", "report", "gallery", "landing", "agents", "unknown-agents", "agency-settings", "branding", "analytics", "leads", "progress", "social", "report-wizard", "str-new", "str-first", "lease-wizard", "sales-wizard", "lease-new", "sales-new", "appraisal-generation", "workspace", "business-card"] as const;
+import { TeamManager } from "@/components/settings/TeamManager";
+import { previewRoster } from "./teamPreview";
+import { Access } from "@/components/app-shell/WorkspaceAccess";
+
+const cases = [...appraisalListScreens, "team", "team-admin", "team-member", "team-profile", "team-solo", "rental-journey", "proposal-activity", "proposal-first-visit", "brochure", "sales-brochure-new", "lease-brochure-new", "brochure-generation", "editor", "wizard", "report", "gallery", "landing", "agents", "unknown-agents", "agency-settings", "branding", "analytics", "leads", "progress", "social", "report-wizard", "str-new", "str-first", "lease-wizard", "sales-wizard", "lease-new", "sales-new", "appraisal-generation", "workspace", "business-card"] as const;
 const subscribeToHydration = () => () => {};
 
 export function LintRegressionPlayground({ branchPreview = false, initialScreen }: { branchPreview?: boolean; initialScreen?: string }) {
@@ -67,7 +71,9 @@ export function LintRegressionPlayground({ branchPreview = false, initialScreen 
         setSelected(name);
       }} className="ml-3 rounded border p-2">{[...(branchPreview ? ["dashboard", "str-workspace"] : []), ...cases].map((name) => <option key={name}>{name}</option>)}</select></label>}
     </header>
-    {started && <RegressionCase key={selected} name={selected} fixtures={fixtures} />}
+    {started && <Access.Provider value={{ role: selected === "team-member" ? "member" : selected === "team-admin" ? "admin" : "owner" }}>
+      <RegressionCase key={selected} name={selected} fixtures={fixtures} />
+    </Access.Provider>}
     <details><summary>Mock API activity ({requests.length})</summary><pre data-testid="mock-requests">{requests.join("\n")}</pre></details>
   </main>;
 }
@@ -121,6 +127,12 @@ function RegressionCase({ name, fixtures }: { name: string; fixtures: Regression
   if (name === "landing") return <LandingTemplatePreviewModal listingId={listing.id} agencySlug="dev/lint-regression" listingSlug="mock" savedTemplate={listing.landing_template} />;
   if (name === "agents") return <ListingAgentsStrip listing={listing} onUpdated={setListing} />;
   if (name === "unknown-agents") return <section><Button onClick={() => setOpen(true)}>Review scraped agents</Button><UnknownAgentsAfterScrapeModal open={open} agents={[{ name: "Mock New Agent", phone: "0400000001" }]} onComplete={(result) => { setCompletion(JSON.stringify(result)); setOpen(false); }} /><output data-testid="completion">{completion}</output></section>;
+  if (name === "team" || name.startsWith("team-")) {
+    const role = name === "team-member" ? "member" : name === "team-admin" ? "admin" : "owner";
+    return <TeamManager role={role} agency={agency.name} email="sam@example.org" canInvite={role !== "member"}
+      inviteProfile={name === "team-profile" ? "morgan" : undefined}
+      initial={role === "member" ? undefined : previewRoster(role, name === "team-solo")} linked={role === "member"} />;
+  }
   if (name === "agency-settings") return <AgencySettingsWorkspace agency={agency} />;
   if (name === "branding") return <section><Button onClick={() => setOpen(true)}>Advanced settings</Button><BrandAdvancedSettingsModal open={open} onOpenChange={setOpen} agency={agency} form={form} onSaved={setAgency} /><FontPicker form={form} agencyId={agency.id} /><StrManagementPresetsForm presets={agency.str_management_presets} /></section>;
   if (name === "analytics") return <DashboardAnalytics activeListings={3} />;

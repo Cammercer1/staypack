@@ -21,6 +21,7 @@ export { publishedProposal } from "./published";
 
 function check(error: { code?: string; message: string } | null) {
   if (!error) return;
+  if (error.code === "42501") throw new ProposalError("Your workspace access changed. Sign in again.", 403);
   if (error.code === "PT409") throw new ProposalError(error.message, 409);
   if (error.code === "PT404") throw new ProposalError("Active appraisal not found.", 404);
   console.error("Proposal database operation failed", error.code);
@@ -113,11 +114,13 @@ export async function loadProposalWorkspace(context: Context): Promise<ProposalW
         pdfPath: `/api/proposals/${candidate.token}/pdf?version=${summary.id}` });
     }
   }
+  const linked = context.availableAgents?.find(agent => agent.id === context.linkedAgentId)?.id;
   return {
     draft: draft.data ? proposalDraftSchema.parse(draft.data.draft_json) : null, revision: draft.data?.revision ?? 0,
     attachments: z.array(attachmentSchema).parse(attachments.data ?? []), versions: summaries,
     ...(migrated ? { shareLink: primary ? shareLinkSummary({ ...primary, published_revision: primary.published_revision!, published_source_fingerprint: primary.published_source_fingerprint! }) : null } : {}),
-    currentAgentId: currentProposalAgentId(context.availableAgents, context.user?.email),
+    currentAgentId: linked ?? currentProposalAgentId(context.availableAgents, context.user?.email),
+    defaultAgentId: linked,
     sourceFingerprint: context.sourceFingerprint, assignment: context.assignment, data: context.data, availableAgents: context.availableAgents, availablePhotos: context.availablePhotos, needsEvidenceReview: context.needsEvidenceReview,
   };
 }
@@ -136,7 +139,8 @@ export async function saveProposal(context: Context, input: unknown, revision: n
   if (!validated.draft) throw new ProposalError(validated.errors.join(" "));
   checkSelectedPhotos(context, validated.draft.propertyImages);
   await selectedAttachments(context, validated.draft.attachmentIds);
-  const result = await createAdminClient().rpc("save_digital_proposal", {
+  const result = await createAdminClient().rpc("team_save_proposal", {
+    p_actor: context.user.id, p_member: context.membershipId,
     p_agency_id: context.agency.id, p_report_id: context.report.id, p_revision: revision, p_draft: validated.draft,
   });
   check(result.error);
@@ -194,7 +198,8 @@ export async function publishProposal(context: Context, revision: number, source
     // Do not publish a new link with images that still depend on an external host.
     throw new ProposalError("We couldn't save a permanent copy of every proposal image. Check that the photos and logos still load, then try publishing again. Your existing links are unchanged.", 503);
   }
-  const result = await createAdminClient().rpc("publish_digital_proposal_v3", {
+  const result = await createAdminClient().rpc("team_publish_proposal", {
+    p_actor: context.user.id, p_member: context.membershipId,
     p_agency_id: context.agency.id, p_report_id: context.report.id, p_revision: revision,
     p_snapshot: snapshot, p_token: randomBytes(32).toString("hex"),
     p_content_hash: createHash("sha256").update(JSON.stringify(snapshot)).digest("hex"),

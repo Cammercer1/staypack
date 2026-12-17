@@ -31,27 +31,11 @@ export async function POST(request: Request) {
     const admin = createAdminClient();
     const payload = normalizeAgencyBrandPayload(body);
 
-    const { data: agency, error: agencyError } = await admin
-      .from("agencies")
-      .insert(payload)
-      .select("*")
-      .single();
-
-    if (agencyError) {
-      return NextResponse.json({ error: agencyError.message }, { status: 400 });
+    const { data: agency, error } = await admin.rpc("start_office", { p_actor: user.id, p_fields: payload });
+    if (error) {
+      const conflict = error.code === "23505";
+      return NextResponse.json({ error: conflict ? "The agency address or account is already in use." : "Unable to create agency." }, { status: conflict ? 409 : 400 });
     }
-
-    const { error: memberError } = await admin.from("agency_members").insert({
-      agency_id: agency.id,
-      user_id: user.id,
-      role: "owner",
-    });
-
-    if (memberError) {
-      await admin.from("agencies").delete().eq("id", agency.id);
-      return NextResponse.json({ error: memberError.message }, { status: 400 });
-    }
-
     return NextResponse.json({ agency });
   } catch (error) {
     return NextResponse.json(

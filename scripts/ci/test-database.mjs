@@ -14,6 +14,23 @@ function sql(source, capture = false) {
   if (capture) return result.stdout.trim();
 }
 if (sql("select count(*) from information_schema.tables where table_schema='public';", true) !== '0') throw new Error('Refusing to run fixtures in a nonempty database');
+// Exercise the Team upgrade against the original membership/invite policies.
+// Roll the schema back before running the independent proposal fixtures.
+const teamSetup = [
+  'tests/team_access_fixture.sql',
+  'migrations/001_initial_schema.sql',
+  'migrations/036_team_invitations.sql',
+  'migrations/20261009022100_agent_directory_lifecycle.sql',
+  'tests/team_access_seed.sql',
+];
+const readSql = file => readFile(`supabase/${file}`, 'utf8');
+const teamMigration = await readSql('migrations/20261217034000_team_access.sql');
+sql([
+  ...await Promise.all(teamSetup.map(readSql)),
+  teamMigration.replace(/^(begin|commit);$/gm, ''),
+  await readSql('tests/team_access_assertions.sql'),
+].join('\n'));
+console.log('Passed tests/team_access_assertions.sql');
 const files = [
   'tests/str_workspace_fixture.sql',
   'migrations/20261010232632_str_appraisal_workspace.sql',
@@ -35,5 +52,9 @@ const files = [
   'tests/proposal_link_history_api_assertions.sql',
   'migrations/20261206090243_proposal_visit_activity.sql',
   'tests/proposal_visit_activity_assertions.sql',
+  'tests/team_proposal_fixture.sql',
+  'migrations/036_team_invitations.sql',
+  'migrations/20261217034000_team_access.sql',
+  'tests/team_proposal_assertions.sql',
 ];
 for (const file of files) { sql(await readFile(`supabase/${file}`, 'utf8')); console.log(`Passed ${file}`); }

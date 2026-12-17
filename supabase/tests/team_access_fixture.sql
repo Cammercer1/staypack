@@ -1,0 +1,20 @@
+-- Empty CI database only. Everything, including the initial schema, rolls back.
+begin;
+create role anon;
+create role authenticated;
+create role service_role bypassrls;
+create schema auth;
+create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+grant usage on schema public,auth to anon,authenticated,service_role;
+alter default privileges in schema public grant all on tables to authenticated,service_role;
+alter default privileges in schema public grant usage on sequences to service_role;
+create table public.agency_contacts (id uuid primary key default gen_random_uuid(), agency_id uuid, archived_at timestamptz);
+create table public.listings (id uuid primary key default gen_random_uuid(),agency_id uuid,status text default 'active');
+create table public.billing_accounts (agency_id uuid);
+create table public.billing_usage_events (agency_id uuid);
+alter table public.billing_accounts enable row level security;
+alter table public.billing_usage_events enable row level security;
+create policy billing_accounts_admin_read on public.billing_accounts for select to authenticated using(true);
+create policy billing_usage_admin_read on public.billing_usage_events for select to authenticated using(true);
+create table public.digital_proposal_links(id uuid,agency_id uuid,report_id uuid,version_id uuid,revoked_at timestamptz);
