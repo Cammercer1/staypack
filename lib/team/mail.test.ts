@@ -32,6 +32,20 @@ it("only enables email for configured offices outside previews", () => {
   vi.stubEnv("RESEND_API_KEY", "");
   expect(invitesAvailable("one")).toBe(false);
 });
+it("allows every office with the wildcard while keeping previews and unconfigured senders off", () => {
+  vi.stubEnv("TEAM_INVITE_OFFICES", "*");
+  expect(invitesAvailable("existing-office")).toBe(true);
+  expect(invitesAvailable("new-office")).toBe(true);
+  vi.stubEnv("STAYPACK_BRANCH_PREVIEW", "1");
+  expect(invitesAvailable("existing-office")).toBe(false);
+  vi.stubEnv("STAYPACK_BRANCH_PREVIEW", "0");
+  vi.stubEnv("DELIVERY_FROM_EMAIL", "");
+  expect(invitesAvailable("new-office")).toBe(false);
+  vi.stubEnv("DELIVERY_FROM_EMAIL", "office@example.org");
+  vi.stubEnv("RESEND_API_KEY", "");
+  expect(invitesAvailable("new-office")).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+});
 it("escapes agency input and sends a private URL once with its operation key", async () => {
   send.mockResolvedValueOnce(new Response("{}", { status: 200 }));
   expect(await sendTeamInvite(input)).toBe("accepted");
