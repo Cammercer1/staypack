@@ -1,5 +1,5 @@
 "use client";
-import { RentalAppraisalPreview } from "./RentalAppraisalPreview";
+import { AppraisalJourneyPreview } from "./AppraisalJourneyPreview";
 import { ProposalActivity } from "@/components/digital-proposals/ProposalActivity";
 import { AppraisalGenerationStatus } from "@/components/appraisals/AppraisalGenerationStatus";
 import { ReportEditor } from "@/components/reports/ReportEditor";
@@ -41,7 +41,7 @@ import { TeamManager } from "@/components/settings/TeamManager";
 import { previewRoster } from "./teamPreview";
 import { Access } from "@/components/app-shell/WorkspaceAccess";
 
-const cases = [...appraisalListScreens, "team", "team-admin", "team-member", "team-profile", "team-solo", "rental-journey", "proposal-activity", "proposal-first-visit", "brochure", "sales-brochure-new", "lease-brochure-new", "brochure-generation", "editor", "wizard", "report", "gallery", "landing", "agents", "unknown-agents", "agency-settings", "branding", "analytics", "leads", "progress", "social", "report-wizard", "str-new", "str-first", "lease-wizard", "sales-wizard", "lease-new", "sales-new", "appraisal-generation", "workspace", "business-card"] as const;
+const cases = [...appraisalListScreens, "team", "team-admin", "team-member", "team-profile", "team-solo", "sales-journey", "rental-journey", "proposal-activity", "proposal-first-visit", "brochure", "sales-brochure-new", "lease-brochure-new", "brochure-generation", "editor", "wizard", "report", "gallery", "landing", "agents", "unknown-agents", "agency-settings", "branding", "analytics", "leads", "progress", "social", "report-wizard", "str-new", "str-first", "lease-wizard", "sales-wizard", "lease-new", "sales-new", "appraisal-generation", "workspace", "business-card"] as const;
 const subscribeToHydration = () => () => {};
 
 export function LintRegressionPlayground({ branchPreview = false, initialScreen }: { branchPreview?: boolean; initialScreen?: string }) {
@@ -97,7 +97,7 @@ function RegressionCase({ name, fixtures }: { name: string; fixtures: Regression
   const document = { ...fixtures.document, template_id: templateId };
   const report = { ...salesBrochureToReportShape(fixtures.document), template_id: reportTemplate };
 
-  if (name === "rental-journey") return <RentalAppraisalPreview fixtures={fixtures} />;
+  if (name === "rental-journey" || name === "sales-journey") return <AppraisalJourneyPreview key={name} kind={name === "sales-journey" ? "sales" : "lease"} fixtures={fixtures} />;
   if (name === "dashboard" || appraisalListScreens.some(screen => screen === name)) return <AppraisalListExamples screen={name} fixtures={fixtures} />;
   if (name === "proposal-activity") return <section data-theme="staypack-workspace"><ProposalActivity reportId={fixtures.report.id} hasLiveLink /></section>;
   if (name === "str-workspace" || name === "proposal-first-visit") return <ReportEditor hasPublishedProposal={name === "proposal-first-visit"} appraisal={fixtures.appraisal} agency={agency} initialListing={listing} initialReport={fixtures.report} />;

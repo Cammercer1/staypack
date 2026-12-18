@@ -58,7 +58,7 @@ it.each(["str", "lease", "sales"] as const)("carries an explicit source contact 
   const recipient = { mode: "named" as const, contact_id: "00000000-0000-4000-8000-000000000001", name: "Jordan Taylor", email: "jordan@example.com", phone: "0412345678" };
   render(<NewStrAppraisalFlow kind={kind} initialRecipient={recipient} initialListing={createLintRegressionFixtures().listing} storageKey="source" />);
   expect(screen.getByText("Jordan Taylor")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: kind === "lease" ? "Confirm & review rent" : "Create appraisal" }));
+  fireEvent.click(screen.getByRole("button", { name: kind === "lease" ? "Confirm & review rent" : kind === "sales" ? "Confirm & review sales" : "Create appraisal" }));
   await waitFor(() => expect(router.push).toHaveBeenCalled());
   expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({ kind, recipient });
   expect(fetcher).toHaveBeenCalledOnce();

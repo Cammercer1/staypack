@@ -1,5 +1,5 @@
 import { teamPreview } from "./teamPreview";
-import { rentalPreview } from "./rentalPreview";
+import { appraisalPreview } from "./appraisalPreview";
 import { createActivityExample } from "./proposalActivityFixture";
 import { initialStrManagementScenario, applyStrEstimateAdjustments, reconcileStrEstimate, readStrRateOverride, saveStrRateOverride, strAdjustmentSchema, strManagementPresetsSchema } from "@/lib/reports/strEstimateAdjustments";
 import { selectStrComps } from "@/lib/str/comparables";
@@ -102,7 +102,7 @@ export function installRegressionMocks(fixtures: RegressionFixtures, onRequest: 
   const original = window.fetch;
   const data = structuredClone(fixtures);
   const team = teamPreview(activityScreen);
-  const rental = activityScreen === "rental-journey" ? rentalPreview(data) : null;
+  const journey = activityScreen === "rental-journey" ? appraisalPreview(data, "lease") : activityScreen === "sales-journey" ? appraisalPreview(data, "sales") : null;
   const exampleActivity = createActivityExample(Date.now(), activityScreen === "proposal-first-visit");
   let proposalDraft: ProposalDraft | null = null;
   let proposalRevision = 0;
@@ -123,8 +123,8 @@ export function installRegressionMocks(fixtures: RegressionFixtures, onRequest: 
     if (init?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
     onRequest(label);
     if (url.pathname === "/api/team" || url.pathname.startsWith("/api/team/")) return team(url, method, body);
-    const rentalResponse = await rental?.(url, method, body, init?.body instanceof FormData ? init.body : undefined);
-    if (rentalResponse) return rentalResponse;
+    const journeyResponse = await journey?.(url, method, body, init?.body instanceof FormData ? init.body : undefined);
+    if (journeyResponse) return journeyResponse;
     // Keep image analysis in mock sessions on local fixtures, regardless of the source URL.
     if (url.pathname === "/api/collateral/export-image" && method === "GET") {
       return original("/marketing/property-exterior.webp", { signal: init?.signal });

@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function openRental(page: Page) {
+async function openAppraisal(page: Page, kind = "rental") {
   await page.goto("/dev/branch-preview");
   await page.getByRole("button", { name: "Start mock test session" }).click();
-  await page.getByLabel("Test screen").selectOption("rental-journey");
+  await page.getByLabel("Test screen").selectOption(kind + "-journey");
   await expect(page.getByRole("combobox", { name: "Property address" })).toBeVisible();
 }
 
@@ -11,79 +11,96 @@ async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 }
 
-for (const width of [1440, 390, 320]) {
-  test(`rental from one address to a confirmed link at ${width}px`, async ({ page, context }) => {
-    const errors: string[] = [];
-    page.on("pageerror", e => errors.push(e.message));
-    page.on("request", request => {
-      if (new URL(request.url()).pathname.startsWith("/api/")) errors.push("Unmocked rental request");
-    });
-    await page.setViewportSize({ width, height: width === 320 ? 660 : 844 });
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await openRental(page);
-    const button = (name: string) => page.getByRole("button", { name, exact: true });
-    const calls = page.getByTestId("mock-requests");
-    await page.getByRole("combobox", { name: "Property address" }).fill("78 Sample Street, Manly NSW 2095");
-    await page.getByRole("option", { name: /78 Sample Street/ }).click();
-    await expect(page.getByLabel("Street address")).toHaveValue("78 Sample Street");
-    await expect(calls).not.toContainText("POST /api/appraisals");
-    await fits(page);
-    await button("Confirm & find rentals").click();
-    await expect(button("Review proposal")).toBeEnabled();
-    await expect(page.getByLabel("Weekly min ($)")).toBeVisible();
-    const rentFields = page.getByRole("spinbutton", { name: /^Weekly (min|max|midpoint) / });
-    await expect(rentFields).toHaveCount(3);
-    const positions = await rentFields.evaluateAll(inputs => inputs.map(input => {
-      const label = (input as HTMLInputElement).labels![0];
-      const { x, y, height } = input.getBoundingClientRect();
-      return { x, y, height, lines: label.offsetHeight / parseFloat(getComputedStyle(label).lineHeight) };
-    }));
-    expect(positions.every(field => field.lines === 1 && field.height >= 44)).toBe(true);
-    if (width === 1440) expect(new Set(positions.map(field => field.y)).size).toBe(1);
-    else expect(new Set(positions.map(field => field.x)).size).toBe(1);
-    // Notifications must never cover the sticky action on a small screen.
-    await button("Review proposal").scrollIntoViewIfNeeded();
-    expect(await button("Review proposal").evaluate(button => {
-      const box = button.getBoundingClientRect();
-      return button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
-    })).toBe(true);
-    const comps = page.getByRole("button", { name: /Coast Street/ });
-    await expect(comps).toHaveCount(8);
-    await comps.last().scrollIntoViewIfNeeded();
-    await expect(button("Review proposal")).toBeInViewport();
-    await fits(page);
-    await button("Review proposal").click();
-    await expect(page.getByTestId("multi-page-proposal")).toBeVisible();
-    await expect(button("Publish proposal")).toBeEnabled();
-    await expect(calls).not.toContainText("/proposal/publish");
-    if (width < 1280) {
-      await button("Share proposal").click();
-      await expect(button("Publish proposal")).toBeInViewport();
+for (const kind of ["sales", "rental"]) {
+  const sales = kind === "sales";
+  for (const width of sales ? [320, 390, 640, 768, 1024, 1280, 1440, 1920] : [1440, 390, 320]) {
+    test(`${kind} from one address to a confirmed link at ${width}px`, async ({ page, context }) => {
+      const errors: string[] = [];
+      page.on("pageerror", e => errors.push(e.message));
+      page.on("request", request => {
+        if (new URL(request.url()).pathname.startsWith("/api/")) errors.push("Unmocked appraisal request");
+      });
+      await page.setViewportSize({ width, height: width === 320 ? 660 : 844 });
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await openAppraisal(page, kind);
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      const calls = page.getByTestId("mock-requests");
+      await page.getByRole("combobox", { name: "Property address" }).fill("78 Sample Street, Manly NSW 2095");
+      await page.getByRole("option", { name: /78 Sample Street/ }).click();
+      await expect(page.getByLabel("Street address")).toHaveValue("78 Sample Street");
+      await expect(calls).not.toContainText("POST /api/appraisals");
+      await fits(page);
+      await button(sales ? "Confirm & find sales" : "Confirm & find rentals").click();
+      await expect(button("Review proposal")).toBeEnabled();
+      await expect(page.getByLabel(sales ? "Price min ($)" : "Weekly min ($)")).toBeVisible();
+      const guideFields = page.getByRole("spinbutton", { name: /^(Weekly|Price) (min|max|midpoint) / });
+      await expect(guideFields).toHaveCount(3);
+      const positions = await guideFields.evaluateAll(inputs => inputs.map(input => {
+        const label = (input as HTMLInputElement).labels![0];
+        const { x, y, height } = input.getBoundingClientRect();
+        return { x, y, height, lines: label.offsetHeight / parseFloat(getComputedStyle(label).lineHeight) };
+      }));
+      expect(positions.every(field => field.lines === 1 && field.height >= 44)).toBe(true);
+      if (!sales && width === 1440) expect(new Set(positions.map(field => field.y)).size).toBe(1);
+      else if (width < 640) expect(new Set(positions.map(field => field.x)).size).toBe(1);
+      if (sales) {
+        await expect(page.getByRole("button", { name: /4. Get link/ })).toHaveCount(0);
+        await guideFields.first().fill("2700000");
+        await button("Review estimate").click();
+        await expect(guideFields.first()).toBeFocused();
+        await guideFields.first().fill("2300000");
+        await expect(guideFields.last()).toHaveValue("2450000");
+        await guideFields.last().fill("2400000");
+        await guideFields.first().fill("2350000");
+        await expect(guideFields.last()).toHaveValue("2400000");
+        await guideFields.last().fill("");
+        await guideFields.first().fill("2300000");
+        await expect(guideFields.last()).toHaveValue("2450000");
+      }
+      // Notifications must never cover the sticky action on a small screen.
+      await button("Review proposal").scrollIntoViewIfNeeded();
+      expect(await button("Review proposal").evaluate(button => {
+        const box = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+      })).toBe(true);
+      const comps = page.getByRole("button", { name: /Coast Street/ });
+      await expect(comps).toHaveCount(8);
+      await comps.last().scrollIntoViewIfNeeded();
+      await expect(button("Review proposal")).toBeInViewport();
+      await fits(page);
+      await button("Review proposal").click();
+      await expect(page.getByTestId("multi-page-proposal")).toBeVisible();
+      await expect(button("Publish proposal")).toBeEnabled();
       await expect(calls).not.toContainText("/proposal/publish");
-    }
-    const warning = page.getByText(/Anyone with the link can view/);
-    await expect(warning).toBeVisible();
-    expect((await warning.boundingBox())!.y).toBeLessThan((await button("Publish proposal").boundingBox())!.y);
-    await fits(page);
-    await button("Publish proposal").click();
-    await expect(button("Copy link")).toBeEnabled();
-    await expect(page.getByText("Preparing PDF…", { exact: true })).toBeVisible();
-    await expect(button("Prepare PDF")).toBeDisabled();
-    await button("Copy link").click();
-    await expect(button("Link copied")).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await page.getByLabel("Client share link").inputValue());
-    await expect(page.getByRole("link", { name: "Download PDF" })).toBeVisible();
-    await fits(page);
-    const requests = (await calls.textContent())!.split("\n");
-    for (const path of ["POST /api/listings", "POST /api/appraisals", "/evidence/enrich", "/evidence/data", "/prepare", "/proposal/publish", "/proposal/pdf"]) {
-      expect(requests.filter(line => line.endsWith(path)), path).toHaveLength(1);
-    }
-    await page.getByText("Link settings & history").click();
-    await button("Revoke link").click();
-    await button("Revoke access").click();
-    await expect(page.getByLabel("Client share link")).toHaveCount(0);
-    expect(errors).toEqual([]);
-  });
+      if (width < 1280) {
+        await button("Share proposal").click();
+        await expect(button("Publish proposal")).toBeInViewport();
+        await expect(calls).not.toContainText("/proposal/publish");
+      }
+      const warning = page.getByText(/Anyone with the link can view/);
+      await expect(warning).toBeVisible();
+      expect((await warning.boundingBox())!.y).toBeLessThan((await button("Publish proposal").boundingBox())!.y);
+      await fits(page);
+      await button("Publish proposal").click();
+      await expect(button("Copy link")).toBeEnabled();
+      await expect(page.getByText("Preparing PDF…", { exact: true })).toBeVisible();
+      await expect(button("Prepare PDF")).toBeDisabled();
+      await button("Copy link").click();
+      await expect(button("Link copied")).toBeVisible();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await page.getByLabel("Client share link").inputValue());
+      await expect(page.getByRole("link", { name: "Download PDF" })).toBeVisible();
+      await fits(page);
+      const requests = (await calls.textContent())!.split("\n");
+      for (const path of ["POST /api/listings", "POST /api/appraisals", "/evidence/enrich", "/evidence/data", "/prepare", "/proposal/publish", "/proposal/pdf"]) {
+        expect(requests.filter(line => line.endsWith(path)), path).toHaveLength(1);
+      }
+      await page.getByText("Link settings & history").click();
+      await button("Revoke link").click();
+      await button("Revoke access").click();
+      await expect(page.getByLabel("Client share link")).toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
+  }
 }
 
 for (const width of [1440, 320]) {
@@ -92,7 +109,7 @@ for (const width of [1440, 320]) {
     const unexpected: string[] = [];
     page.on("request", request => { if (new URL(request.url()).pathname.startsWith("/api/")) unexpected.push(request.method()); });
     page.on("pageerror", error => unexpected.push(error.message));
-    await openRental(page);
+    await openAppraisal(page);
     const calls = page.getByTestId("mock-requests");
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const docs = page.getByRole("tab", { name: "Links & documents" });
@@ -147,7 +164,7 @@ for (const width of [1440, 320]) {
 }
 
 test("saved rental reuses evidence, preserves edits, and validates the range before review", async ({ page }) => {
-  await openRental(page);
+  await openAppraisal(page);
   await page.getByRole("combobox", { name: "Property address" }).fill("21 Sample Ave, Manly NSW 2095");
   await page.getByRole("button", { name: /21 Sample Avenue/ }).click();
   await page.getByRole("button", { name: "Confirm & review rent" }).click();
@@ -185,14 +202,52 @@ test("saved rental reuses evidence, preserves edits, and validates the range bef
   expect(requests).not.toMatch(/POST \/api\/listings(?:\/lookup)?\n|\/evidence\/enrich|\/proposal\/publish/);
 });
 
-test("editing an appraisal starts one new search after confirming the changed details", async ({ page }) => {
-  await openRental(page);
+test("saved sales evidence can be changed without a second search or early publication", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.route("**/marketing/property-interior.webp", route => route.abort());
+  await openAppraisal(page, "sales");
+  const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
+  await button(/21 Sample Avenue/).click();
+  await button("Confirm & review sales").click();
+  await expect(button("Review proposal")).toBeEnabled();
+  // Resize the same draft across grid and sharing breakpoints, then finish in landscape.
+  const widths = [360, 375, 414, 600, 639, 767, 820, 960, 1023, 1025, 1180, 1279, 1366, 1536, 2560, 844];
+  async function checkLayout() {
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: width === 844 ? 390 : 800 });
+      await fits(page);
+    }
+  }
+  await checkLayout();
+  await button(/21 Coast Street/).scrollIntoViewIfNeeded();
+  await expect(button(/21 Coast Street/).locator('[aria-label="No property photo"]')).toBeVisible();
+  await expect.poll(() => button(/20 Coast Street/).locator("img").evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await button(/20 Coast Street/).click();
+  await button(/26 Coast Street/).click();
+  await button("1. Confirm property").click();
+  await button("Keep editing").click();
+  await expect(button(/26 Coast Street/)).toHaveAttribute("aria-pressed", "true");
+  await fits(page);
+  await button("Review proposal").click();
+  await expect(page.getByTestId("multi-page-proposal")).toBeVisible();
+  await checkLayout();
+  await button("Edit proposal").click();
+  await expect(button(/Edit pages/)).toBeVisible();
+  await button("Review & share").click();
+  await expect(button("Publish proposal")).toBeEnabled();
+  await fits(page);
+  await expect(page.getByTestId("mock-requests")).not.toContainText("/evidence/enrich");
+  await expect(page.getByTestId("mock-requests")).not.toContainText("/proposal/publish");
+});
+
+for (const kind of ["sales", "rental"]) test(`editing a ${kind} appraisal starts one new search after confirming the changed details`, async ({ page }) => {
+  await openAppraisal(page, kind);
   const calls = page.getByTestId("mock-requests");
   await page.getByRole("button", { name: /21 Sample Avenue/ }).click();
   await page.getByRole("button", { name: "Edit for this appraisal" }).click();
   await page.getByLabel("Bedrooms").fill("3");
   await expect(calls).not.toContainText("/evidence/enrich");
-  await page.getByRole("button", { name: "Confirm & review rentals" }).first().click();
+  await page.getByRole("button", { name: kind === "sales" ? "Confirm & review sales" : "Confirm & review rentals" }).first().click();
   await expect(page.getByRole("button", { name: "Review proposal" })).toBeEnabled();
   const requests = (await calls.textContent())!.split("\n");
   for (const path of ["/property", "/evidence/enrich", "/evidence/jobs/search"]) {
@@ -203,7 +258,7 @@ test("editing an appraisal starts one new search after confirming the changed de
 
 test("manual rental entry identifies missing fields before making a record", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 660 });
-  await openRental(page);
+  await openAppraisal(page);
   await page.getByRole("button", { name: "Enter details manually" }).click();
   await page.getByRole("button", { name: "Confirm & find rentals" }).click();
   await expect(page.getByLabel("Street address")).toBeFocused();
@@ -213,13 +268,14 @@ test("manual rental entry identifies missing fields before making a record", asy
   await fits(page);
 });
 
+
 for (const width of [1440, 320]) {
   test(`agents can add themselves and a colleague before sharing at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 320 ? 660 : 900 });
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("request", request => { if (new URL(request.url()).pathname.startsWith("/api/")) errors.push("Unmocked request"); });
-    await openRental(page);
+    await openAppraisal(page);
     const calls = page.getByTestId("mock-requests");
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const agents = page.getByRole("region", { name: "Proposal agents" });

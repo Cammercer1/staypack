@@ -10,9 +10,9 @@ import { formatEvidenceDate as formatSoldDate } from "@/lib/appraisals/formatEvi
 
 import { resolveAppraisalInput, appraisalInputError, hasStaleAppraisal } from "@/lib/appraisals/resolveAppraisalInput";
 
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
-import Image from "next/image";
-import { Check, House, Loader2, Plus } from "lucide-react";
+import { useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { ListingThumbnail } from "@/components/listings/ListingThumbnail";
+import { Check, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import {
   hasSalesAppraisalComps,
@@ -35,6 +35,8 @@ const POLL_INTERVAL_MS = 2000;
 type Props = {
   ref?: Ref<AppraisalStepHandle>;
   appraisalEndpoint?: string;
+  searchRequested?: boolean;
+  onSearchHandled?: (requested: false) => void;
   onDirtyChange?: (dirty: boolean) => void;
   onBusyChange?: (busy: boolean) => void;
   listing: Listing;
@@ -54,6 +56,8 @@ type ApiError = {
 export function SalesAppraisalDataStep({
   ref,
   appraisalEndpoint,
+  searchRequested,
+  onSearchHandled,
   onDirtyChange,
   listing,
   activeJob = null,
@@ -180,20 +184,47 @@ export function SalesAppraisalDataStep({
 
   const inputError = appraisalInputError(listing);
   const staleEvidence = hasStaleAppraisal(listing, "sales");
-  const compsReady = hasSalesAppraisalComps(parsed);
+  const compsReady = hasSalesAppraisalComps(parsed) && (!appraisalEndpoint || pool.length > 0);
   const noCompsFound = activeJob?.status === "completed" && !compsReady && !staleEvidence && !inputError;
   const initialCompsProcessing = jobProcessing && !compsReady;
   const refreshingComps = jobProcessing && compsReady;
   const needsAgentReview = agencyGuideReview?.required === true;
   const enteredAmounts = [priceMin, priceMax, priceMid].map(value => value.trim() ? Number(value) : null);
-  const estimateError = enteredAmounts.some(value => value != null && (!Number.isFinite(value) || value <= 0))
+  const missingGuide = appraisalEndpoint && enteredAmounts[2] == null && (enteredAmounts[0] == null || enteredAmounts[1] == null);
+  const estimateError = missingGuide ? "Enter a price range or a midpoint before reviewing the proposal." : enteredAmounts.some(value => value != null && (!Number.isFinite(value) || value <= 0))
     ? "Enter amounts greater than zero."
     : !validPriceBand(enteredAmounts[0], enteredAmounts[1], enteredAmounts[2]) ? "Minimum must not exceed maximum, and midpoint must be within the range." : null;
   const canContinue =
+    (!appraisalEndpoint || (!inputError && !staleEvidence)) &&
     compsReady &&
     selectedIds.length > 0 &&
     !estimateError &&
     (!needsAgentReview || agentReviewConfirmed);
+
+  const handleSearch = useEffectEvent(() => {
+    onSearchHandled?.(false);
+    if (!jobProcessing && !inputError && (!compsReady || staleEvidence)) void fetchComps({ silent: true });
+  });
+  useEffect(() => {
+    if (searchRequested) handleSearch();
+  }, [searchRequested]);
+
+  const manualMidpoint = useRef(hasPriceOverride && appraisal?.priceMidpoint != null);
+  function editBound(bound: "min" | "max", value: string) {
+    priceEdited.current = true;
+    if (bound === "min") setPriceMin(value);
+    else setPriceMax(value);
+    const low = Number(bound === "min" ? value : priceMin);
+    const high = Number(bound === "max" ? value : priceMax);
+    if (appraisalEndpoint && !manualMidpoint.current && low > 0 && high >= low) {
+      setPriceMid(String(Math.round((low + high) / 2)));
+    }
+  }
+  const invalidField = enteredAmounts.findIndex(amount => amount != null && (!Number.isFinite(amount) || amount <= 0));
+  const invalidId = invalidField >= 0 ? ["price-min", "price-max", "price-mid"][invalidField]
+    : Number(priceMin) > Number(priceMax) && priceMax ? "price-min" : "price-mid";
+  const refreshNeeded = !compsReady || staleEvidence;
+  const reviewPending = needsAgentReview && !agentReviewConfirmed;
 
   useEffect(() => {
     if (!jobProcessing || !activeJob?.id) {
@@ -228,7 +259,7 @@ export function SalesAppraisalDataStep({
             if (interval) {
               clearInterval(interval);
             }
-            if (jobCompletionToastRef.current !== nextJob.id) {
+            if (!appraisalEndpoint && jobCompletionToastRef.current !== nextJob.id) {
               jobCompletionToastRef.current = nextJob.id;
               if (nextJob.status === "completed") {
                 if (nextListing && hasSalesAppraisalComps(resolveAppraisalInput(nextListing))) {
@@ -239,7 +270,7 @@ export function SalesAppraisalDataStep({
               } else {
                 const message = nextJob.error_message ?? "Sales comparables failed to update. Open Comparables and try again.";
                 setError(message);
-                toast.error(message);
+                if (!appraisalEndpoint) toast.error(message);
               }
             }
           }
@@ -249,7 +280,7 @@ export function SalesAppraisalDataStep({
           pollErrorShownRef.current = true;
           const message = error instanceof Error ? error.message : "Unable to refresh appraisal data";
           setError(message);
-          toast.error(message);
+          if (!appraisalEndpoint) toast.error(message);
         }
       }
     }
@@ -266,6 +297,7 @@ export function SalesAppraisalDataStep({
       }
     };
   }, [
+    appraisalEndpoint,
     activeJob?.id,
     listing.id,
     endpoint,
@@ -308,7 +340,7 @@ export function SalesAppraisalDataStep({
       if (payload.job) {
         onJobChange?.(payload.job as SalesAppraisalJob);
       }
-      if (!options?.silent) {
+      if (!appraisalEndpoint && !options?.silent) {
         toast.success(
           response.status === 202
             ? "Sales comps are updating in the background"
@@ -318,7 +350,7 @@ export function SalesAppraisalDataStep({
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to fetch sales comparables";
       setError(message);
-      toast.error(message);
+      if (!appraisalEndpoint) toast.error(message);
     } finally {
       requestingComps.current = false;
       setFetching(false);
@@ -337,11 +369,12 @@ export function SalesAppraisalDataStep({
       const payload = await response.json();
       if (!response.ok || !payload.listing) throw new Error(payload.error ?? "Unable to reset appraisal");
       priceEdited.current = false;
+      manualMidpoint.current = false;
       onListingChange(payload.listing);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to reset appraisal";
       setError(message);
-      toast.error(message);
+      if (!appraisalEndpoint) toast.error(message);
     } finally { savingRef.current = false; setSaving(false); }
   }
 
@@ -400,13 +433,13 @@ export function SalesAppraisalDataStep({
       }
       priceEdited.current = false;
       reviewEdited.current = false;
-      toast.success("Appraisal data saved");
+      if (!appraisalEndpoint) toast.success("Appraisal data saved");
       if (continueAfterSave) onContinue(payload.listing);
       return "saved";
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to save appraisal data";
       setError(message);
-      toast.error(message);
+      if (!appraisalEndpoint) toast.error(message);
       return "failed";
     } finally {
       savingRef.current = false;
@@ -421,40 +454,9 @@ export function SalesAppraisalDataStep({
   const loading = fetching || saving;
   const fetchingComps = compsPrefetching || fetching || initialCompsProcessing;
 
-  return (
-    <div data-theme="staypack-workspace" className="space-y-5 text-base-content">
-      {appraisalEndpoint && <UnsavedListingGuard dirty={evidenceDirty} description="Your estimate and comparable changes are unsaved." />}
-      <AppraisalDataToolbar
-        summary={priceSummary}
-        selectedCount={selectedIds.length}
-        maxSelected={MAX_SALES_APPRAISAL_FEATURED_COMPS}
-        saving={saving}
-        disabled={loading || !canContinue}
-        guidance={inputError ?? estimateError ?? (staleEvidence ? "Property details changed. Refresh comparables to continue."
-          : fetchingComps && !compsReady ? "Finding comparables…"
-          : !compsReady ? "Find comparables to support this estimate."
-          : selectedIds.length === 0 ? "Choose at least one comparable to continue."
-          : needsAgentReview && !agentReviewConfirmed ? "Confirm the agency guide review in Price estimate."
-          : "Review the estimate and comparables, then continue.")}
-        guidanceAction={loading || inputError ? undefined
-          : estimateError ? { label: "Review estimate", onClick: () => setSection("estimate") }
-          : fetchingComps || jobProcessing ? undefined
-          : staleEvidence || !compsReady ? { label: "Find comparables", onClick: () => { setSection("comparables"); void fetchComps(); } }
-          : selectedIds.length === 0 ? { label: "Choose comparables", onClick: () => setSection("comparables") }
-          : needsAgentReview && !agentReviewConfirmed ? { label: "Review price estimate", onClick: () => setSection("estimate") }
-          : undefined}
-        continueLabel={continueLabel}
-        onContinue={saveAndContinue}
-      />
-      {error && <p ref={errorRef} role="alert" tabIndex={-1} className="du-alert du-alert-error du-alert-soft text-left text-sm outline-none">{error}</p>}
-      {!error && jobFailed && <p role="alert" className="du-alert du-alert-error du-alert-soft text-left text-sm">{activeJob?.error_message ?? "Unable to update comparables. Open Comparables and try again."}</p>}
-      <fieldset disabled={saving || (Boolean(appraisalEndpoint) && jobProcessing)} className="min-w-0 space-y-5">
-      {inputError ? <p role="alert" className="du-alert du-alert-error du-alert-soft text-left text-sm">{inputError}</p> : staleEvidence ? <p role="status" className="du-alert du-alert-warning text-left text-sm">Property details changed. Fetch comparables again to update the appraisal.</p> : null}
-
-      <AppraisalStepTabs label="Evidence sections" value={section} onValueChange={setSection} disabled={loading} tabs={[{ value: "estimate", label: "Price estimate" }, { value: "comparables", label: "Comparables" }]}>
-        <AppraisalStepPanel value="estimate">
-          <div className="grid gap-5 rounded-2xl border border-base-300 bg-base-100 p-5 sm:grid-cols-3 sm:p-6">
-            <div className="space-y-2 text-sm sm:col-span-3">
+  const estimatePanel = (
+          <div className="grid gap-5 rounded-2xl border border-base-300 bg-base-100 p-5 @container/price sm:p-6">
+            <div className="space-y-2 text-sm">
               <h3 className="text-lg font-semibold">{hasPriceOverride ? "Your price estimate" : "Suggested price estimate"}</h3>
               <p className="leading-relaxed text-base-content/65">Adjust the figures if needed. Refreshing comparables keeps your saved figures.</p>
               <p className="leading-relaxed text-base-content/65">{priceEdited.current ? "The sale price guide uses your entered figures." : appraisalGuideCopy("sales", listing, parsed).description} Selecting comparables changes the evidence included, not your guide.</p>
@@ -462,49 +464,56 @@ export function SalesAppraisalDataStep({
               {hasPriceOverride && <button type="button" className="du-btn du-btn-sm min-h-11 h-auto w-full py-2 text-wrap sm:w-auto" disabled={loading || refreshingComps} onClick={resetPrice}>Use latest suggested appraisal</button>}
             </div>
 
-            <div className="space-y-2">
-              <label className="block text-sm font-medium" htmlFor="price-min">Price min ($)</label>
-              <input
-                className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
-                inputMode="decimal"
-                id="price-min"
-                type="number"
-                min={0}
-                value={priceMin}
-                onChange={(e) => { priceEdited.current = true; setPriceMin(e.target.value); }}
-              />
+            <div className="grid min-w-0 items-end gap-3 @min-[26rem]/price:grid-cols-3">
+              <div className="space-y-2">
+                <label className="block text-sm font-medium" htmlFor="price-min">Price min ($)</label>
+                <input
+                  className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
+                  aria-describedby={appraisalEndpoint && estimateError ? "price-error" : undefined}
+                  inputMode="decimal"
+                  id="price-min"
+                  type="number"
+                  min={0}
+                  value={priceMin}
+                  onChange={(e) => editBound("min", e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="block text-sm font-medium" htmlFor="price-max">Price max ($)</label>
+                <input
+                  className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
+                  aria-describedby={appraisalEndpoint && estimateError ? "price-error" : undefined}
+                  inputMode="decimal"
+                  id="price-max"
+                  type="number"
+                  min={0}
+                  value={priceMax}
+                  onChange={(e) => editBound("max", e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="block text-sm font-medium" htmlFor="price-mid">Price midpoint ($)</label>
+                <input
+                  className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
+                  aria-describedby={appraisalEndpoint && estimateError ? "price-error" : undefined}
+                  inputMode="decimal"
+                  id="price-mid"
+                  type="number"
+                  min={0}
+                  value={priceMid}
+                  onChange={(e) => { priceEdited.current = true; manualMidpoint.current = Boolean(e.target.value); setPriceMid(e.target.value); }}
+                />
+              </div>
             </div>
-            <div className="space-y-2">
-              <label className="block text-sm font-medium" htmlFor="price-max">Price max ($)</label>
-              <input
-                className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
-                inputMode="decimal"
-                id="price-max"
-                type="number"
-                min={0}
-                value={priceMax}
-                onChange={(e) => { priceEdited.current = true; setPriceMax(e.target.value); }}
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="block text-sm font-medium" htmlFor="price-mid">Price midpoint ($)</label>
-              <input
-                className="du-input du-input-sm min-h-12 w-full min-w-0 text-base font-medium tabular-nums"
-                inputMode="decimal"
-                id="price-mid"
-                type="number"
-                min={0}
-                value={priceMid}
-                onChange={(e) => { priceEdited.current = true; setPriceMid(e.target.value); }}
-              />
-            </div>
-            {priceSummary ? (
-              <p className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-base-200/60 px-4 py-3 text-sm text-base-content/65 sm:col-span-3">
+            {appraisalEndpoint && estimateError && <p id="price-error" role="alert" className="text-sm text-error">{estimateError}</p>}
+            {appraisalEndpoint && <p className="text-xs text-base-content/70">Changing the range updates the midpoint until you enter your own.</p>}
+            {priceSummary && !estimateError ? (
+              <p className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-base-200/60 px-4 py-3 text-sm text-base-content/65">
                 Guide range: <span className="text-lg font-semibold tabular-nums text-base-content">{priceSummary}</span>
               </p>
             ) : null}
             {needsAgentReview ? (
-              <div className="du-alert du-alert-warning block text-left text-sm sm:col-span-3">
+              <div className="du-alert du-alert-warning block text-left text-sm">
                 <p className="font-medium">Agent review required</p>
                 <p className="mt-1 text-warning-content/80">
                   The agency guide of{" "}
@@ -532,7 +541,7 @@ export function SalesAppraisalDataStep({
                 ) : null}
                 <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg bg-base-100/60 p-3 font-medium text-base-content">
                   <input
-                    type="checkbox"
+                    id="agency-review" type="checkbox"
                     checked={agentReviewConfirmed}
                     onChange={(event) => {
                       reviewEdited.current = true;
@@ -545,9 +554,9 @@ export function SalesAppraisalDataStep({
               </div>
             ) : null}
           </div>
-
-        </AppraisalStepPanel>
-        <AppraisalStepPanel value="comparables">
+  );
+  const comparablesPanel = (
+        <>
           <div className="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -567,7 +576,7 @@ export function SalesAppraisalDataStep({
 
             <button
               type="button"
-              className="du-btn du-btn-sm min-h-11 w-full sm:w-auto"
+              className={cn("du-btn du-btn-sm min-h-11 w-full sm:w-auto", appraisalEndpoint && refreshNeeded && "du-btn-primary")}
               onClick={() => void fetchComps()}
               disabled={loading || compsPrefetching || jobProcessing || Boolean(inputError)}
             >
@@ -589,7 +598,7 @@ export function SalesAppraisalDataStep({
               </p>
             ) : jobProcessing ? (
               <p role="status" className="mt-3 text-sm leading-relaxed text-base-content/65">
-                Finding comparables. This may take a few minutes.
+                Finding comparables. This may take a few minutes.{appraisalEndpoint && " Your draft is saved. You can reopen it from Sales appraisals."}
               </p>
             ) : noCompsFound ? (
               <div className="mt-3 space-y-2">
@@ -599,7 +608,7 @@ export function SalesAppraisalDataStep({
             ) : null}
           </div>
 
-          <div className="space-y-5 rounded-2xl border border-base-300 bg-base-100 p-5 sm:p-6">
+          {(!appraisalEndpoint || compsReady) && <div className="space-y-5 rounded-2xl border border-base-300 bg-base-100 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div><h3 className="text-lg font-semibold">Featured comparables</h3><p className="mt-1 text-sm text-base-content/65">Choose up to {MAX_SALES_APPRAISAL_FEATURED_COMPS} to include in the proposal.</p></div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-base-content/65 sm:justify-end">
@@ -643,7 +652,7 @@ export function SalesAppraisalDataStep({
                 No comparables match this view. Clear the search or choose All to see more.
               </p>
             ) : (
-              <ul className="grid gap-3 md:grid-cols-2">
+              <ul className={appraisalEndpoint ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2" : "grid gap-3 md:grid-cols-2"}>
                 {visibleCompRows.map(({ comp, id }) => {
                   const selected = selectedIds.includes(id);
                   return (
@@ -660,17 +669,8 @@ export function SalesAppraisalDataStep({
                         )}
                       >
                         <div className="du-card-body grid w-full min-w-0 grid-cols-[4rem_minmax(0,1fr)] gap-3 p-3 sm:grid-cols-[5rem_minmax(0,1fr)] sm:p-4">
-                        <div className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-base-200 text-base-content/35 sm:size-20">
-                          {comp.imageUrl ? (
-                            <Image
-                              src={comp.imageUrl}
-                              alt=""
-                              fill
-                              className="object-cover"
-                              sizes="80px"
-                              unoptimized
-                            />
-                          ) : <House size={24} aria-hidden="true" />}
+                        <div aria-hidden="true">
+                          <ListingThumbnail src={comp.imageUrl || null} address="" className="size-16 rounded-lg sm:size-20" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -706,10 +706,69 @@ export function SalesAppraisalDataStep({
                 })}
               </ul>
             ))}
-          </div>
-        </AppraisalStepPanel>
-      </AppraisalStepTabs>
+          </div>}
+        </>
+  );
+
+  return (
+    <div data-theme="staypack-workspace" className="space-y-5 text-base-content">
+      {appraisalEndpoint && <UnsavedListingGuard dirty={evidenceDirty} description="Your estimate and comparable changes are unsaved." />}
+      {!appraisalEndpoint && <AppraisalDataToolbar
+        summary={priceSummary}
+        selectedCount={selectedIds.length}
+        maxSelected={MAX_SALES_APPRAISAL_FEATURED_COMPS}
+        saving={saving}
+        disabled={loading || !canContinue}
+        guidance={inputError ?? estimateError ?? (staleEvidence ? "Property details changed. Refresh comparables to continue."
+          : fetchingComps && !compsReady ? "Finding comparables…"
+          : !compsReady ? "Find comparables to support this estimate."
+          : selectedIds.length === 0 ? "Choose at least one comparable to continue."
+          : needsAgentReview && !agentReviewConfirmed ? "Confirm the agency guide review in Price estimate."
+          : "Review the estimate and comparables, then continue.")}
+        guidanceAction={loading || inputError ? undefined
+          : estimateError ? { label: "Review estimate", onClick: () => setSection("estimate") }
+          : fetchingComps || jobProcessing ? undefined
+          : staleEvidence || !compsReady ? { label: "Find comparables", onClick: () => { setSection("comparables"); void fetchComps(); } }
+          : selectedIds.length === 0 ? { label: "Choose comparables", onClick: () => setSection("comparables") }
+          : needsAgentReview && !agentReviewConfirmed ? { label: "Review price estimate", onClick: () => setSection("estimate") }
+          : undefined}
+        continueLabel={continueLabel}
+        onContinue={saveAndContinue}
+      />}
+      {error && <p ref={errorRef} role="alert" tabIndex={-1} className="du-alert du-alert-error du-alert-soft text-left text-sm outline-none">{error}</p>}
+      {!error && jobFailed && <p role="alert" className="du-alert du-alert-error du-alert-soft text-left text-sm">{activeJob?.error_message ?? "Unable to update comparables. Open Comparables and try again."}</p>}
+      <fieldset disabled={saving || (Boolean(appraisalEndpoint) && (fetching || jobProcessing))} className="min-w-0 space-y-5">
+      {inputError ? <p role="alert" className="du-alert du-alert-error du-alert-soft text-left text-sm">{inputError}</p> : staleEvidence ? <p role="status" className="du-alert du-alert-warning text-left text-sm">Property details changed. Fetch comparables again to update the appraisal.</p> : null}
+
+      {appraisalEndpoint && refreshNeeded ? comparablesPanel : appraisalEndpoint ? (
+        <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(20rem,2fr)_minmax(0,3fr)]">
+          <div className="min-w-0 lg:sticky lg:top-4">{estimatePanel}</div>
+          <div className="min-w-0 space-y-4">{comparablesPanel}</div>
+        </div>
+      ) : (
+        <AppraisalStepTabs label="Evidence sections" value={section} onValueChange={setSection} disabled={loading} tabs={[{ value: "estimate", label: "Price estimate" }, { value: "comparables", label: "Comparables" }]}>
+          <AppraisalStepPanel value="estimate">{estimatePanel}</AppraisalStepPanel>
+          <AppraisalStepPanel value="comparables">{comparablesPanel}</AppraisalStepPanel>
+        </AppraisalStepTabs>
+      )}
       </fieldset>
+      {appraisalEndpoint && !refreshNeeded && <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border border-base-300 bg-base-100 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-5px_20px_#00000008]">
+        <div aria-live="polite" className="flex w-full flex-wrap items-center justify-between gap-2 text-sm sm:w-auto sm:gap-4">
+          <strong className="tabular-nums">{estimateError ? "Check the price range" : priceSummary ?? "Review price"}</strong>
+          <span className="text-xs text-base-content/70">{selectedIds.length ? selectedIds.length + " selected" : "Select at least one sale"}</span>
+        </div>
+        <button type="button" className="du-btn du-btn-primary min-h-12 w-full sm:w-auto"
+          disabled={loading || jobProcessing || (!canContinue && !estimateError && !reviewPending)}
+          onClick={() => {
+            if (estimateError || reviewPending) {
+              const field = document.getElementById(estimateError ? invalidId : "agency-review");
+              field?.focus({ preventScroll: true });
+              field?.scrollIntoView?.({ block: "center" });
+            } else void saveAndContinue();
+          }}>
+          {saving ? "Saving…" : estimateError ? "Review estimate" : reviewPending ? "Review agency guide" : continueLabel ?? "Review proposal"}
+        </button>
+      </div>}
     </div>
   );
 }

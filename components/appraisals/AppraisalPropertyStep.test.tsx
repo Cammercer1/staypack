@@ -12,7 +12,7 @@ beforeEach(() => { mocks.fetch.mockReset(); });
 afterEach(cleanup);
 const fixture = createLintRegressionFixtures();
 const appraisal: WorkspaceAppraisal = { ...fixture.appraisal, kind: "lease", inputs_json: { version: 1, listing: fixture.listing }, input_revision: 1, document_revision: 1, document_json: fixture.lease.final_report_json };
-const continueButton = () => screen.getAllByRole("button", { name: /^(Continue to review estimate|Confirm & review rentals)$/ })[0];
+const continueButton = () => screen.getAllByRole("button", { name: /^(Confirm & review sales|Confirm & review rentals)$/ })[0];
 
 it("continues without rewriting untouched nullable property fields or invalidating reviewed evidence", async () => {
   const onContinue = vi.fn();

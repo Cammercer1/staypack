@@ -9,8 +9,9 @@ import { strAppraisalPath } from "@/lib/str-appraisals/types";
 import { readPrivateResponse } from "./useRemoteOptions";
 import { ClientPicker } from "@/components/clients/ClientPicker";
 import { generalRecipient, recipientSchema, type RecipientValues } from "@/lib/str-appraisals/validation";
-import { confirmRental } from "@/lib/appraisals/rentalConfirmation";
+import { confirmAppraisal } from "@/lib/appraisals/appraisalConfirmation";
 import { appraisalInputError, hasStaleAppraisal, resolveAppraisalInput } from "@/lib/appraisals/resolveAppraisalInput";
+import { hasSalesAppraisalComps } from "@/lib/sales-appraisal/generateSalesAppraisalForListing";
 import { hasLeaseAppraisalComps } from "@/lib/lease-appraisal/leaseAppraisalData";
 import type { Listing } from "@/lib/types";
 
@@ -47,19 +48,23 @@ export function NewStrAppraisalFlow({ initialListing, initialRecipient = general
         body: JSON.stringify({ ...(kind ? { kind: product } : {}), listing_id: listing.id, request_id: request.current.id, recipient: parsed.data }),
       }));
       try { sessionStorage.removeItem(requestKey); } catch { /* No stored draft to clear. */ }
-      if (product === "lease" && !editFirst && !appraisalInputError(listing) && listing.property_type) {
-        confirmRental(result.report.id, listing);
+      if (product !== "str" && !editFirst && !appraisalInputError(listing) && listing.property_type) {
+        confirmAppraisal(result.report.id, listing);
       }
       if (onDraftCreated) onDraftCreated(result.report.id, listing);
       else startNavigation(() => {
         router.push(kind ? appraisalPath(result.report.id, product) : strAppraisalPath(result.report.id));
-        if (product !== "lease") router.refresh();
+        if (product === "str") router.refresh();
       });
     } finally { setSubmitting(false); }
   }
-  function rentalAction(listing: Listing) {
+  function appraisalAction(listing: Listing) {
     if (appraisalInputError(listing) || !listing.property_type) return "Complete property details";
     const parsed = resolveAppraisalInput(listing);
+    if (product === "sales") {
+      return !hasStaleAppraisal(listing, "sales") && parsed.salesComps?.length && hasSalesAppraisalComps(parsed)
+        ? "Confirm & review sales" : "Confirm & find sales";
+    }
     return !hasStaleAppraisal(listing, "lease") && parsed.rentalComps?.length && hasLeaseAppraisalComps(parsed)
       ? "Confirm & review rent" : "Confirm & find rentals";
   }
@@ -67,7 +72,7 @@ export function NewStrAppraisalFlow({ initialListing, initialRecipient = general
   return <div data-theme="staypack-workspace" className="space-y-6 text-base-content">
     <Link href={back} className="inline-flex min-h-11 items-center gap-2 text-sm"><ArrowLeft className="size-4" aria-hidden="true" />{appraisalKindLabels[product]} appraisals</Link>
     <header><h1 className="font-display text-3xl">Create {appraisalKindLabels[product].toLowerCase()} appraisal</h1><p className="mt-3 text-base-content/65">Choose your property, then review the evidence and prepare your proposal.</p></header>
-    {(product !== "lease" || initialRecipient.mode === "named") && <fieldset disabled={creating} className="min-w-0"><ClientPicker value={recipient} onChange={setRecipient} errors={clientErrors} initiallyOpen={initialRecipient.mode === "named" && !initialRecipient.name} /></fieldset>}
-    <PropertyStartFlow rental={product === "lease"} busy={creating} initialListing={initialListing} storageKey={storageKey} minimumPhotos={0} continueLabel={product === "lease" ? rentalAction : "Create appraisal"} onContinue={create} />
+    {(product === "str" || initialRecipient.mode === "named") && <fieldset disabled={creating} className="min-w-0"><ClientPicker value={recipient} onChange={setRecipient} errors={clientErrors} initiallyOpen={initialRecipient.mode === "named" && !initialRecipient.name} /></fieldset>}
+    <PropertyStartFlow appraisalKind={product === "str" ? undefined : product} busy={creating} initialListing={initialListing} storageKey={storageKey} minimumPhotos={0} continueLabel={product !== "str" ? appraisalAction : "Create appraisal"} onContinue={create} />
   </div>;
 }

@@ -58,17 +58,14 @@ for (const kind of ["lease", "sales"] as const) {
       return <Component appraisalEndpoint="/api/appraisals/test/evidence" listing={listing} onListingChange={setListing} onContinue={vi.fn()} onDirtyChange={onDirtyChange} />;
     }
     render(<Harness />);
-    if (kind === "sales") fireEvent.click(screen.getByRole("tab", { name: "Comparables" }));
     fireEvent.click(screen.getByRole("button", { name: /20 Coast Street/ }));
     expect(screen.getByRole("button", { name: /20 Coast Street/ }).getAttribute("aria-pressed")).toBe("false");
-    if (kind === "sales") fireEvent.click(screen.getByRole("tab", { name: "Price estimate" }));
     fireEvent.click(screen.getByRole("button", { name: "Use latest suggested appraisal" }));
     const minimum = kind === "lease" ? "Weekly min ($)" : "Price min ($)";
     await waitFor(() => expect((screen.getByLabelText(minimum) as HTMLInputElement).value).toBe(kind === "lease" ? "1200" : "2400000"));
-    if (kind === "sales") fireEvent.click(screen.getByRole("tab", { name: "Comparables" }));
     expect(screen.getByRole("button", { name: /20 Coast Street/ }).getAttribute("aria-pressed")).toBe("false");
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
-    fireEvent.click(screen.getByRole("button", { name: kind === "lease" ? "Review proposal" : "Continue to edit content" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review proposal" }));
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
     const body = JSON.parse(fetcher.mock.calls[1][1].body);
     expect(body.expected_updated_at).toBe(reset.updated_at);

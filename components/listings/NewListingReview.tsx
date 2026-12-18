@@ -27,11 +27,11 @@ function photoDate(date?: string) {
 }
 
 function PropertyPhotos({
-  rental,
+  appraisalKind,
   draft,
   onChange,
 }: {
-  rental?: boolean;
+  appraisalKind?: "lease" | "sales";
   draft: Listing;
   onChange: (draft: Listing) => void;
 }) {
@@ -218,7 +218,7 @@ function PropertyPhotos({
         </details>
       )}
       <p className="text-xs text-muted-foreground">
-        {rental ? "Photos are optional. Choose a cover to personalise your rental proposal." :
+        {appraisalKind ? "Photos are optional. Choose a cover to personalise your proposal." :
           "You can create the listing now and finish photos later. At least 5 selected property photos are needed to create marketing material."}
       </p>
     </section>
@@ -232,7 +232,7 @@ export function NewListingReview({
   agents,
   onAgentsChange,
   agencyAgents,
-  rental,
+  appraisalKind,
   includeAgents = true,
 }: {
   draft: Listing;
@@ -241,7 +241,7 @@ export function NewListingReview({
   agents: ListingAgentDraft[];
   onAgentsChange: (agents: ListingAgentDraft[]) => void;
   agencyAgents: AgentProfile[];
-  rental?: boolean;
+  appraisalKind?: "lease" | "sales";
   includeAgents?: boolean;
 }) {
   const source = draft.scraped_listing_json?.propertyLookup;
@@ -254,7 +254,7 @@ export function NewListingReview({
   ) {
     const error = form.formState.errors[name];
     return (
-      <div className={rental && name === "suburb" ? "col-span-2 space-y-1.5 sm:col-span-1" : "space-y-1.5"} key={name}>
+      <div className={appraisalKind && name === "suburb" ? "col-span-2 space-y-1.5 sm:col-span-1" : "space-y-1.5"} key={name}>
         <Label htmlFor={`new-${name}`}>{label}</Label>
         <Input
           id={`new-${name}`}
@@ -295,7 +295,7 @@ export function NewListingReview({
           </span>
         </div>
         <p className="text-sm text-muted-foreground">
-          {rental ? "Check the address, property type and room counts before searching for comparable rentals." :
+          {appraisalKind ? "Check the address, property type and room counts before searching for comparable " + (appraisalKind === "sales" ? "sales." : "rentals.") :
             "Check the unit and street number, then confirm or correct the details below. Only the street address is required to get started."}
         </p>
         {draft.scraped_listing_json?.warnings.filter((warning) => !isPropertyProviderDiagnostic(warning)).map((warning, index) => (
@@ -311,7 +311,7 @@ export function NewListingReview({
           "Street address",
           "e.g. 18/8–12 Ascot Street",
         )}
-        <div className={rental ? "grid grid-cols-2 gap-4 sm:grid-cols-3" : "grid gap-4 sm:grid-cols-3"}>
+        <div className={appraisalKind ? "grid grid-cols-2 gap-4 sm:grid-cols-3" : "grid gap-4 sm:grid-cols-3"}>
           {field("suburb", form.watch("country") === "US" ? "City" : "Suburb")}
           {field("state", "State", form.watch("country") === "US" ? "CA" : "NSW")}
           {field("postcode", form.watch("country") === "US" ? "ZIP code" : "Postcode", form.watch("country") === "US" ? "90048" : "2033", true)}
@@ -350,12 +350,12 @@ export function NewListingReview({
           </div>
         </details>
       </section>
-      {rental ? <details className="rounded-2xl border bg-card p-4">
+      {appraisalKind ? <details className="rounded-2xl border bg-card p-4">
         <summary className="flex cursor-pointer items-center gap-4 text-sm font-medium">
           {draft.hero_image_url && <ListingThumbnail className="h-14 w-20 rounded-lg" address="Selected cover" src={draft.hero_image_url} />}
-          <span>Review photos · {draft.selected_image_urls?.length ?? 0} selected<span className="block font-normal text-muted-foreground">Optional for rental proposals</span></span>
+          <span>Review photos · {draft.selected_image_urls?.length ?? 0} selected<span className="block font-normal text-muted-foreground">Optional for {appraisalKind === "sales" ? "sales" : "rental"} proposals</span></span>
         </summary>
-        <PropertyPhotos rental draft={draft} onChange={onDraftChange} />
+        <PropertyPhotos appraisalKind={appraisalKind} draft={draft} onChange={onDraftChange} />
       </details> : <PropertyPhotos draft={draft} onChange={onDraftChange} />}
       {includeAgents && <ListingAgentsEditor
         agents={agents}
