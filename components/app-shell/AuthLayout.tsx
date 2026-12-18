@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { StayPackLogo } from "@/components/app-shell/StayPackLogo";
 
 export function AuthLayout({
@@ -17,7 +16,7 @@ export function AuthLayout({
       <div className="relative hidden overflow-hidden bg-primary px-12 py-16 text-primary-foreground lg:flex lg:flex-col lg:justify-between">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.12),transparent_45%),radial-gradient(circle_at_bottom_left,rgba(255,255,255,0.08),transparent_40%)]" />
         <div className="relative">
-          <StayPackLogo href="/" height={28} />
+          <StayPackLogo href="/" height={28} imageClassName="brightness-0 invert" />
         </div>
         <div className="relative max-w-md space-y-6">
           <h1 className="font-display text-5xl tracking-tight">

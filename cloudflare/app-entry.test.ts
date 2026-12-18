@@ -11,7 +11,7 @@ const context = { waitUntil: vi.fn() };
 const env = { PUBLIC_REPORTS: { fetch: async () => new Response("public report") } };
 const get = (path: string) => worker.fetch(new Request(`https://staypack.app${path}`), env, context);
 
-it.each(["/join", "/join/synthetic", "/settings/team?profile=test", "/settings/agents", "/api/team", "/api/team/access"])(
+it.each(["/join", "/join/synthetic", "/signup?next=%2Fjoin", "/signup.rsc?next=%2Fjoin", "/settings/team?profile=test", "/settings/agents", "/api/team", "/api/team/access"])(
   "keeps private team responses out of caches and referrers at %s", async path => {
     const response = await get(path);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
