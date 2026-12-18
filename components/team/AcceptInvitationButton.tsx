@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
 
 export function AcceptInvitationButton({
   id,
@@ -41,15 +40,14 @@ export function AcceptInvitationButton({
           {error}
         </p>
       )}
-      <Button
+      <button
         type="button"
-        size="lg"
-        className="h-auto max-w-full whitespace-normal break-words py-3"
+        className="du-btn du-btn-primary h-auto min-h-11 w-full whitespace-normal break-words py-3"
         onClick={accept}
         disabled={loading}
       >
         {loading ? "Joining…" : `Join ${office}`}
-      </Button>
+      </button>
     </>
   );
 }

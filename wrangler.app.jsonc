@@ -45,6 +45,7 @@
     "CLOUDFLARE_APP": "1",
     "APP_ENV": "production",
     "TEAM_INVITE_OFFICES": "*",
+    "TEAM_INVITE_FROM_EMAIL": "StayPack <hello@staypack.app>",
     "SITE_URL": "https://staypack.app",
     "NEXT_PUBLIC_SITE_URL": "https://staypack.app",
     "NEXT_PUBLIC_REPORTS_URL": "https://staypack.app",

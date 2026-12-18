@@ -35,8 +35,11 @@ The app configuration sets `APP_ENV=production`, `CLOUDFLARE_APP=1`,
 `BILLING_MODE` remains `disabled` in runtime secrets; migration and ordinary
 deployment do not activate billing. No customer-delivery email cron is enabled.
 
-The Team invitation sender uses the existing `RESEND_API_KEY` and verified
-`DELIVERY_FROM_EMAIL` secrets on `staypack-app`. [Production configuration](../wrangler.app.jsonc)
+Team invitations use the existing `RESEND_API_KEY` secret on `staypack-app`.
+The versioned `TEAM_INVITE_FROM_EMAIL` is `StayPack <hello@staypack.app>`.
+Report delivery keeps its separate `DELIVERY_FROM_EMAIL` setting. Supabase Auth
+manages its own SMTP sender and [signup template](../supabase/templates/README.md).
+[Production configuration](../wrangler.app.jsonc)
 sets `TEAM_INVITE_OFFICES` to `*` for all current and future offices. No per-office
 setup is needed. Owners can invite Admins or Members. Admins can invite Members.
 Branch previews cannot send. To pause new sends and resends, set the variable
