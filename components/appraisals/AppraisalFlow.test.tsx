@@ -147,6 +147,21 @@ for (const kind of ["lease", "sales"] as const) {
       expect((screen.getByRole("button", { name: "Continue to edit content" }) as HTMLButtonElement).disabled).toBe(false);
     });
 
+    if (kind === "sales") it("requires explicit agency guide acknowledgement before preparing a sales proposal", () => {
+      const listing = property();
+      const parsed = resolveAppraisalInput(listing);
+      listing.scraped_listing_json = mergeAppraisalResults(listing, "sales", { ...parsed, salesAppraisal: {
+        ...parsed.salesAppraisal!, agencyGuideReview: { required: true, confirmed: false, divergencePct: 20, reasons: ["Guide differs from comparable evidence"] },
+      } });
+      render(<Component appraisalEndpoint="/api/appraisals/test/evidence" listing={listing} onListingChange={vi.fn()} onContinue={vi.fn()} />);
+      expect(screen.queryByRole("button", { name: "Review proposal" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Review agency guide" }));
+      const checkbox = screen.getByRole("checkbox", { name: "I have reviewed the agency guide against the comparable evidence." });
+      expect(document.activeElement).toBe(checkbox);
+      fireEvent.click(checkbox);
+      expect(screen.getByRole("button", { name: "Review proposal" }).matches(":disabled")).toBe(false);
+    });
+
     if (kind === "sales") it("keeps the agency guide review required and links back to its acknowledgement", () => {
       const listing = property();
       const parsed = resolveAppraisalInput(listing);

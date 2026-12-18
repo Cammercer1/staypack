@@ -11,14 +11,14 @@ import { getMasterPhotoCount } from "@/lib/listings/collateralPhotoRequirements"
 import type { Listing } from "@/lib/types";
 
 type PropertyOption = Pick<Listing, "id" | "property_address" | "suburb" | "hero_image_url">;
-export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 5, continueLabel, busy = false, openReady = false, rental = false, onContinue }: {
+export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 5, continueLabel, busy = false, openReady = false, appraisalKind, onContinue }: {
   initialListing: Listing | null;
   storageKey: string;
   minimumPhotos?: number;
   continueLabel: string | ((listing: Listing) => string);
   busy?: boolean;
   openReady?: boolean;
-  rental?: boolean;
+  appraisalKind?: "lease" | "sales";
   onContinue: (listing: Listing, editFirst?: boolean) => Promise<void>;
 }) {
   const query = useSearchParams();
@@ -31,7 +31,7 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef(false);
-  const options = useRemoteOptions<PropertyOption>(`/api/properties?q=${encodeURIComponent(search)}`, "properties", !rental && !listing && mode === "existing");
+  const options = useRemoteOptions<PropertyOption>(`/api/properties?q=${encodeURIComponent(search)}`, "properties", !appraisalKind && !listing && mode === "existing");
   const disabled = busy || loading;
   function updateLocation(id: string | null, nextMode = mode) {
     const url = new URL(window.location.href);
@@ -63,10 +63,10 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
   const photoCount = listing ? getMasterPhotoCount(listing) : 0;
   return <div className="space-y-5">
     {error && <p role="alert" className="du-alert du-alert-error">{error}</p>}
-    {!listing && rental ? <fieldset className="min-w-0" disabled={disabled}>
-      <NewListingFlow storageKey={storageKey + ":lease"} includeAgents={false} initialQuery={search}
+    {!listing && appraisalKind ? <fieldset className="min-w-0" disabled={disabled}>
+      <NewListingFlow appraisalKind={appraisalKind} storageKey={storageKey + ":" + appraisalKind} includeAgents={false} initialQuery={search}
         onQueryChange={setSearch} onSaved={select}
-        onRentalCreated={async property => {
+        onPropertyCreated={async property => {
           // Keep the saved property available for retry even if draft creation fails.
           setListing(property);
           updateLocation(property.id);
@@ -92,15 +92,15 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
       </section>}
     </> : <>
       <fieldset disabled={disabled} className="min-w-0 space-y-4">
-        <PropertyContext listing={listing} editLabel={rental ? "Edit for this appraisal" : undefined}
-          onEdit={() => rental ? void proceed(listing, true) : setEditing(true)} />
-        {rental && <div className="space-y-1">
+        <PropertyContext listing={listing} editLabel={appraisalKind ? "Edit for this appraisal" : undefined}
+          onEdit={() => appraisalKind ? void proceed(listing, true) : setEditing(true)} />
+        {appraisalKind && <div className="space-y-1">
           <p className="font-medium">{[listing.suburb, listing.state, listing.postcode].filter(Boolean).join(" ")}</p>
           <p className="text-sm text-base-content/75">{listing.property_type || "Property type missing"} · {listing.bedrooms ?? "—"} bed · {listing.bathrooms ?? "—"} bath · {listing.car_spaces ?? "—"} car</p>
           <p className="text-sm text-base-content/70">Creates a private draft. Edits apply only to this appraisal.</p>
         </div>}
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-          {!rental && <p className="text-base-content/65">{photoCount} photo{photoCount === 1 ? "" : "s"} · {listing.bedrooms ?? "—"} bed · {listing.bathrooms ?? "—"} bath</p>}
+          {!appraisalKind && <p className="text-base-content/65">{photoCount} photo{photoCount === 1 ? "" : "s"} · {listing.bedrooms ?? "—"} bed · {listing.bathrooms ?? "—"} bath</p>}
           <button type="button" disabled={dirty} className="du-btn du-btn-sm du-btn-ghost min-h-11" onClick={() => { setListing(null); setEditing(false); setError(""); updateLocation(null); }}>Change property</button>
         </div>
         {photoCount < minimumPhotos && <p role="status" className="du-alert">Add and save at least {minimumPhotos} property photo{minimumPhotos === 1 ? "" : "s"} below before preparing a new document.</p>}

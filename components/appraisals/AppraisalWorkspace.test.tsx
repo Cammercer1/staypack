@@ -7,7 +7,7 @@ import { createLintRegressionFixtures } from "@/components/dev/lintRegressionFix
 import type { WorkspaceAppraisal } from "@/lib/appraisals/workspaceTypes";
 import type { LeaseAppraisalJob } from "@/lib/types";
 import { editAppraisalEvidence } from "@/lib/appraisals/workspaceInputs";
-import { confirmRental, takeRentalConfirmation } from "@/lib/appraisals/rentalConfirmation";
+import { confirmAppraisal, takeAppraisalConfirmation } from "@/lib/appraisals/appraisalConfirmation";
 
 const { savePendingEdits } = vi.hoisted(() => ({ savePendingEdits: vi.fn() }));
 
@@ -27,7 +27,7 @@ it.each(["lease", "sales"] as const)("%s: opens published proposals at sharing e
   const fixture = createLintRegressionFixtures();
   const appraisal: WorkspaceAppraisal = { ...fixture.appraisal, kind, inputs_json: { version: 1, listing: fixture.listing }, input_revision: 2, document_revision: 1, document_json: fixture[kind].final_report_json };
   render(<AppraisalWorkspace initialAppraisal={appraisal} initialListing={fixture.listing} hasPublishedProposal archived={false} />);
-  expect(screen.getByRole("button", { name: kind === "lease" ? "3. Check proposal" : "4. Get link or PDF" }).getAttribute("aria-current")).toBe("step");
+  expect(screen.getByRole("button", { name: "3. Check proposal" }).getAttribute("aria-current")).toBe("step");
   expect(screen.getByRole("button", { name: "Edit customer" }).getAttribute("data-layout")).toBe("inline");
   expect(screen.queryByText("Edit property details")).toBeNull();
 });
@@ -37,15 +37,9 @@ it.each(["lease", "sales"] as const)("%s: keeps the optional client in sharing a
   const appraisal: WorkspaceAppraisal = { ...fixture.appraisal, kind, inputs_json: { version: 1, listing: fixture.listing }, input_revision: 1, document_revision: 1, document_json: fixture[kind].final_report_json };
   render(<AppraisalWorkspace initialAppraisal={appraisal} initialListing={fixture.listing} archived={false} />);
   expect(screen.getByRole("button", { name: "3. Check proposal" }).getAttribute("aria-current")).toBe("step");
-  if (kind === "lease") {
-    expect(screen.queryByRole("button", { name: "4. Get link or PDF" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Edit customer" }).getAttribute("data-layout")).toBe("inline");
-    return;
-  }
-  expect(screen.queryByRole("button", { name: "Edit customer" })).toBeNull();
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "4. Get link or PDF" })); });
+  expect(screen.queryByRole("button", { name: "4. Get link or PDF" })).toBeNull();
   expect(screen.getByRole("button", { name: "Edit customer" }).getAttribute("data-layout")).toBe("inline");
-  expect(savePendingEdits).toHaveBeenCalledOnce();
+  expect(savePendingEdits).not.toHaveBeenCalled();
 });
 
 it("keeps navigation in place after a save error and allows a successful retry", async () => {
@@ -69,13 +63,13 @@ it("saves once and locks navigation and client editing until a step change finis
   savePendingEdits.mockImplementationOnce(() => new Promise(resolve => { finishSave = resolve; }));
   render(<AppraisalWorkspace initialAppraisal={appraisal} initialListing={fixture.listing} hasPublishedProposal archived={false} />);
   act(() => {
-    fireEvent.click(screen.getByRole("button", { name: "3. Check proposal" }));
+    fireEvent.click(screen.getByRole("button", { name: "2. Review estimate" }));
     fireEvent.click(screen.getByRole("button", { name: "1. Confirm property" }));
   });
   expect(savePendingEdits).toHaveBeenCalledOnce();
   expect(screen.getByRole("button", { name: "Edit customer" }).matches(":disabled")).toBe(true);
   await act(async () => finishSave(true));
-  expect(screen.getByRole("button", { name: "3. Check proposal" }).getAttribute("aria-current")).toBe("step");
+  expect(screen.getByRole("button", { name: "2. Review estimate" }).getAttribute("aria-current")).toBe("step");
 });
 
 it.each(["lease", "sales"] as const)("%s: saves proposal edits before explicitly refreshing wording without publishing", async kind => {
@@ -114,7 +108,6 @@ it.each(["lease", "sales"] as const)("%s: disables customer controls for the ful
   const fixture = createLintRegressionFixtures();
   const appraisal: WorkspaceAppraisal = { ...fixture.appraisal, kind, inputs_json: { version: 1, listing: fixture.listing }, input_revision: 1, document_revision: 1, document_json: fixture[kind].final_report_json };
   render(<AppraisalWorkspace initialAppraisal={appraisal} initialListing={fixture.listing} archived={false} />);
-  if (kind === "sales") await act(async () => { fireEvent.click(screen.getByRole("button", { name: "4. Get link or PDF" })); });
   const customer = screen.getByRole("button", { name: "Edit customer" });
   expect(customer.matches(":disabled")).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Begin publishing" }));
@@ -164,7 +157,7 @@ it.each(["lease", "sales"] as const)("%s: keeps pending evidence in place until 
   fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
   expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe(value);
   expect(fetcher).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: kind === "lease" ? "Review proposal" : "Use this estimate" }));
+  fireEvent.click(screen.getByRole("button", { name: "Review proposal" }));
   await screen.findByText("Proposal editor");
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({ expected_updated_at: fixture.listing.updated_at, [kind === "lease" ? "weekly_min" : "price_min"]: Number(value) });
@@ -181,19 +174,19 @@ it.each(["lease", "sales"] as const)("%s: a failed evidence save keeps figures a
   const label = kind === "lease" ? "Weekly min ($)" : "Price min ($)";
   const value = kind === "lease" ? "1250" : "2450000";
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  if (kind === "sales") fireEvent.click(screen.getByRole("tab", { name: "Comparables" }));
   fireEvent.click(screen.getByRole("button", { name: /20 Coast Street/ }));
-  fireEvent.click(screen.getByRole("button", { name: kind === "lease" ? "Review proposal" : "Use this estimate" }));
-  await waitFor(() => expect((screen.getByRole("button", { name: "3. Check proposal" }) as HTMLButtonElement).disabled).toBe(false));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Review proposal" })); });
+  expect(screen.getByText("Unable to save evidence").getAttribute("role")).toBe("alert");
+  expect(screen.getByRole("button", { name: "3. Check proposal" }).matches(":disabled")).toBe(false);
   expect(fetcher).toHaveBeenCalledOnce();
   expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe(value);
   expect(screen.getByRole("button", { name: /20 Coast Street/ }).getAttribute("aria-pressed")).toBe("false");
   fireEvent.click(screen.getByRole("button", { name: "3. Check proposal" }));
-  expect(screen.getByText(/Choose ‘(Use this estimate|Review proposal)’ to save your evidence changes/).getAttribute("role")).toBe("alert");
+  expect(screen.getByText(/Choose ‘Review proposal’ to save your evidence changes/).getAttribute("role")).toBe("alert");
   expect(screen.queryByText("Proposal editor")).toBeNull();
 });
 
-it.each(["lease", "sales"] as const)("%s: starts the comparable search from the toolbar and offers a route back after no matches", async kind => {
+it.each(["lease", "sales"] as const)("%s: starts the comparable search manually and offers a route back after no matches", async kind => {
   const fixture = createLintRegressionFixtures();
   const listing = { ...fixture.listing, scraped_listing_json: null, appraisal_overrides_json: undefined };
   const appraisal: WorkspaceAppraisal = { ...fixture.appraisal, kind, inputs_json: { version: 1, listing }, input_revision: 1, document_revision: null, document_json: null };
@@ -202,7 +195,7 @@ it.each(["lease", "sales"] as const)("%s: starts the comparable search from the 
   vi.stubGlobal("fetch", fetcher);
   render(<AppraisalWorkspace initialAppraisal={appraisal} initialListing={listing} archived={false} />);
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "2. Review estimate" })); });
-  fireEvent.click(screen.getByRole("button", { name: "Find comparables" }));
+  fireEvent.click(screen.getByRole("button", { name: kind === "lease" ? "Find comparables" : "Find comparable sales" }));
   expect(await screen.findByText(/No suitable (rentals|sales) found/)).toBeTruthy();
   expect(screen.queryByText(/No comparables yet/)).toBeNull();
   expect(fetcher.mock.calls.map(call => call[0])).toEqual([
@@ -213,21 +206,21 @@ it.each(["lease", "sales"] as const)("%s: starts the comparable search from the 
   await waitFor(() => expect(screen.getByRole("button", { name: "1. Confirm property" }).getAttribute("aria-current")).toBe("step"));
 });
 
-it("consumes a rental confirmation once, uses the working revision, and offers retry if the search fails", async () => {
+it.each(["lease", "sales"] as const)("consumes a %s confirmation once, uses the working revision, and offers retry if the search fails", async kind => {
   const fixture = createLintRegressionFixtures();
   const listing = { ...fixture.listing, scraped_listing_json: null, appraisal_overrides_json: undefined };
-  const appraisal: WorkspaceAppraisal = { ...fixture.appraisal, kind: "lease", inputs_json: { version: 1, listing }, input_revision: 1, document_revision: null, document_json: null };
+  const appraisal: WorkspaceAppraisal = { ...fixture.appraisal, kind, inputs_json: { version: 1, listing }, input_revision: 1, document_revision: null, document_json: null };
   const working = { ...listing, updated_at: "2026-10-15T12:00:00Z" };
   const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ error: "Search temporarily unavailable" }, { status: 503 }));
   vi.stubGlobal("fetch", fetcher);
-  confirmRental(appraisal.report_id, listing);
+  confirmAppraisal(appraisal.report_id, listing);
   const editor = <StrictMode><AppraisalWorkspace initialAppraisal={appraisal} initialListing={working} archived={false} /></StrictMode>;
   const view = render(editor);
   expect(await screen.findByText("Search temporarily unavailable")).toBeTruthy();
   expect(fetcher).toHaveBeenCalledOnce();
   expect(fetcher.mock.calls[0][0]).toBe(`/api/appraisals/${appraisal.report_id}/evidence/enrich`);
   expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ expected_updated_at: working.updated_at });
-  expect(screen.getByRole("button", { name: "Find comparables" }).matches(":disabled")).toBe(false);
+  expect(screen.getByRole("button", { name: kind === "lease" ? "Find comparables" : "Find comparable sales" }).matches(":disabled")).toBe(false);
   view.unmount();
   render(editor);
   expect(screen.getByRole("button", { name: "1. Confirm property" }).getAttribute("aria-current")).toBe("step");
@@ -237,11 +230,11 @@ it("consumes a rental confirmation once, uses the working revision, and offers r
 it.each(["expired", "changed", "different report", "different property"] as const)("requires fresh confirmation for a %s rental", reason => {
   vi.useFakeTimers();
   const { listing } = createLintRegressionFixtures();
-  confirmRental("confirmed", listing);
+  confirmAppraisal("confirmed", listing);
   if (reason === "expired") vi.advanceTimersByTime(121_000);
   const current = { ...listing };
   if (reason === "changed") current.updated_at = "2026-10-15T12:00:00Z";
   if (reason === "different property") current.id = "unconfirmed";
-  expect(takeRentalConfirmation(reason === "different report" ? "other" : "confirmed", current)).toBe(false);
-  expect(takeRentalConfirmation("confirmed", listing)).toBe(reason === "different report");
+  expect(takeAppraisalConfirmation(reason === "different report" ? "other" : "confirmed", current)).toBe(false);
+  expect(takeAppraisalConfirmation("confirmed", listing)).toBe(reason === "different report");
 });

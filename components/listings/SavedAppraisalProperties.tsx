@@ -7,7 +7,7 @@ import { ListingThumbnail } from "./ListingThumbnail";
 
 type Match = Pick<Listing, "id" | "property_address" | "suburb" | "state" | "postcode" | "hero_image_url">;
 
-export function SavedRentalProperties({ query, disabled, onSelect }: {
+export function SavedAppraisalProperties({ query, disabled, onSelect }: {
   query: string; disabled: boolean; onSelect: (id: string) => void | Promise<void>;
 }) {
   const options = useRemoteOptions<Match>(`/api/properties?q=${encodeURIComponent(query.trim())}`, "properties");
