@@ -36,10 +36,12 @@ The app configuration sets `APP_ENV=production`, `CLOUDFLARE_APP=1`,
 deployment do not activate billing. No customer-delivery email cron is enabled.
 
 The Team invitation sender uses the existing `RESEND_API_KEY` and verified
-`DELIVERY_FROM_EMAIL` on `staypack-app`. Configure `TEAM_INVITE_OFFICES` as a
-Worker runtime secret containing comma-separated agency UUIDs for the pilot.
-Unset or empty disables new invitations and resends. A literal `*` enables
-all offices. Keep this switch out of branch builds and local deploy uploads.
+`DELIVERY_FROM_EMAIL` secrets on `staypack-app`. [Production configuration](../wrangler.app.jsonc)
+sets `TEAM_INVITE_OFFICES` to `*` for all current and future offices. No per-office
+setup is needed. Owners can invite Admins or Members. Admins can invite Members.
+Branch previews cannot send. To pause new sends and resends, set the variable
+to an empty string. Update the versioned setting and its deployment test for
+any change that must persist across releases.
 Existing membership, cancellation and valid join links remain usable when sends
 are off. This feature does not activate a delivery schedule. See the
 [Team release checklist](../docs/team-access/release.md).

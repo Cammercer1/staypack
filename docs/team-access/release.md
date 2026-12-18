@@ -1,6 +1,6 @@
 # StayPack Team access · Release checklist
 
-**Decision for the pilot** — Start with offices where everyone is allowed to work on every client record. The feature assumes a shared office. A Member can see and edit all office contacts and appraisals and can publish, update and stop sharing teammates’ proposals. Offices with private portfolios or approval requirements need a narrower model before onboarding.
+**All offices can invite teammates.** Before inviting someone, check that they can work with every client record in the office. A Member can see and edit all office contacts and appraisals and can publish, update and stop sharing teammates’ proposals. Offices with private portfolios or approval requirements need a narrower model before onboarding.
 
 ## What staff will see
 
@@ -18,13 +18,13 @@ After a departure, check live proposals, public contact details and outstanding 
 
 ## Before approving a release
 
-1. Confirm that the office principal accepts shared access and the changes to billing, archive and management permissions. Decide which offices may send invitations. Billing remains disabled.
+1. Confirm that the office principal accepts shared access and the changes to billing, archive and management permissions. Billing remains disabled.
 2. Use the existing authorised StayPacks connection for project `qmtfugaeujeikyegoxwi`. Compare deployed objects with [the migration](../../supabase/migrations/20261217034000_team_access.sql). Review all membership and agent policies and browser grants, especially policies added outside migrations. Verify a recoverable backup and the ability to temporarily stop old Team writes.
 3. Check every active office has an identified Owner with a verified, usable password. Resolve unexplained ownership gaps with the principal. Review pending Admin invitations and ambiguous legacy issuers. These invitations will be revoked at cutover and must be issued again by an eligible manager. Existing roles are preserved. No automatic profile links are created.
 4. Verify Supabase email confirmation, PKCE callback allowlisting on `https://staypack.app/callback` and the return to `/join`. Verify sender domain, limits, bounce handling and that email link tracking is disabled for invitation links. Check that request logs, analytics and tracing redact the invitation path, credentials and cookies.
 5. Use the standard GitHub checks and synthetic browser preview. The preview contains fictional people and cannot verify live Auth, R2 or mail. Never add production credentials or connect a branch preview to a Supabase project.
 
-The first two checks should find no staffed offices missing an Owner and no duplicate open invitations. Review offices without any members separately. They can still hold published reports. Leave them out of the pilot and preserve their records until the principal confirms ownership. Use a privileged read-only session without exporting personal data.
+The first two checks should find no staffed offices missing an Owner and no duplicate open invitations. Review offices without any members separately. They can still hold published reports. Preserve their records until the principal confirms ownership. Use a privileged read-only session without exporting personal data.
 
 ```sql
 select count(*) as staffed_offices_without_owner from public.agencies a
@@ -54,19 +54,21 @@ where i.accepted_at is null and i.revoked_at is null and i.expires_at>now()
 group by i.role;
 ```
 
-## Coordinated cutover
+## Initial database cutover
+
+This procedure applies once when upgrading the legacy membership schema. Skip it for offices joining after the migration and for configuration-only releases.
 
 1. Keep `TEAM_INVITE_OFFICES` empty. Pause legacy `/api/team/*` writes including acceptance and new agency creation during the transition. Drain requests from the old Worker. Prevent old service-role code from issuing or accepting grants after the migration. The new send switch alone does not stop an older Worker.
 2. Apply the SQL transaction once with the authorised database release process. Confirm PostgREST recognises the new functions. Verify direct browser membership writes and invitation reads are denied. Inspect the policy and Owner counts again.
 3. Release both Workers through the normal reviewed main workflow. Never deploy this app against an unmigrated database. Verify sign-in, the Team pages, create-office flow and draft save, upload, publish, update, PDF and revocation with sanctioned test accounts. Confirm legacy proposals still load and the private print route remains private. Reopen management traffic only on the compatible version.
-4. Configure `RESEND_API_KEY`, a verified `DELIVERY_FROM_EMAIL` and `TEAM_INVITE_OFFICES` on the app Worker as described in [environment ownership](../../cloudflare/ENVIRONMENT.md). Start with one approved office UUID. Keep customer-delivery schedules off. After permission to send, use a controlled recipient to test new and existing accounts, switching accounts, verification, cancellation and a replaced link. Confirm the mail provider accepted the request and the recipient actually received it.
-5. Test a removed Member in a second tab and with a stale request. Confirm they cannot save, attach, publish, revoke, read new private data or use the old invitation. Confirm their previously published proposal remains accessible until stopped. Review `team_events` and the invitation delivery state before broadening the pilot.
+4. Confirm the app Worker has `RESEND_API_KEY` and a verified `DELIVERY_FROM_EMAIL`. The [production configuration](../../wrangler.app.jsonc) sets `TEAM_INVITE_OFFICES` to `*` for every office. Keep customer-delivery schedules off. After permission to send, use a controlled recipient to test new and existing accounts, switching accounts, verification, cancellation and a replaced link. Confirm the mail provider accepted the request and the recipient actually received it.
+5. Test a removed Member in a second tab and with a stale request. Confirm they cannot save, attach, publish, revoke, read new private data or use the old invitation. Confirm their previously published proposal remains accessible until stopped. Review `team_events` and the invitation delivery state.
 
 A new invitation or resend is valid for 14 days. A resend invalidates the earlier link. The browser handoff lasts one hour. Reopen the latest email if it expires. If two tabs have different invitations, only the invitation matching the current handoff can be accepted. A delivery state of `accepted` means the provider accepted the request. It does not prove delivery. Failed or uncertain sends remain visible to managers. Wait at least 60 seconds before resending to the same address. The service also limits sends by actor and office over one hour.
 
 ## Recovery
 
-Unset `TEAM_INVITE_OFFICES` to stop issuing links. This leaves membership checks, removals, cancellation and outstanding valid links operational. If the issue affects acceptance or grants, pause those endpoints at the edge and explicitly revoke affected invitations. Keep a verified Owner able to remove access. Preserve history, valid removals and link revocations. Roll forward with a compatible build and repeat the checks. Do not restore the old membership API against the new schema or enable Netlify as a routine rollback.
+Set `TEAM_INVITE_OFFICES` to an empty string on the app Worker to stop issuing links. The next deployment restores the [versioned setting](../../cloudflare/ENVIRONMENT.md). This leaves membership checks, removals, cancellation and outstanding valid links operational. If the issue affects acceptance or grants, pause those endpoints at the edge and explicitly revoke affected invitations. Keep a verified Owner able to remove access. Preserve history, valid removals and link revocations. Roll forward with a compatible build and repeat the checks. Do not restore the old membership API against the new schema or enable Netlify as a routine rollback.
 
 ## Local verification
 

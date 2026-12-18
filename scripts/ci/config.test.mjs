@@ -16,6 +16,9 @@ test('production preserves print routing, queues, cron and existing runtime secr
   assert.equal(config.queues.consumers[0].queue, 'staypack-appraisals');
   assert.deepEqual(config.triggers.crons, ['* * * * *']);
   assert.equal(config.vars.STAYPACK_BRANCH_PREVIEW, undefined);
+  assert.equal(config.vars.TEAM_INVITE_OFFICES, '*');
+  assert.equal(config.vars.RESEND_API_KEY, undefined);
+  assert.equal(config.vars.DELIVERY_FROM_EMAIL, undefined);
   assert.equal(config.main, '/tmp/artifact/dist/server/index.js');
 });
 test('preview config has no production services, secrets, routes, schedules or queues', () => {
@@ -25,4 +28,5 @@ test('preview config has no production services, secrets, routes, schedules or q
   assert.equal(config.assets.run_worker_first, true);
   assert.equal(config.vars.NEXT_PUBLIC_SUPABASE_URL, 'https://preview.invalid');
   assert.equal(config.vars.BILLING_MODE, 'disabled');
+  assert.equal(config.vars.TEAM_INVITE_OFFICES, undefined);
 });

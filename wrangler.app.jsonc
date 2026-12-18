@@ -44,6 +44,7 @@
   "vars": {
     "CLOUDFLARE_APP": "1",
     "APP_ENV": "production",
+    "TEAM_INVITE_OFFICES": "*",
     "SITE_URL": "https://staypack.app",
     "NEXT_PUBLIC_SITE_URL": "https://staypack.app",
     "NEXT_PUBLIC_REPORTS_URL": "https://staypack.app",

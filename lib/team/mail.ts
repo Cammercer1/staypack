@@ -34,7 +34,8 @@ export async function sendTeamInvite(input: {
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      redirect: "error",
+      // Workers supports manual redirects. Never forward the bearer token to a redirect target.
+      redirect: "manual",
       signal: AbortSignal.timeout(10000),
       headers: {
         Authorization: `Bearer ${process.env.RESEND_API_KEY}`,

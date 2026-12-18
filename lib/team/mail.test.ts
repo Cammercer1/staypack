@@ -32,11 +32,26 @@ it("only enables email for configured offices outside previews", () => {
   vi.stubEnv("RESEND_API_KEY", "");
   expect(invitesAvailable("one")).toBe(false);
 });
+it("allows every office with the wildcard while keeping previews and unconfigured senders off", () => {
+  vi.stubEnv("TEAM_INVITE_OFFICES", "*");
+  expect(invitesAvailable("existing-office")).toBe(true);
+  expect(invitesAvailable("new-office")).toBe(true);
+  vi.stubEnv("STAYPACK_BRANCH_PREVIEW", "1");
+  expect(invitesAvailable("existing-office")).toBe(false);
+  vi.stubEnv("STAYPACK_BRANCH_PREVIEW", "0");
+  vi.stubEnv("DELIVERY_FROM_EMAIL", "");
+  expect(invitesAvailable("new-office")).toBe(false);
+  vi.stubEnv("DELIVERY_FROM_EMAIL", "office@example.org");
+  vi.stubEnv("RESEND_API_KEY", "");
+  expect(invitesAvailable("new-office")).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+});
 it("escapes agency input and sends a private URL once with its operation key", async () => {
   send.mockResolvedValueOnce(new Response("{}", { status: 200 }));
   expect(await sendTeamInvite(input)).toBe("accepted");
   const [url, options] = send.mock.calls[0];
   expect(url).toBe("https://api.resend.com/emails");
+  expect(options.redirect).toBe("manual");
   expect(options.headers["Idempotency-Key"]).toBe(input.attempt);
   const body = JSON.parse(options.body);
   expect(body.to).toEqual([input.email]);
@@ -44,6 +59,11 @@ it("escapes agency input and sends a private URL once with its operation key", a
   expect(body.subject).not.toMatch(/[\r\n]/);
   expect(body.text).toContain("https://office.example.org/join/synthetic-value");
   expect(body.text).toContain("all office contacts and appraisals");
+});
+it("rejects a provider redirect without forwarding the invitation", async () => {
+  send.mockResolvedValueOnce(Response.redirect("https://other.example.org", 307));
+  expect(await sendTeamInvite(input)).toBe("failed");
+  expect(send).toHaveBeenCalledTimes(1);
 });
 it("distinguishes rejection from an uncertain send without retries", async () => {
   send
