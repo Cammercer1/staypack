@@ -27,7 +27,10 @@ export default async function JoinAgencyPage() {
   const login = "/login?next=%2Fjoin";
   return (
     <AuthLayout highlight="Join" title="your team." description="Review your invitation to StayPack.">
-      <div className="surface-card space-y-5 p-6 md:p-8">
+      <div
+        data-theme="staypack-workspace"
+        className="space-y-5 rounded-2xl border border-base-300 bg-base-100 p-6 shadow-xs md:p-8"
+      >
         {!active ? (
           <>
             <h2 className="font-display text-3xl">Invitation unavailable</h2>
@@ -35,7 +38,7 @@ export default async function JoinAgencyPage() {
               Open the latest invitation email in this browser. If the link has expired, been cancelled
               or already used, ask your office manager for a new one.
             </p>
-            <Link className="du-btn du-btn-outline" href="/dashboard">
+            <Link className="du-btn du-btn-outline min-h-11" href="/dashboard">
               Go to StayPack
             </Link>
           </>
@@ -46,10 +49,10 @@ export default async function JoinAgencyPage() {
               review your access.
             </p>
             <div className="grid gap-3">
-              <Link href={login} className="du-btn du-btn-primary">
+              <Link href={login} className="du-btn du-btn-primary min-h-11">
                 Sign in
               </Link>
-              <Link href="/signup?next=%2Fjoin" className="du-btn du-btn-outline">
+              <Link href="/signup?next=%2Fjoin" className="du-btn du-btn-outline min-h-11">
                 Create account
               </Link>
             </div>

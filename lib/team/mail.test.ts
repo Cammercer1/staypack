@@ -15,7 +15,8 @@ beforeEach(() => {
   vi.stubEnv("SITE_URL", "https://office.example.org");
   vi.stubEnv("TEAM_INVITE_OFFICES", "one, two");
   vi.stubEnv("RESEND_API_KEY", "fake");
-  vi.stubEnv("DELIVERY_FROM_EMAIL", "office@example.org");
+  vi.stubEnv("TEAM_INVITE_FROM_EMAIL", "StayPack <hello@staypack.app>");
+  vi.stubEnv("DELIVERY_FROM_EMAIL", "reports@example.org");
   vi.stubEnv("STAYPACK_BRANCH_PREVIEW", "0");
 });
 afterEach(() => {
@@ -39,9 +40,9 @@ it("allows every office with the wildcard while keeping previews and unconfigure
   vi.stubEnv("STAYPACK_BRANCH_PREVIEW", "1");
   expect(invitesAvailable("existing-office")).toBe(false);
   vi.stubEnv("STAYPACK_BRANCH_PREVIEW", "0");
-  vi.stubEnv("DELIVERY_FROM_EMAIL", "");
+  vi.stubEnv("TEAM_INVITE_FROM_EMAIL", "");
   expect(invitesAvailable("new-office")).toBe(false);
-  vi.stubEnv("DELIVERY_FROM_EMAIL", "office@example.org");
+  vi.stubEnv("TEAM_INVITE_FROM_EMAIL", "StayPack <hello@staypack.app>");
   vi.stubEnv("RESEND_API_KEY", "");
   expect(invitesAvailable("new-office")).toBe(false);
   expect(send).not.toHaveBeenCalled();
@@ -54,6 +55,7 @@ it("escapes agency input and sends a private URL once with its operation key", a
   expect(options.redirect).toBe("manual");
   expect(options.headers["Idempotency-Key"]).toBe(input.attempt);
   const body = JSON.parse(options.body);
+  expect(body.from).toBe("StayPack <hello@staypack.app>");
   expect(body.to).toEqual([input.email]);
   expect(body.html).toContain("&lt;North&gt; &amp; South");
   expect(body.subject).not.toMatch(/[\r\n]/);
