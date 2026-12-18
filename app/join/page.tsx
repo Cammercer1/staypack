@@ -1,27 +1,19 @@
 import Link from "next/link";
-import { cookies } from "next/headers";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { AcceptInvitationButton } from "@/components/team/AcceptInvitationButton";
 import { AuthLayout } from "@/components/app-shell/AuthLayout";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthContext } from "@/lib/auth/requireUser";
 import { roleName, roles } from "@/lib/auth/permissions";
-import {
-  getInvitationByToken,
-  invitationIsAcceptable,
-  normalizeInvitationEmail,
-} from "@/lib/team/invitations";
+import { getCurrentInvitation, invitationEmailHint } from "@/lib/team/currentInvitation";
+import { normalizeInvitationEmail } from "@/lib/team/invitations";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 
 export default async function JoinAgencyPage() {
-  const token = (await cookies()).get("sp-invitation")?.value;
-  const invite = token ? await getInvitationByToken(createAdminClient(), token) : null;
-  const { user } = await getAuthContext();
-  const active = invite && invitationIsAcceptable(invite);
+  const [invite, { user }] = await Promise.all([getCurrentInvitation(), getAuthContext()]);
   const match =
-    active &&
+    invite &&
     user?.email &&
     normalizeInvitationEmail(user.email) === normalizeInvitationEmail(invite.email);
   const login = "/login?next=%2Fjoin";
@@ -31,7 +23,7 @@ export default async function JoinAgencyPage() {
         data-theme="staypack-workspace"
         className="space-y-5 rounded-2xl border border-base-300 bg-base-100 p-6 shadow-xs md:p-8"
       >
-        {!active ? (
+        {!invite ? (
           <>
             <h2 className="font-display text-3xl">Invitation unavailable</h2>
             <p>
@@ -45,14 +37,13 @@ export default async function JoinAgencyPage() {
         ) : !user ? (
           <>
             <p>
-              Sign in with the invited address, {invite.email[0]}•••@{invite.email.split("@")[1]}, to
-              review your access.
+              Use {invitationEmailHint(invite.email)} to sign in, or create an account with this address.
             </p>
             <div className="grid gap-3">
               <Link href={login} className="du-btn du-btn-primary min-h-11">
                 Sign in
               </Link>
-              <Link href="/signup?next=%2Fjoin" className="du-btn du-btn-outline min-h-11">
+              <Link href="/signup?next=%2Fjoin" prefetch={false} className="du-btn du-btn-outline min-h-11">
                 Create account
               </Link>
             </div>
