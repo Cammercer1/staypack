@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import { ListingThumbnail } from "./ListingThumbnail";
 import { usePhotoWatermarks } from "@/components/listings/usePhotoWatermarks";
 import { isPropertyProviderDiagnostic } from "@/lib/listings/userFacingPropertyMessages";
@@ -63,7 +64,7 @@ function PropertyPhotos({
           return (
             <div
               key={item.url}
-              className={`overflow-hidden rounded-xl border ${picked ? "border-primary ring-1 ring-primary" : "border-border"}`}
+              className={cn("overflow-hidden rounded-xl border", picked ? "border-primary ring-1 ring-primary" : "border-border")}
             >
               <button
                 type="button"
@@ -106,7 +107,7 @@ function PropertyPhotos({
                     className="flex items-center gap-1 rounded p-1 hover:bg-muted"
                   >
                     <Star
-                      className={`h-3 w-3 ${draft.hero_image_url === item.url ? "fill-primary text-primary" : ""}`}
+                      className={cn("h-3 w-3", draft.hero_image_url === item.url && "fill-primary text-primary")}
                     />
                     {draft.hero_image_url === item.url ? "Cover" : "Set cover"}
                   </button>
@@ -246,6 +247,7 @@ export function NewListingReview({
 }) {
   const source = draft.scraped_listing_json?.propertyLookup;
   const purpose = draft.listing_purpose;
+  const provider = draft.scraped_listing_json?.warnings.find(message => /Imported from .* via /i.test(message))?.match(/via (RapidAPI|Apify|Bright Data)/i)?.[1];
   function field(
     name: keyof NewListingValues,
     label: string,
@@ -298,10 +300,15 @@ export function NewListingReview({
           {appraisalKind ? "Check the address, property type and room counts before searching for comparable " + (appraisalKind === "sales" ? "sales." : "rentals.") :
             "Check the unit and street number, then confirm or correct the details below. Only the street address is required to get started."}
         </p>
+        {source?.source === "url" && draft.listing_url && <details className="text-sm text-muted-foreground">
+          <summary className="w-fit cursor-pointer py-2">Listing source</summary>
+          {provider && <p>{provider}</p>}
+          <p className="break-all">{draft.listing_url}</p>
+        </details>}
         {draft.scraped_listing_json?.warnings.filter((warning) => !isPropertyProviderDiagnostic(warning)).map((warning, index) => (
           <p
             key={index}
-            className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950"
+            className="du-alert du-alert-warning du-alert-soft text-sm"
           >
             {warning}
           </p>

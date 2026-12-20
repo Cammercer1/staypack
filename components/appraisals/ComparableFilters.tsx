@@ -11,6 +11,7 @@ type Props = {
   totalCount: number;
   selectedCount: number;
   visibleCount: number;
+  rental?: boolean;
   compact?: boolean;
   children?: ReactNode;
 };
@@ -23,6 +24,7 @@ export function ComparableFilters({
   totalCount,
   selectedCount,
   visibleCount,
+  rental = false,
   compact = false,
   children,
 }: Props) {
@@ -56,7 +58,7 @@ export function ComparableFilters({
             className="du-btn du-btn-sm min-h-11 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-content"
             onClick={() => onSelectedOnlyChange(false)}
           >
-            All ({totalCount})
+            {rental ? "Browse alternatives" : "All"} ({totalCount})
           </button>
           <button
             type="button"
@@ -71,7 +73,7 @@ export function ComparableFilters({
       </div>
       <p role="status" className={compact ? "sr-only" : "text-xs"}>
         {visibleCount} {visibleCount === 1 ? "comparable" : "comparables"}{" "}
-        shown.{!compact && " Select up to six for the report; deselect one to replace it."}
+        shown.{!compact && !rental && " Select up to six for the report; deselect one to replace it."}
       </p>
     </div>
   );

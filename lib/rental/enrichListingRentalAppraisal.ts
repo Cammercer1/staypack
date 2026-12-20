@@ -19,6 +19,7 @@ import { mergeRentalComps } from "@/lib/rental/mergeRentalComps";
 import { MIN_RENT_COMPS_FOR_BAND } from "@/lib/rental/rentCompThresholds";
 import {
   buildRentalCompSelectionPool,
+  rentalRankingInput,
   filterRentalCompsForSubjectType,
 } from "@/lib/rental/rankRentalCompsForSubject";
 import { applyRentBandSuburbFloor } from "@/lib/rental/applyRentBandSuburbFloor";
@@ -59,20 +60,7 @@ function orderRentalCompsForListing(
   comps: RentalComp[],
   listing: ParsedListing,
 ): RentalComp[] {
-  const subjectPropertyType = resolveRentSubjectPropertyType(listing);
-  return buildRentalCompSelectionPool(comps, {
-    suburb: listing.suburb,
-    bedrooms: listing.bedrooms ?? undefined,
-    bathrooms: listing.bathrooms ?? undefined,
-    carSpaces: listing.carSpaces ?? undefined,
-    targetWeeklyRent:
-      isTrustedDomainConfidence(
-        listing.domainAvm?.rentalEstimate?.confidence,
-      )
-        ? listing.domainAvm?.rentalEstimate?.weeklyRent
-        : undefined,
-    subjectPropertyType,
-  });
+  return buildRentalCompSelectionPool(comps, rentalRankingInput(listing));
 }
 
 export type EnrichRentalAppraisalOptions = {

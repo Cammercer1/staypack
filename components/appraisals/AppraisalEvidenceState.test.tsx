@@ -59,6 +59,7 @@ for (const kind of ["lease", "sales"] as const) {
     }
     render(<Harness />);
     fireEvent.click(screen.getByRole("button", { name: /20 Coast Street/ }));
+    if (kind === "lease") fireEvent.click(screen.getByRole("button", { name: /Browse alternatives/ }));
     expect(screen.getByRole("button", { name: /20 Coast Street/ }).getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "Use latest suggested appraisal" }));
     const minimum = kind === "lease" ? "Weekly min ($)" : "Price min ($)";

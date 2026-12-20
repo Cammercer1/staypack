@@ -300,3 +300,65 @@ it("labels a confirmed US profile correctly and keeps all address fields when en
   expect((await screen.findByLabelText("Street address") as HTMLInputElement).value).toBe(usCandidate.streetAddress);
   expect((screen.getByLabelText("ZIP code") as HTMLInputElement).value).toBe("90048");
 });
+
+const building = { ...candidate, slug: "building", address: "22A New Street, Bondi NSW 2026", streetAddress: "22A New Street" };
+const neighbour = { ...candidate, slug: "other", address: "6/22A New Street, Bondi NSW 2026", streetAddress: "6/22A New Street" };
+async function rentalSearch(matches: typeof candidate[], selected = draft) {
+  request.mockResolvedValueOnce(reply({ candidates: matches })).mockResolvedValueOnce(reply({ draft: selected }));
+  render(<NewListingFlow appraisalKind="lease" includeAgents={false} initialQuery={candidate.address} />);
+  await screen.findByLabelText("Property address or listing link");
+  fireEvent.click(screen.getByRole("button", { name: "Find property" }));
+}
+
+it("opens an exact rental unit among neighbours directly, while retaining the property review", async () => {
+  await rentalSearch([building, neighbour, candidate]);
+  expect(await screen.findByLabelText("Street address")).toHaveProperty("value", candidate.streetAddress);
+  expect(JSON.parse(request.mock.calls[1][1].body).candidate).toEqual(candidate);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("button", { name: "Import listing URL" })).toBeNull();
+});
+
+it("keeps the requested unit for manual entry when only a building or neighbour is found", async () => {
+  await rentalSearch([building, neighbour]);
+  fireEvent.click(await screen.findByText(/Other properties/));
+  expect(await screen.findByRole("button", { name: /Building only/ })).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByRole("button", { name: /Different unit/ }));
+  expect(await screen.findByRole("dialog", { name: "Change unit 12?" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Keep unit 12" }));
+  fireEvent.click(screen.getByRole("button", { name: "Enter details manually" }));
+  expect(await screen.findByLabelText("Street address")).toHaveProperty("value", candidate.address);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("rejects a different unit returned by the profile provider", async () => {
+  await rentalSearch([candidate], { ...draft, property_address: neighbour.streetAddress });
+  expect(await screen.findByRole("alert")).toHaveProperty("textContent", expect.stringContaining("different unit"));
+  expect(screen.queryByLabelText("Street address")).toBeNull();
+});
+
+it("requires confirmation before importing another unit and updates the search to match", async () => {
+  await rentalSearch([building, neighbour], { ...draft, property_address: neighbour.streetAddress });
+  fireEvent.click(await screen.findByText(/Other properties/));
+  fireEvent.click(screen.getByRole("button", { name: /Different unit/ }));
+  expect(request).toHaveBeenCalledTimes(1);
+  fireEvent.click(await screen.findByRole("button", { name: "Use unit 6" }));
+  expect(await screen.findByLabelText("Street address")).toHaveProperty("value", neighbour.streetAddress);
+  fireEvent.click(screen.getByRole("button", { name: /Back to property search/ }));
+  expect(await screen.findByLabelText("Property address or listing link")).toHaveProperty("value", neighbour.address);
+});
+
+it("keeps a URL import readable and its technical source collapsed", async () => {
+  const url = "https://www.realestate.com.au/sold/property-apartment-nsw-bondi-152572280";
+  request.mockResolvedValueOnce(reply({ draft: {
+    ...draft, listing_url: url, property_address: candidate.streetAddress + ", Bondi", listing_description: "Living<br />Dining",
+    scraped_listing_json: { ...draft.scraped_listing_json, warnings: ["Imported from realestate.com.au via RapidAPI: " + url],
+      propertyLookup: { source: "url", matchedAt: "2026-12-15", media: [] } },
+  } }));
+  render(<NewListingFlow appraisalKind="lease" initialQuery={url} includeAgents={false} />);
+  const input = await screen.findByLabelText("Property address or listing link");
+  fireEvent.submit(input.closest("form")!);
+  expect(await screen.findByLabelText("Street address")).toHaveProperty("value", candidate.streetAddress);
+  expect(screen.getByLabelText("Description")).toHaveProperty("value", "Living\nDining");
+  expect(screen.getByText("RapidAPI").closest("details")?.open).toBe(false);
+  expect(screen.queryByText(/Imported from realestate/)).toBeNull();
+});

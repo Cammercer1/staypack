@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { AddressSuggestion } from "@/lib/geocoding/places";
 import { pastedListingUrl } from "@/lib/us-property/url";
+import { apartmentNumber } from "@/lib/listings/addressSearch";
 
 type Props = {
   country?: "AU" | "US";
@@ -20,12 +21,14 @@ type Props = {
   endpoint?: string;
   appearance?: "default" | "calculator";
   savedResults?: ReactNode;
+  protectUnits?: boolean;
+  savedMatch?: boolean;
   inputRef?: Ref<HTMLInputElement>;
   onBlur?: () => void;
   error?: string;
 };
 
-export function AddressAutocomplete({ country: requestedCountry, allowListingUrl = false, id, value, disabled, onChange, onResolvingChange, onSelect, endpoint = "/api/listings/address-suggestions", appearance = "default", inputRef, onBlur, error, savedResults }: Props) {
+export function AddressAutocomplete({ country: requestedCountry, allowListingUrl = false, id, value, disabled, onChange, onResolvingChange, onSelect, endpoint = "/api/listings/address-suggestions", appearance = "default", inputRef, onBlur, error, savedResults, protectUnits, savedMatch }: Props) {
   const accountCountry = useAgencyCountry();
   const country = requestedCountry ?? accountCountry;
   const compact = appearance === "calculator";
@@ -81,7 +84,9 @@ export function AddressAutocomplete({ country: requestedCountry, allowListingUrl
         if (!response.ok || response.redirected) throw new Error("Suggestions unavailable");
         const result = await response.json();
         if (controller.signal.aborted) return;
-        const matches: AddressSuggestion[] = result.suggestions ?? [];
+        const unit = protectUnits && apartmentNumber(input);
+        const matches: AddressSuggestion[] = (result.suggestions ?? []).filter((item: AddressSuggestion) =>
+          !unit || apartmentNumber(item.address) === unit);
         setSuggestions(matches);
         setOpen(focused.current && matches.length > 0);
         setMessage(matches.length ? "" : compact ? "No matches. Keep typing or enter the full address." : "No address suggestions. Keep typing, or use Find property with the address you entered.");
@@ -117,6 +122,11 @@ export function AddressAutocomplete({ country: requestedCountry, allowListingUrl
       if (!response.ok || response.redirected) throw new Error("Address unavailable");
       const result = await response.json();
       if (!controller.signal.aborted && typeof result.address === "string" && result.address.trim()) {
+        const unit = protectUnits && apartmentNumber(suggestion.address);
+        if (unit && apartmentNumber(result.address) !== unit) {
+          setMessage("The address service changed the unit. Check the number and choose Find property to search as entered.");
+          return;
+        }
         selectedAddress = result.address;
         onChange(result.address);
       } else if (!controller.signal.aborted) {
@@ -133,7 +143,7 @@ export function AddressAutocomplete({ country: requestedCountry, allowListingUrl
     if (!controller.signal.aborted && selectedAddress) onSelect?.(selectedAddress);
   }
 
-  const expanded = open && !disabled && suggestions.length > 0;
+  const expanded = open && !disabled && !savedMatch && suggestions.length > 0;
   return (
     <div className="relative min-w-0 flex-1">
       <div className={compact ? cn("group du-input du-input-sm min-h-12 w-full gap-3 rounded-xl bg-base-content/[0.025] px-4 shadow-none transition-colors focus-within:bg-base-100 focus-within:outline-none focus-within:ring-4 motion-reduce:transition-none", error ? "du-input-error border-error focus-within:ring-error/10" : "border-base-300/80 hover:border-base-content/25 focus-within:border-primary focus-within:ring-primary/10") : undefined}>
@@ -179,11 +189,11 @@ export function AddressAutocomplete({ country: requestedCountry, allowListingUrl
               </li>
             ))}
           </ul>
-          <div className="border-t bg-white px-4 py-2 text-right text-xs font-normal not-italic tracking-normal text-[#5e5e5e]" translate="no">Google Maps</div>
+          <div className="border-t bg-base-100 px-4 py-2 text-right text-xs font-normal not-italic tracking-normal text-base-content/75" translate="no">Google Maps</div>
         </div>
       )}
       <p id={`${id}-status`} role="status" className={message || resolving ? cn("mt-1 text-xs", compact ? "text-base-content/65" : "text-muted-foreground") : "sr-only"}>
-        {resolving ? "Completing address…" : message || (expanded ? `${suggestions.length} suggestions. Use the arrow keys and Enter to choose an address.` : "")}
+        {resolving ? "Completing address…" : savedMatch ? "Saved property found." : message || (expanded ? suggestions.length + (suggestions.length === 1 ? " suggestion." : " suggestions.") + " Use the arrow keys and Enter to choose an address." : "")}
       </p>
       {error && <p id={`${id}-error`} role="alert" className="mt-2 text-xs leading-5 text-error">{error}</p>}
     </div>

@@ -1,4 +1,5 @@
 "use client";
+import { editablePropertyText } from "@/lib/listings/newListingDraft";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -17,9 +18,9 @@ export const AppraisalPropertyStep = forwardRef<{ save: () => Promise<boolean> }
   const errorRef = useRef<HTMLParagraphElement>(null);
   const saving = useRef(false);
   const form = useForm<z.infer<typeof appraisalPropertySchema>>({ resolver: zodResolver(appraisalPropertySchema), defaultValues: {
-    property_address: listing.property_address ?? "", suburb: listing.suburb ?? "", state: listing.state ?? "", postcode: listing.postcode ?? "",
+    ...editablePropertyText(listing), suburb: listing.suburb ?? "", state: listing.state ?? "", postcode: listing.postcode ?? "",
     property_type: listing.property_type ?? "", bedrooms: listing.bedrooms ?? 0, bathrooms: listing.bathrooms ?? 0, car_spaces: listing.car_spaces ?? null,
-    listing_description: listing.listing_description ?? "", ...(listing.hero_image_url ? { hero_image_url: listing.hero_image_url } : {}),
+    ...(listing.hero_image_url ? { hero_image_url: listing.hero_image_url } : {}),
   } });
   useEffect(() => {
     if (error) {

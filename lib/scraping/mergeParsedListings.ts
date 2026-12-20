@@ -6,6 +6,8 @@ export function mergeParsedListings(base: ParsedListing, next: ParsedListing): P
   return {
     title: next.title ?? base.title,
     address: next.address ?? base.address,
+    latitude: next.latitude ?? base.latitude,
+    longitude: next.longitude ?? base.longitude,
     suburb: next.suburb ?? base.suburb,
     state: next.state ?? base.state,
     postcode: next.postcode ?? base.postcode,

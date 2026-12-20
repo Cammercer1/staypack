@@ -21,6 +21,7 @@ export function AppraisalWorkspace({ initialAppraisal, initialListing, initialJo
   const [listing, setListing] = useState(initialListing);
   const EvidenceStep = appraisal.kind === "lease" ? LeaseAppraisalDataStep : SalesAppraisalDataStep;
   const [searchRequested, setSearchRequested] = useState(false);
+  const [preparedRental, setPreparedRental] = useState(false);
   const [step, setStep] = useState<Step>(hasPublishedProposal || (initialAppraisal.document_json && initialAppraisal.document_revision === initialAppraisal.input_revision) ? "proposal" : initialJob ? "evidence" : "property");
   useEffect(() => {
     if (!takeAppraisalConfirmation(initialAppraisal.report_id, initialAppraisal.inputs_json?.listing ?? initialListing)) return;
@@ -69,7 +70,7 @@ export function AppraisalWorkspace({ initialAppraisal, initialListing, initialJo
   }, []);
   async function prepare(next?: Listing, refreshCopy = false) {
     setGenerating(true); setError("");
-    try { const result = await proposalFetch<{ appraisal: WorkspaceAppraisal }>(`/api/appraisals/${appraisal.report_id}/prepare`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expected_updated_at: next?.updated_at ?? listing.updated_at, ...(refreshCopy ? { refresh_copy: true } : {}) }) }); setAppraisal(result.appraisal); setListing(current => ({ ...current, updated_at: result.appraisal.updated_at })); openStep("proposal"); }
+    try { const result = await proposalFetch<{ appraisal: WorkspaceAppraisal }>(`/api/appraisals/${appraisal.report_id}/prepare`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expected_updated_at: next?.updated_at ?? listing.updated_at, ...(refreshCopy ? { refresh_copy: true } : {}) }) }); setAppraisal(result.appraisal); setListing(current => ({ ...current, updated_at: result.appraisal.updated_at })); setPreparedRental(appraisal.kind === "lease"); openStep("proposal"); }
     catch(cause) { setError(cause instanceof Error ? cause.message : "Unable to prepare proposal."); }
     finally { setGenerating(false); }
   }
@@ -101,7 +102,7 @@ export function AppraisalWorkspace({ initialAppraisal, initialListing, initialJo
       {step === "property" && <AppraisalPropertyStep ref={propertyStep} key={appraisal.report_id} listing={listing} appraisal={appraisal} onBusyChange={setBusy} onSaved={result => { setListing(result.listing); setAppraisal(result.appraisal); }} onContinue={() => { setSearchRequested(true); openStep("evidence"); }} />}
       {step === "evidence" && <fieldset disabled={generating || navigating} className="min-w-0"><EvidenceStep searchRequested={searchRequested} onSearchHandled={setSearchRequested} appraisalEndpoint={`/api/appraisals/${appraisal.report_id}/evidence`} onReviewProperty={() => void changeStep("property")} listing={listing} activeJob={job} onDirtyChange={setEvidenceDirty} onJobChange={setJob} onListingChange={evidenceChanged} onBusyChange={setBusy} onContinue={next => void prepare(next)} continueLabel="Review proposal" /></fieldset>}
 
-      {step === "proposal" && <ProposalWorkflow reviewAndShare ref={workflow} reportId={appraisal.report_id} stage="proposal" refreshKey={appraisal.updated_at} disabled={editingCustomer || generating || navigating} onBusyChange={setBusy} onReviewEvidence={() => void changeStep("evidence")}
+      {step === "proposal" && <ProposalWorkflow saveInitialDraft={preparedRental} reviewAndShare ref={workflow} reportId={appraisal.report_id} stage="proposal" refreshKey={appraisal.updated_at} disabled={editingCustomer || generating || navigating} onBusyChange={setBusy} onReviewEvidence={() => void changeStep("evidence")}
         customerPanel={<fieldset disabled={busy || generating || navigating} className="min-w-0"><AppraisalCustomerPanel key={appraisal.updated_at} initialAppraisal={appraisal} archived={false} layout="inline" onEditingChange={setEditingCustomer} onSaved={saved => { setAppraisal(current => ({ ...current, ...saved })); setListing(current => ({ ...current, updated_at: saved.updated_at })); }} /></fieldset>} />}
       {step === "proposal" && <details className="text-sm"><summary className="w-fit cursor-pointer py-2 text-base-content/65">More options</summary><div className="mt-2 flex flex-wrap items-center gap-3"><button type="button" className="du-btn du-btn-sm min-h-11" disabled={disabled} onClick={() => void refreshCopy()}>Refresh proposal wording</button><span className="text-base-content/65">Replace the wording using your saved estimate.</span></div></details>}
       {step === "proposal" && !disabled && <CreateAnother listingId={listing.id} sourceReportId={appraisal.report_id} />}

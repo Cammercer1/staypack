@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { addressSearch, exactAddressCandidate } from "./addressSearch";
+import { addressSearch, apartmentNumber, exactAddressCandidate, streetOnly } from "./addressSearch";
 import type { PropertyCandidate } from "./propertyLookupTypes";
 
 const row = { property_address: "78 Sample Street", suburb: "Manly", state: "NSW", postcode: "2095" };
@@ -16,6 +16,7 @@ it("checks suburb, postcode and unit number without merging neighbours", () => {
   expect(query.matches({ ...row, suburb: "East Manly" })).toBe(false);
   expect(query.matches({ ...row, postcode: "2519" })).toBe(false);
   expect(query.matches({ ...row, property_address: "6/" + row.property_address })).toBe(false);
+  expect(query.matches({ ...row, property_address: "78 Sample Street, Manly" })).toBe(true);
   expect(addressSearch("Unit 6, 78 Sample St, Manly NSW 2095").matches({ ...row, property_address: "16/78 Sample Street" })).toBe(false);
   expect(addressSearch("Unit 6, 78 Sample St, Manly NSW 2095").matches({ ...row, property_address: "6/78 Sample Street" })).toBe(true);
 });
@@ -28,4 +29,20 @@ it("only imports one exact, complete profile without a second choice", () => {
   expect(exactAddressCandidate("78 Sample", [profile])).toBeNull();
   expect(exactAddressCandidate("78 Sample Street, Manly NSW 2519", [profile])).toBeNull();
   expect(exactAddressCandidate(address, [{ ...profile, address: "6/" + address, streetAddress: "6/78 Sample Street" }])).toBeNull();
+});
+
+it("chooses one exact unit among neighbours without guessing a building, reversed unit or conflicting postcode", () => {
+  const unit = { ...profile, streetAddress: "34/68-82 Graham Road", suburb: "Highett", state: "VIC", postcode: "3190", address: "34/68-82 Graham Road, Highett VIC 3190" };
+  const building = { ...unit, streetAddress: "68-82 Graham Road" };
+  const other = { ...unit, streetAddress: "134/68-82 Graham Road" };
+  const matches = [other, building, unit];
+  expect(exactAddressCandidate("Unit 34, 68–82 Graham Rd, Highett VIC 3190", matches)).toBe(unit);
+  expect(exactAddressCandidate("68–82 Graham Rd, Highett VIC 3190", matches)).toBeNull();
+  expect(exactAddressCandidate("34/68-82 Graham Rd Highett VIC 3191", matches)).toBeNull();
+  expect(exactAddressCandidate("68/34 Graham Rd Highett VIC 3190", matches)).toBeNull();
+  expect(exactAddressCandidate(address, [profile, { ...profile, streetAddress: "79 Sample Street" }])).toBe(profile);
+  expect(apartmentNumber("Unit 907, 2-10 Greenslopes St")).toBe("907");
+  expect(apartmentNumber("G04/12 Major Street")).toBe("G04");
+  expect(apartmentNumber("16A Monmouth Street")).toBeUndefined();
+  expect(streetOnly("23/261 Sheridan St, Cairns North QLD 4870, Australia, Cairns North", "Cairns North")).toBe("23/261 Sheridan St");
 });

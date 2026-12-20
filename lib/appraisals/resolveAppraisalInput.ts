@@ -21,6 +21,8 @@ function subject(listing: Listing): ParsedListing {
     ...listing.scraped_listing_json,
     country: marketForCountry(listing.country).country,
     address: text(listing.property_address),
+    latitude: number(listing.latitude),
+    longitude: number(listing.longitude),
     suburb: text(listing.suburb),
     state: text(listing.state)?.toUpperCase(),
     postcode: text(listing.postcode),

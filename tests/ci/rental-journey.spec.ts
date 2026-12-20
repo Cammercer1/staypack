@@ -64,6 +64,32 @@ for (const kind of ["sales", "rental"]) {
         return button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
       })).toBe(true);
       const comps = page.getByRole("button", { name: /Coast Street/ });
+      if (!sales) {
+        await expect(comps).toHaveCount(6);
+        const search = page.getByRole("searchbox", { name: "Search comparables" });
+        await search.fill("27 Coast");
+        await expect(comps).toHaveCount(1);
+        await button("Selected (6)").click();
+        await expect(search).toHaveValue("");
+        await expect(comps).toHaveCount(6);
+        await button("Browse alternatives (8)").click();
+        await search.fill("27 Coast");
+        await comps.first().click();
+        const dialog = page.getByRole("dialog", { name: "Replace which rental?" });
+        await expect(dialog).toBeVisible();
+        await fits(page);
+        await dialog.getByRole("button", { name: /20 Coast Street/ }).click();
+        await expect(search).toHaveValue("27 Coast");
+        await expect(comps.first()).toHaveAttribute("aria-pressed", "true");
+        await button("Undo").click();
+        await expect(comps.first()).toHaveAttribute("aria-pressed", "false");
+        await search.clear();
+        const originalMin = await guideFields.first().inputValue();
+        await guideFields.first().fill("9000");
+        await expect(page.getByText(/Minimum must not exceed maximum/)).toBeVisible();
+        await expect(page.getByText("Guide range:", { exact: false })).toHaveCount(0);
+        await guideFields.first().fill(originalMin);
+      }
       await expect(comps).toHaveCount(8);
       await comps.last().scrollIntoViewIfNeeded();
       await expect(button("Review proposal")).toBeInViewport();
@@ -71,6 +97,7 @@ for (const kind of ["sales", "rental"]) {
       await button("Review proposal").click();
       await expect(page.getByTestId("multi-page-proposal")).toBeVisible();
       await expect(button("Publish proposal")).toBeEnabled();
+      if (!sales) await expect(calls).toContainText(/PUT .*\/proposal/);
       await expect(calls).not.toContainText("/proposal/publish");
       if (width < 1280) {
         await button("Share proposal").click();
@@ -182,7 +209,12 @@ test("saved rental reuses evidence, preserves edits, and validates the range bef
   await low.fill("1240");
   await expect(mid).toHaveValue("1310");
   await page.getByRole("button", { name: /20 Coast Street/ }).click();
+  await expect(page.getByRole("button", { name: "Selected (5)" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Browse alternatives (8)" }).click();
   await page.getByRole("button", { name: /26 Coast Street/ }).click();
+  await page.getByRole("button", { name: "Selected (6)" }).click();
+  await expect(page.getByRole("button", { name: /26 Coast Street/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /20 Coast Street/ })).toHaveCount(0);
   await page.getByRole("button", { name: "1. Confirm property" }).click();
   await page.getByRole("button", { name: "Keep editing" }).click();
   await expect(low).toHaveValue("1240");

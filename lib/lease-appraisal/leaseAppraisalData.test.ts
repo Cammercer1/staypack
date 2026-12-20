@@ -55,3 +55,34 @@ describe("applyLeaseAppraisalCompSelection", () => {
     expect(result.rentalAppraisal?.selectedCompListingIds).toHaveLength(6);
   });
 });
+
+describe("rental shortlists", () => {
+  it("keeps identifiable five-bedroom houses, including a local rent well outside the guide, without padding", () => {
+    const listing: ParsedListing = {
+      ...parsedWithRentalComps(0), address: "11 Dalmont Street", propertyType: "house", suburb: "Highett",
+      bedrooms: 5, bathrooms: 3, carSpaces: 2,
+      domainAvm: { rentalEstimate: { weeklyRent: 1850, confidence: "high" } } as ParsedListing["domainAvm"],
+      rentalComps: [590, 925, 1750, 1995, 1800, 1695].map((weeklyRent, i) => ({
+        address: i === 4 ? "Address available on request, Highett" : `${i + 1} Example Street`,
+        suburb: [2,3].includes(i) ? "Cheltenham" : "Highett", propertyType: "house",
+        bedrooms: i === 0 || i === 5 ? 4 : 5, bathrooms: i === 0 ? 1 : 3, carSpaces: 2, weeklyRent,
+      })),
+    };
+    const ids = defaultSelectedCompListingIds(listing);
+    expect(ids).toHaveLength(3);
+    expect(orderLeaseAppraisalCompPool(listing)).toHaveLength(6);
+    const result = applyLeaseAppraisalCompSelection(listing, ids);
+    expect(resolveSelectedRentalComps(result).map(c => c.weeklyRent)).toEqual([925, 1750, 1995]);
+  });
+
+  it("prioritises other units in the same building and uses proximity, size and freshness when known", () => {
+    const listing = parsedWithRentalComps(4);
+    Object.assign(listing, { latitude: -33.91, longitude: 151.24, floorAreaSqm: 85 });
+    const [stale, near, same, far] = listing.rentalComps!;
+    Object.assign(stale, { floorAreaSqm: 45, updateAgeDays: 123 });
+    Object.assign(near, { latitude: -33.911, longitude: 151.24, floorAreaSqm: 87, updateAgeDays: 2 });
+    same.address = "8/32–38 Dutruc St, Randwick";
+    Object.assign(far, { latitude: -34.12, longitude: 151.21 });
+    expect(orderLeaseAppraisalCompPool(listing).map(c => c.address)).toEqual([same, near, stale, far].map(c => c.address));
+  });
+});

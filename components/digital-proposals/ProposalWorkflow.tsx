@@ -27,9 +27,10 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
   initialWorkspace?: ProposalWorkspace; onInitialWorkspaceUsed?: () => void;
   customerPanel?: ReactNode;
   reviewAndShare?: boolean;
+  saveInitialDraft?: boolean;
   onReviewEvidence?: () => void;
   onContinue?: () => void; onBusyChange?: (busy: boolean) => void;
-}>(function ProposalWorkflow({ reportId, stage, disabled, refreshKey, initialWorkspace, onInitialWorkspaceUsed, customerPanel, reviewAndShare = false, onContinue, onReviewEvidence, onBusyChange }, ref) {
+}>(function ProposalWorkflow({ reportId, stage, disabled, refreshKey, initialWorkspace, onInitialWorkspaceUsed, customerPanel, saveInitialDraft = false, reviewAndShare = false, onContinue, onReviewEvidence, onBusyChange }, ref) {
   const paths = useAppraisalRoutes(reportId);
   const [workspace, setWorkspace] = useState<ProposalWorkspace | null>(null);
   const sourceKey = `${reportId}:${refreshKey ?? ""}`;
@@ -120,6 +121,16 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
     void load().catch(error => { if (!cancelled) setLoadError({ key: sourceKey, message: error.message }); });
     return () => { cancelled = true; };
   }, [reportId, sourceKey, reset, paths.api, saver]);
+  const initialSaveStarted = useRef(false);
+  useEffect(() => {
+    // The appraisal list requires a persisted draft as well as a current document.
+    // Only initialise on explicit preparation. Never replace existing edits or a publication.
+    if (!saveInitialDraft || initialSaveStarted.current || disabled || loadedSourceKey !== sourceKey ||
+      !workspace?.data || !workspace.assignment || workspace.draft || workspace.revision !== 0 ||
+      workspace.versions.length || workspace.needsEvidenceReview || !loaded.current) return;
+    initialSaveStarted.current = true;
+    void saver.saveOnce();
+  }, [disabled, loadedSourceKey, saveInitialDraft, saver, sourceKey, workspace]);
   const autosavePaused = busy || sharing || disabled || customising || photoPickerOpen || Boolean(saveError);
   useEffect(() => {
     if (!form.formState.isDirty || autosavePaused || savingDraft || loadedSourceKey !== sourceKey) return;

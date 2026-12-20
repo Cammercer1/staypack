@@ -31,18 +31,41 @@ export function addressSearch(query: string) {
     matches(row: SavedAddress) {
       const { property_address: name, suburb, state, postcode } = row;
       return [
-        [name], [name, suburb, state, postcode], [name, suburb, postcode], [name, state, postcode],
+        [name], [streetOnly(name ?? "", suburb), suburb, state, postcode], [name, suburb, state, postcode], [name, suburb, postcode], [name, state, postcode],
       ].some(parts => pattern.test(parts.filter(Boolean).join(" ")));
     },
   };
 }
 
+/** Compare whole addresses, including unit and locality, never just a street prefix. */
+export function exactSavedAddress(query: string, row: SavedAddress) {
+  if (!row.property_address || !row.suburb || !row.state || !row.postcode || !query.trim()) return false;
+  const address = [streetOnly(row.property_address, row.suburb), row.suburb, row.state, row.postcode].join(" ");
+  return new RegExp("^(?:" + propertyAddressSearchPattern(clean(query)) + ")$", "i").test(address);
+}
+
+/** REA sometimes supplies the locality in both the street and suburb fields. */
+export function streetOnly(address: string, suburb?: string | null) {
+  if (!suburb?.trim()) return address;
+  const escaped = suburb.trim().replace(/[.*+?^$()|[\]\\]/g, "\\$&");
+  const ending = new RegExp("[,\\s]+" + escaped + "(?:[,\\s]+(?:NSW|QLD|VIC|WA|ACT|SA|NT|TAS)(?:\\s+\\d{4})?)?(?:,?\\s+Australia)?$", "i");
+  const street = address.trim().replace(ending, "").replace(ending, "");
+  return street && /\d/.test(street) ? street : address;
+}
+
+export function apartmentNumber(address: string) {
+  const match = address.trim().match(/^(?:(?:unit|apartment|apt|flat)\.?\s+([a-z]?\d+[a-z]?)\b|([a-z]?\d+[a-z]?)\s*\/\s*\d)/i);
+  return (match?.[1] ?? match?.[2])?.toUpperCase();
+}
+
 /** A fuzzy, partial or ambiguous result must still go through the chooser. */
 export function exactAddressCandidate(query: string, candidates: PropertyCandidate[]) {
-  if (candidates.length !== 1 || candidates[0].partialMatch) return null;
-  const candidate = candidates[0];
-  if (!candidate.suburb || !candidate.state || !candidate.postcode) return null;
-  const address = [candidate.streetAddress, candidate.suburb, candidate.state, candidate.postcode].join(" ");
-  const pattern = new RegExp("^(?:" + propertyAddressSearchPattern(clean(query)) + ")$", "i");
-  return pattern.test(address) ? candidate : null;
+  const matches = candidates.filter(candidate => exactSavedAddress(query, {
+    ...candidate, property_address: candidate.streetAddress,
+  }));
+  if (matches.length !== 1 || matches[0].partialMatch) return null;
+  if (apartmentNumber(matches[0].address) !== apartmentNumber(matches[0].streetAddress)) return null;
+  // A building profile in a list of individual units isn't a confirmed home.
+  if (!apartmentNumber(query) && candidates.some(c => apartmentNumber(c.streetAddress))) return null;
+  return matches[0];
 }
