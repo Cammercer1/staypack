@@ -19,7 +19,7 @@ function roundWeeklyRent(value: number) {
   return Math.round(value / 5) * 5;
 }
 
-function median(values: number[]) {
+export function median(values: number[]) {
   const sorted = values
     .filter((value) => Number.isFinite(value) && value > 0)
     .sort((a, b) => a - b);

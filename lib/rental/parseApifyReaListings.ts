@@ -2,6 +2,7 @@ import type { ApifyReaListingRecord } from "@/lib/apify/types";
 import type { RentalComp } from "@/lib/rental/types";
 import { normalizeReaImageUrl } from "@/lib/scraping/rea/normalizeReaImageUrl";
 import { resolveReaFloorAreaSqm } from "@/lib/scraping/rea/parseReaPropertyFacts";
+import { advertisedCondition, advertisedFloorArea, australianLocation } from "./rentalPropertyFacts";
 import { streetOnly } from "@/lib/listings/addressSearch";
 
 function parseWeeklyRentFromDisplay(price?: string | null) {
@@ -68,10 +69,10 @@ export function apifyReaRecordToRentalComp(
     address,
     suburb,
     weeklyRent,
-    latitude: record.latitude,
-    longitude: record.longitude,
+    ...(street ? australianLocation(record) : undefined),
     updateAgeDays: Number.isFinite(age) && age >= 0 ? Math.floor(age) : undefined,
-    floorAreaSqm: resolveReaFloorAreaSqm(record),
+    floorAreaSqm: resolveReaFloorAreaSqm(record) ?? advertisedFloorArea(record),
+    advertisedCondition: advertisedCondition(record),
     bedrooms: record.bedrooms ?? undefined,
     bathrooms: record.bathrooms ?? undefined,
     carSpaces: record.carSpaces ?? undefined,

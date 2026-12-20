@@ -106,15 +106,18 @@ function listingAddressQuery(listing: ParsedListing) {
   return [address, ...locality].join(" ");
 }
 
-export async function fetchDomainJson(path: string, params: URLSearchParams) {
+export async function fetchDomainJson(path: string, params: URLSearchParams, signal?: AbortSignal) {
   const key = getRapidApiReaKey();
   if (!key) {
     throw new Error("RapidAPI key is not configured.");
   }
 
+  if (signal?.aborted) throw new Error("Property lookup timed out.");
   const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
   const timeout = setTimeout(
-    () => controller.abort(),
+    abort,
     positiveIntegerFromEnv("RAPIDAPI_DOMAIN_TIMEOUT_MS", DEFAULT_TIMEOUT_MS),
   );
 
@@ -144,6 +147,7 @@ export async function fetchDomainJson(path: string, params: URLSearchParams) {
     return (await response.json()) as unknown;
   } finally {
     clearTimeout(timeout);
+    signal?.removeEventListener("abort", abort);
   }
 }
 
@@ -269,6 +273,7 @@ export function normalizeDomainAvm(
   urlSlug: string,
 ): DomainAvm {
   const address = detailAddress(details);
+  const location = asObject(asObject(details.address)?.geolocation);
   const valuation = asObject(details.valuation);
   const rental = asObject(details.rentalEstimate);
   const performance = asObject(details.suburbPerformance);
@@ -289,6 +294,8 @@ export function normalizeDomainAvm(
     bedrooms: positiveNumber(details.bedrooms),
     bathrooms: positiveNumber(details.bathrooms),
     carSpaces: asNumber(details.parkingSpaces),
+    latitude: asNumber(location?.latitude),
+    longitude: asNumber(location?.longitude),
     floorAreaSqm: positiveNumber(
       details['internalArea({"unit":"SQUARE_METERS"})'],
     ),
@@ -332,6 +339,7 @@ export function normalizeDomainAvm(
 /** Fetches an exact-address Domain property profile and its AVM evidence. */
 export async function fetchDomainAvmForListing(
   listing: ParsedListing,
+  signal?: AbortSignal,
 ): Promise<DomainAvm | null> {
   if (!hasDomainAvmConfig()) return null;
 
@@ -342,6 +350,7 @@ export async function fetchDomainAvmForListing(
     await fetchDomainJson(
       "/estimates/auto-complete",
       new URLSearchParams({ query }),
+      signal,
     ),
   );
   const candidates = asArray(autocompleteResponse?.data)
@@ -362,10 +371,15 @@ export async function fetchDomainAvmForListing(
   const urlSlug = asString(candidates[0]?.urlSlug);
   if (!urlSlug) return null;
 
+  return fetchMatchedDomainProfile(listing, urlSlug, signal);
+}
+
+export async function fetchMatchedDomainProfile(listing: ParsedListing, urlSlug: string, signal?: AbortSignal) {
   const detailResponse = asObject(
     await fetchDomainJson(
       "/estimates/details",
       new URLSearchParams({ query: urlSlug }),
+      signal,
     ),
   );
   const data = asObject(detailResponse?.data);

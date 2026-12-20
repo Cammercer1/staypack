@@ -63,6 +63,7 @@ describe("Domain AVM client", () => {
               address: {
                 displayAddress: "4/12-14 Belmore Road, Randwick NSW 2031",
                 suburbName: "Randwick",
+                geolocation: { latitude: -33.91, longitude: 151.24 },
                 state: "NSW",
                 postcode: "2031",
               },
@@ -95,6 +96,7 @@ describe("Domain AVM client", () => {
       address: "4/12-14 Belmore Road, Randwick NSW 2031",
       propertyType: "Apartment",
       floorAreaSqm: 85,
+      latitude: -33.91, longitude: 151.24,
       valuation: {
         midPrice: 930_000,
         confidence: "high",

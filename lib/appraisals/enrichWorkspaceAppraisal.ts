@@ -1,5 +1,6 @@
 import { requireListingAgencyCountry } from "@/lib/property-market/requireAgencyCountry";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { enrichRentalEvidence } from "@/lib/lease-appraisal/enrichRentalEvidence";
 import { enrichParsedListingForLeaseAppraisal } from "@/lib/lease-appraisal/enrichParsedListingForLeaseAppraisal";
 import { enrichParsedListingForSalesAppraisal } from "@/lib/sales-appraisal/enrichParsedListingForSalesAppraisal";
 import { resolveAppraisalInput, assertAppraisalInput, mergeAppraisalResults } from "./resolveAppraisalInput";
@@ -25,6 +26,7 @@ export async function enrichWorkspaceAppraisal({ supabase, reportId, agencyId, k
   assertAppraisalInput(listing);
   const input = resolveAppraisalInput(listing, { applyOverrides: false });
   const result = await (kind === "lease" ? enrichParsedListingForLeaseAppraisal : enrichParsedListingForSalesAppraisal)(input, { subjectListingUrl: listing.listing_url });
+  if (kind === "lease") result.parsed = await enrichRentalEvidence(result.parsed);
   const saved = await saveWorkspaceInputs(supabase, appraisal, { ...listing, scraped_listing_json: mergeAppraisalResults(listing, kind, result.parsed) }, expected);
   return { ...result, listing: appraisalListing(property.data as Listing, saved) };
 }

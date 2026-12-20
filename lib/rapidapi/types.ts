@@ -4,8 +4,8 @@ export type RapidApiReaAddress = {
   postcode?: string | null;
   state?: string | null;
   show_address?: boolean | null;
-  latitude?: number | null;
-  longitude?: number | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
 };
 
 export type RapidApiReaFeatureValue = {

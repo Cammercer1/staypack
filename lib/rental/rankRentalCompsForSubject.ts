@@ -8,6 +8,7 @@ import { apartmentNumber, streetOnly } from "@/lib/listings/addressSearch";
 import { propertyIdentity } from "@/lib/listings/propertyIdentity";
 import type { ParsedListing } from "@/lib/types";
 import { resolveRentSubjectPropertyType } from "./resolveRentSubjectPropertyType";
+import { advertisedCondition, advertisedFloorArea, australianLocation } from "./rentalPropertyFacts";
 import type { RentalComp } from "@/lib/rental/types";
 
 export type RankRentalCompsInput = {
@@ -15,6 +16,7 @@ export type RankRentalCompsInput = {
   latitude?: number;
   longitude?: number;
   floorAreaSqm?: number;
+  advertisedCondition?: RentalComp["advertisedCondition"];
   suburb?: string;
   bedrooms?: number;
   bathrooms?: number;
@@ -40,7 +42,9 @@ export function rentalRankingInput(listing: ParsedListing): RankRentalCompsInput
   const estimate = listing.domainAvm?.rentalEstimate;
   return {
     address: listing.address, suburb: listing.suburb,
-    latitude: listing.latitude, longitude: listing.longitude, floorAreaSqm: listing.floorAreaSqm,
+    ...(australianLocation(listing) ?? australianLocation(listing.domainAvm)),
+    floorAreaSqm: listing.floorAreaSqm ?? listing.domainAvm?.floorAreaSqm ?? advertisedFloorArea(listing),
+    advertisedCondition: advertisedCondition(listing),
     bedrooms: listing.bedrooms, bathrooms: listing.bathrooms, carSpaces: listing.carSpaces,
     subjectPropertyType: resolveRentSubjectPropertyType(listing),
     targetWeeklyRent: estimate?.confidence === "high" || estimate?.confidence === "medium"
@@ -83,11 +87,14 @@ export function rentalCompSubjectScore(comp: RentalComp, input: RankRentalCompsI
   // but shouldn't hide evidence that challenges the automated estimate.
   let score = unidentifiedRental(comp) ? -100 : 0;
   const distance = rentalDistanceKm(comp, input);
-  if (sameRentalBuilding(comp, input)) score += 35;
-  if (input.suburb && normalizeSuburb(input.suburb) === normalizeSuburb(comp.suburb)) {
-    score += distance === null ? 18 : 6;
-  }
-  if (distance !== null) score += distance <= 1 ? 20 : distance <= 3 ? 12 : distance > 10 ? -25 : 0;
+  const sameBuilding = sameRentalBuilding(comp, input);
+  const sameSuburb = input.suburb && normalizeSuburb(input.suburb) === normalizeSuburb(comp.suburb);
+  const differentLayout = (input.bathrooms != null && comp.bathrooms != null && input.bathrooms !== comp.bathrooms) ||
+    (input.bedrooms != null && comp.bedrooms != null && input.bedrooms !== comp.bedrooms);
+  // Use one location signal. A nearby exact layout can beat a different unit in the building.
+  if (sameBuilding) score += differentLayout ? 22 : 45;
+  else if (distance != null) score += Math.max(-25, 23 - 5 * distance) + (sameSuburb ? 5 : 0);
+  else if (sameSuburb) score += 14;
   if (input.bedrooms != null && comp.bedrooms != null) {
     const gap = Math.abs(comp.bedrooms - input.bedrooms);
     score += gap === 0 ? 40 : gap === 1 ? 2 : -45;
@@ -101,12 +108,16 @@ export function rentalCompSubjectScore(comp: RentalComp, input: RankRentalCompsI
   }
   if (comp.floorAreaSqm && input.floorAreaSqm) {
     const gap = relativeDifference(comp.floorAreaSqm, input.floorAreaSqm);
-    score += gap <= 0.15 ? 12 : gap > 0.4 ? -15 : 0;
+    score += gap <= 0.15 ? 12 : gap > 0.4 ? -15 : gap > 0.25 ? -6 : 0;
+  }
+  if (comp.advertisedCondition && input.advertisedCondition) {
+    if (comp.advertisedCondition === input.advertisedCondition) score += 6;
+    else if ([comp.advertisedCondition, input.advertisedCondition].includes("original")) score -= 9;
   }
   if (comp.updateAgeDays != null) score += comp.updateAgeDays <= 14 ? 4 : comp.updateAgeDays > 90 ? -12 : 0;
   if (input.targetWeeklyRent && comp.weeklyRent > 0) {
     const gap = relativeDifference(comp.weeklyRent, input.targetWeeklyRent);
-    score += gap <= 0.1 ? 6 : gap > 0.35 ? -9 : 0;
+    score += gap <= 0.1 ? 3 : gap > 0.35 ? -5 : 0;
   }
 
   if (input.subjectPropertyType?.trim()) {

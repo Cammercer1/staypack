@@ -63,7 +63,7 @@ function normalizedArea(
     return area ?? undefined;
   }
   return {
-    value: area.value ?? undefined,
+    value: area.value ?? area.display ?? undefined,
     unit: area.unit ?? undefined,
   };
 }
@@ -91,9 +91,10 @@ export function rapidApiReaListingToRecord(
   const priceValue = numericPrice(listing.price_raw) ?? numericPrice(price);
   const address = listing.address ?? {};
   const features = listing.general_features ?? {};
-  const located = address.show_address !== false &&
-    typeof address.latitude === "number" && Math.abs(address.latitude) <= 90 &&
-    typeof address.longitude === "number" && Math.abs(address.longitude) <= 180;
+  const latitude = Number(String(address.latitude ?? "").trim() || NaN);
+  const longitude = Number(String(address.longitude ?? "").trim() || NaN);
+  const located = address.show_address !== false && Math.abs(latitude) <= 90 &&
+    Math.abs(longitude) <= 180 && (latitude !== 0 || longitude !== 0);
 
   return {
     source: "rapidapi_rea",
@@ -109,8 +110,8 @@ export function rapidApiReaListingToRecord(
         : nonEmpty(listing.construction_status) ?? channel,
     price,
     address: address.show_address === false ? undefined : nonEmpty(address.street),
-    latitude: located ? address.latitude ?? undefined : undefined,
-    longitude: located ? address.longitude ?? undefined : undefined,
+    latitude: located ? latitude : undefined,
+    longitude: located ? longitude : undefined,
     modifiedDate: nonEmpty(listing.modified_date),
     suburb: nonEmpty(address.suburb),
     postcode: nonEmpty(address.postcode),

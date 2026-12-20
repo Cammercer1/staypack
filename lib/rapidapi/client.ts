@@ -387,7 +387,8 @@ export async function scrapeRapidApiReaSearchUrls({
       maxItems: normalizedMaxItems,
       includeSurroundingSuburbs,
       datasetItemLimit: datasetItemLimit ?? null,
-      datasetFields: "rapidapi-rea-normalized-v1",
+      datasetFields: searchUrls.some(url => url.includes("/rent/"))
+        ? "rapidapi-rea-rent-v2" : "rapidapi-rea-normalized-v1",
     },
     loader: async () => {
       const batches = await mapWithConcurrency(

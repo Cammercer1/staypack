@@ -6,6 +6,10 @@ describe("RapidAPI REA normalization", () => {
     const address = { street: "7 Beryl Street", suburb: "Cairns North", latitude: -16.91, longitude: 145.76 };
     const listing = { channel: "rent", address, modified_date: "2026-12-14" };
     expect(rapidApiReaListingToRecord(listing)).toMatchObject({ latitude: -16.91, longitude: 145.76, modifiedDate: "2026-12-14" });
+    expect(rapidApiReaListingToRecord({
+      ...listing, address: { ...address, latitude: "-16.91", longitude: "145.76" },
+      building_size: { display: "72 m²" },
+    })).toMatchObject({ latitude: -16.91, longitude: 145.76, floorArea: { value: "72 m²" } });
     const hidden = rapidApiReaListingToRecord({ ...listing, address: { ...address, show_address: false } });
     expect([hidden.address, hidden.latitude, hidden.longitude]).toEqual([undefined, undefined, undefined]);
     expect(rapidApiReaListingToRecord({ ...listing, address: { ...address, longitude: 900 } }).latitude).toBeUndefined();
