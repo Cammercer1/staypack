@@ -4,9 +4,17 @@ import {
 } from "@/lib/rental/computeRentBand";
 import { resolveRentalCompPropertyType } from "@/lib/rental/resolveRentalCompPropertyType";
 import { MIN_RENT_COMPS_FOR_BAND } from "@/lib/rental/rentCompThresholds";
+import { apartmentNumber, streetOnly } from "@/lib/listings/addressSearch";
+import { propertyIdentity } from "@/lib/listings/propertyIdentity";
+import type { ParsedListing } from "@/lib/types";
+import { resolveRentSubjectPropertyType } from "./resolveRentSubjectPropertyType";
 import type { RentalComp } from "@/lib/rental/types";
 
 export type RankRentalCompsInput = {
+  address?: string;
+  latitude?: number;
+  longitude?: number;
+  floorAreaSqm?: number;
   suburb?: string;
   bedrooms?: number;
   bathrooms?: number;
@@ -28,68 +36,77 @@ function relativeDifference(actual: number, target: number) {
   return target > 0 ? Math.abs(actual - target) / target : Number.POSITIVE_INFINITY;
 }
 
-export function rentalCompSubjectScore(
-  comp: RentalComp,
-  input: RankRentalCompsInput,
-): number {
-  let score = 0;
-  const subjectSuburb = normalizeSuburb(input.suburb);
-  const compSuburb = normalizeSuburb(comp.suburb);
+export function rentalRankingInput(listing: ParsedListing): RankRentalCompsInput {
+  const estimate = listing.domainAvm?.rentalEstimate;
+  return {
+    address: listing.address, suburb: listing.suburb,
+    latitude: listing.latitude, longitude: listing.longitude, floorAreaSqm: listing.floorAreaSqm,
+    bedrooms: listing.bedrooms, bathrooms: listing.bathrooms, carSpaces: listing.carSpaces,
+    subjectPropertyType: resolveRentSubjectPropertyType(listing),
+    targetWeeklyRent: estimate?.confidence === "high" || estimate?.confidence === "medium"
+      ? estimate.weeklyRent : undefined,
+  };
+}
 
-  if (subjectSuburb && compSuburb === subjectSuburb) {
-    score += 100;
-  } else if (subjectSuburb && compSuburb) {
-    score -= 15;
+export function unidentifiedRental(comp: RentalComp) {
+  const address = comp.address?.trim();
+  return !address || normalizeSuburb(address.split(",")[0]) === normalizeSuburb(comp.suburb) ||
+    normalizeSuburb(address.replace(/\s+(?:NSW|QLD|VIC|WA|ACT|SA|NT|TAS)(?:\s+\d{4})?$/i, "")) === normalizeSuburb(comp.suburb) ||
+    /(?:address |location )?(?:available )?on request|withheld|undisclosed|contact agent/i.test(address);
+}
+
+function building(address: string, suburb?: string) {
+  const street = streetOnly(address, suburb).replace(/^(?:(?:unit|apt|apartment|flat)\.?\s+)?[a-z]?\d+[a-z]?\s*[,/ ]\s*/i, "");
+  return propertyIdentity({ property_address: street, suburb }).address;
+}
+
+export function sameRentalBuilding(comp: RentalComp, input: RankRentalCompsInput) {
+  const subjectUnit = apartmentNumber(input.address ?? "");
+  const unit = apartmentNumber(comp.address);
+  return Boolean(subjectUnit && unit && subjectUnit !== unit && input.suburb &&
+    normalizeSuburb(input.suburb) === normalizeSuburb(comp.suburb) &&
+    building(input.address!, input.suburb) === building(comp.address, comp.suburb));
+}
+
+// Local straight-line distance. Missing or invalid coordinates leave suburb as the location signal.
+export function rentalDistanceKm(comp: RentalComp, input: RankRentalCompsInput) {
+  const { latitude: a, longitude: b } = input;
+  const { latitude: c, longitude: d } = comp;
+  if (a == null || b == null || c == null || d == null ||
+      ![a, b, c, d].every(Number.isFinite) || Math.max(Math.abs(a), Math.abs(c)) > 90 ||
+      Math.max(Math.abs(b), Math.abs(d)) > 180 || (!a && !b) || (!c && !d)) return null;
+  return 111.2 * Math.hypot(a - c, (b - d) * Math.cos((a + c) * Math.PI / 360));
+}
+
+export function rentalCompSubjectScore(comp: RentalComp, input: RankRentalCompsInput): number {
+  // A matching bedroom count outranks a postcode boundary. Price can break close ties
+  // but shouldn't hide evidence that challenges the automated estimate.
+  let score = unidentifiedRental(comp) ? -100 : 0;
+  const distance = rentalDistanceKm(comp, input);
+  if (sameRentalBuilding(comp, input)) score += 35;
+  if (input.suburb && normalizeSuburb(input.suburb) === normalizeSuburb(comp.suburb)) {
+    score += distance === null ? 18 : 6;
   }
-
+  if (distance !== null) score += distance <= 1 ? 20 : distance <= 3 ? 12 : distance > 10 ? -25 : 0;
   if (input.bedrooms != null && comp.bedrooms != null) {
-    const diff = Math.abs(comp.bedrooms - input.bedrooms);
-    if (diff === 0) {
-      score += 10;
-    } else if (diff === 1) {
-      score += 4;
-    } else {
-      score -= 8;
-    }
+    const gap = Math.abs(comp.bedrooms - input.bedrooms);
+    score += gap === 0 ? 40 : gap === 1 ? 2 : -45;
   }
-
   if (input.bathrooms != null && comp.bathrooms != null) {
-    const diff = Math.abs(comp.bathrooms - input.bathrooms);
-    if (diff === 0) {
-      score += 6;
-    } else if (diff === 1) {
-      score += 2;
-    } else {
-      score -= 4;
-    }
+    const gap = Math.abs(comp.bathrooms - input.bathrooms);
+    score += gap === 0 ? 14 : gap <= 1 ? 3 : -18;
   }
-
   if (input.carSpaces != null && comp.carSpaces != null) {
-    const diff = Math.abs(comp.carSpaces - input.carSpaces);
-    if (diff === 0) {
-      score += 10;
-    } else if (diff === 1) {
-      score -= 2;
-    } else {
-      score -= 8;
-    }
+    score += comp.carSpaces === input.carSpaces ? 8 : -2;
   }
-
-  if (
-    input.targetWeeklyRent != null &&
-    input.targetWeeklyRent > 0 &&
-    comp.weeklyRent > 0
-  ) {
-    const diff = relativeDifference(comp.weeklyRent, input.targetWeeklyRent);
-    if (diff <= 0.05) {
-      score += 40;
-    } else if (diff <= 0.1) {
-      score += 30;
-    } else if (diff <= 0.2) {
-      score += 15;
-    } else if (diff > 0.35) {
-      score -= 35;
-    }
+  if (comp.floorAreaSqm && input.floorAreaSqm) {
+    const gap = relativeDifference(comp.floorAreaSqm, input.floorAreaSqm);
+    score += gap <= 0.15 ? 12 : gap > 0.4 ? -15 : 0;
+  }
+  if (comp.updateAgeDays != null) score += comp.updateAgeDays <= 14 ? 4 : comp.updateAgeDays > 90 ? -12 : 0;
+  if (input.targetWeeklyRent && comp.weeklyRent > 0) {
+    const gap = relativeDifference(comp.weeklyRent, input.targetWeeklyRent);
+    score += gap <= 0.1 ? 6 : gap > 0.35 ? -9 : 0;
   }
 
   if (input.subjectPropertyType?.trim()) {

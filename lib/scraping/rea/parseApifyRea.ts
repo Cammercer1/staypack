@@ -165,6 +165,8 @@ export function parseApifyReaRecord(record: ApifyReaListingRecord): ParsedListin
   const description = record.description?.trim();
   const listing: ParsedListing = {
     title: buildTitle(record, address),
+    latitude: record.latitude,
+    longitude: record.longitude,
     address,
     suburb: record.suburb?.trim(),
     state: normalizeState(record.state),

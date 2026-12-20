@@ -6,10 +6,10 @@ import { AddressAutocomplete } from "./AddressAutocomplete";
 const request = vi.fn();
 const suggestion = { placeId: "property", address: "18/8 Ascot Street, Kensington NSW", mainText: "18/8 Ascot Street", secondaryText: "Kensington NSW" };
 const reply = (data: unknown) => ({ ok: true, json: async () => data });
-function Harness({ onSelect }: { onSelect?: (address: string) => void }) {
+function Harness({ onSelect, protectUnits }: { protectUnits?: boolean; onSelect?: (address: string) => void }) {
   const [value, setValue] = useState("");
   const [resolving, setResolving] = useState(false);
-  return <><label htmlFor="address">Property address</label><AddressAutocomplete id="address" value={value} onChange={setValue} onResolvingChange={setResolving} onSelect={onSelect} /><button disabled={resolving}>Find property</button></>;
+  return <><label htmlFor="address">Property address</label><AddressAutocomplete id="address" protectUnits={protectUnits} value={value} onChange={setValue} onResolvingChange={setResolving} onSelect={onSelect} /><button disabled={resolving}>Find property</button></>;
 }
 beforeEach(() => { vi.useFakeTimers(); request.mockReset(); vi.stubGlobal("fetch", request); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -93,5 +93,24 @@ it("does not search after a pending selection is unmounted", async () => {
   fireEvent.click(screen.getByRole("option"));
   view.unmount();
   await act(async () => { finish(reply({ address: `${suggestion.address} 2033` })); });
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+it("removes building and other-unit suggestions and refuses to resolve an apartment to the building", async () => {
+  const building = "8 Ascot Street, Kensington NSW 2033";
+  request.mockResolvedValueOnce(reply({ suggestions: [
+    { ...suggestion, placeId: "other", address: "19/" + building },
+    { ...suggestion, placeId: "building", address: building },
+    suggestion,
+  ] })).mockResolvedValueOnce(reply({ address: building }));
+  const onSelect = vi.fn();
+  render(<Harness protectUnits onSelect={onSelect} />);
+  const input = screen.getByRole("combobox");
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: "18/8 Ascot" } });
+  await advance();
+  await act(async () => { fireEvent.click(screen.getByRole("option")); });
+  expect(input).toHaveProperty("value", suggestion.address);
+  expect(screen.getByText(/changed the unit/)).toBeTruthy();
   expect(onSelect).not.toHaveBeenCalled();
 });

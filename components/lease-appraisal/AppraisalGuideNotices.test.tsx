@@ -50,3 +50,22 @@ it.each(["lease", "sales"] as const)("shows the saved %s override as the source 
   expect(screen.getByText(/uses the agent’s appraisal figures/)).toBeTruthy();
   expect(screen.getByText(/Selecting comparables changes the evidence included, not your guide/)).toBeTruthy();
 });
+
+it("shows estimate age, reserving warnings for stale data and valid rent ranges", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-21T12:00:00"));
+    const listing = property();
+    listing.scraped_listing_json!.domainAvm!.rentalEstimate!.date = "2026-12-15";
+    const renderStep = () => <LeaseAppraisalDataStep listing={listing} appraisalEndpoint="/test" onListingChange={vi.fn()} onContinue={vi.fn()} />;
+    const { rerender } = render(renderStep());
+    expect(screen.getByText(/6 days ago/)).toBeTruthy();
+    expect(screen.queryByText(/Check against recent/)).toBeNull();
+    listing.scraped_listing_json!.domainAvm!.rentalEstimate!.date = "2026-01-15";
+    rerender(renderStep());
+    expect(screen.getByText(/Check against recent/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Weekly min ($)"), { target: { value: "600" } });
+    expect(screen.getByText(/Minimum must not exceed maximum/)).toBeTruthy();
+    expect(screen.queryByText(/Check against recent|The guide is below|Guide range/)).toBeNull();
+  } finally { vi.useRealTimers(); }
+});

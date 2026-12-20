@@ -29,6 +29,8 @@ export function buildScrapedListingFields(
     advertised_sale_price: existing?.advertised_sale_price !== undefined ? existing.advertised_sale_price : importedPurpose === "sale" ? normalizeAdvertisedPrice(listing.displayPrice, "sale") : null,
     advertised_weekly_rent: existing?.advertised_weekly_rent !== undefined ? existing.advertised_weekly_rent : importedPurpose === "lease" ? normalizeAdvertisedPrice(listing.displayPrice, "lease") : null,
     listing_url: listingUrl,
+    ...(listing.latitude != null && listing.longitude != null && !existing
+      ? { latitude: listing.latitude, longitude: listing.longitude } : {}),
     listing_purpose:
       existing?.listing_purpose ??
       detectListingPurpose({

@@ -1,6 +1,10 @@
 export type RentalComp = {
   usMatch?: import("@/lib/us-property/comparableTypes").UsComparableMatch;
   floorAreaSqm?: number;
+  latitude?: number;
+  longitude?: number;
+  /** Age of the last advert update at discovery, so saved ordering is stable. */
+  updateAgeDays?: number;
   address: string;
   suburb?: string;
   weeklyRent: number;

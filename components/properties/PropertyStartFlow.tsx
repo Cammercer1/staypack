@@ -1,4 +1,5 @@
 "use client";
+import { streetOnly } from "@/lib/listings/addressSearch";
 import { useId, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Search } from "lucide-react";
@@ -92,7 +93,7 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
       </section>}
     </> : <>
       <fieldset disabled={disabled} className="min-w-0 space-y-4">
-        <PropertyContext listing={listing} editLabel={appraisalKind ? "Edit for this appraisal" : undefined}
+        <PropertyContext listing={appraisalKind === "lease" ? { ...listing, property_address: streetOnly(listing.property_address ?? "", listing.suburb) } : listing} editLabel={appraisalKind ? "Edit for this appraisal" : undefined}
           onEdit={() => appraisalKind ? void proceed(listing, true) : setEditing(true)} />
         {appraisalKind && <div className="space-y-1">
           <p className="font-medium">{[listing.suburb, listing.state, listing.postcode].filter(Boolean).join(" ")}</p>

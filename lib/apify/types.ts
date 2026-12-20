@@ -16,6 +16,9 @@ export type ApifyReaListingRecord = {
   status?: string;
   price?: string;
   address?: string;
+  latitude?: number;
+  longitude?: number;
+  modifiedDate?: string;
   suburb?: string;
   postcode?: string;
   state?: string;

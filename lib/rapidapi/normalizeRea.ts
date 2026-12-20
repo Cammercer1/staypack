@@ -91,6 +91,9 @@ export function rapidApiReaListingToRecord(
   const priceValue = numericPrice(listing.price_raw) ?? numericPrice(price);
   const address = listing.address ?? {};
   const features = listing.general_features ?? {};
+  const located = address.show_address !== false &&
+    typeof address.latitude === "number" && Math.abs(address.latitude) <= 90 &&
+    typeof address.longitude === "number" && Math.abs(address.longitude) <= 180;
 
   return {
     source: "rapidapi_rea",
@@ -105,7 +108,10 @@ export function rapidApiReaListingToRecord(
         ? "sold"
         : nonEmpty(listing.construction_status) ?? channel,
     price,
-    address: nonEmpty(address.street),
+    address: address.show_address === false ? undefined : nonEmpty(address.street),
+    latitude: located ? address.latitude ?? undefined : undefined,
+    longitude: located ? address.longitude ?? undefined : undefined,
+    modifiedDate: nonEmpty(listing.modified_date),
     suburb: nonEmpty(address.suburb),
     postcode: nonEmpty(address.postcode),
     state: nonEmpty(address.state),

@@ -2,6 +2,9 @@
 import { UnsavedListingGuard } from "@/components/listings/UnsavedListingGuard";
 import { AppraisalDataToolbar } from "@/components/appraisals/AppraisalDataToolbar";
 import { AppraisalStepPanel, AppraisalStepTabs } from "@/components/appraisals/AppraisalStepTabs";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { streetOnly } from "@/lib/listings/addressSearch";
+import { differenceInCalendarDays, parseISO } from "date-fns";
 import { ComparableFilters } from "@/components/appraisals/ComparableFilters";
 import { UsComparableDetails, UsComparableSearchSummary } from "@/components/appraisals/UsComparableDetails";
 import { avmPriceSuggestion, validPriceBand } from "@/lib/listings/pricing";
@@ -23,7 +26,12 @@ import {
 import { rentalCompListingId } from "@/lib/lease-appraisal/rentalCompIds";
 import { marketForCountry, rentForPeriod, rentFromPeriod, rentRange } from "@/lib/property-market";
 import {
+  countSameSuburbComps,
   rentalCompSelectionTier,
+  rentalRankingInput,
+  rentalDistanceKm,
+  sameRentalBuilding,
+  unidentifiedRental,
 } from "@/lib/rental/rankRentalCompsForSubject";
 import { resolveRentalCompPropertyType } from "@/lib/rental/resolveRentalCompPropertyType";
 import { resolveRentSubjectPropertyType } from "@/lib/rental/resolveRentSubjectPropertyType";
@@ -101,7 +109,9 @@ export function LeaseAppraisalDataStep({
     }
   }, [error]);
   const [query, setQuery] = useState("");
-  const [selectedOnly, setSelectedOnly] = useState(false);
+  const [selectedOnly, setSelectedOnly] = useState(Boolean(appraisalEndpoint));
+  const [replacementId, setReplacementId] = useState<string | null>(null);
+  const [lastSwap, setLastSwap] = useState<string[] | null>(null);
   const [fetching, setFetching] = useState(false);
   const requestingComps = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -138,6 +148,8 @@ export function LeaseAppraisalDataStep({
       setWeeklyMax(localRent(appraisal?.weeklyMax));
       setWeeklyMid(localRent(appraisal?.weeklyMidpoint));
     }
+    setReplacementId(null);
+    setLastSwap(null);
     if (selectionEdited.current) {
       const availableIds = new Set(pool.map(rentalCompListingId));
       setSelectedIds(current => current.filter(id => availableIds.has(id)));
@@ -158,8 +170,12 @@ export function LeaseAppraisalDataStep({
       })),
     [pool, subjectPropertyType],
   );
+  const showSelected = selectedOnly && (!appraisalEndpoint || selectedIds.length > 0);
+  const replacement = compRows.find(row => row.id === replacementId);
+  const ranking = rentalRankingInput(parsed);
+  const localCount = countSameSuburbComps(pool, parsed.suburb);
   const visibleCompRows = compRows.filter(({ comp, id }) =>
-    (!selectedOnly || selectedIds.includes(id)) &&
+    (!showSelected || selectedIds.includes(id)) &&
     `${comp.address} ${comp.suburb ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const exactCompRows = visibleCompRows.filter((row) => row.tier === "exact");
@@ -169,11 +185,11 @@ export function LeaseAppraisalDataStep({
   const otherCompRows = visibleCompRows.filter((row) => row.tier === "other");
   const discovery = appraisal?.discovery;
   const guideCopy = appraisalGuideCopy("lease", listing, parsed);
-  const guideComparison = rentalGuideComparison(
-    weeklyMin.trim() ? rentFromPeriod(Number(weeklyMin), market) : null,
-    weeklyMax.trim() ? rentFromPeriod(Number(weeklyMax), market) : null,
-    compRows.filter(row => selectedIds.includes(row.id) && row.tier === "exact").map(row => row.comp.weeklyRent),
-  );
+  const selectedRents = compRows.filter(row => selectedIds.includes(row.id) && row.tier === "exact").map(row => row.comp.weeklyRent);
+  const guideMin = weeklyMin.trim() ? rentFromPeriod(Number(weeklyMin), market) : null;
+  const guideMax = weeklyMax.trim() ? rentFromPeriod(Number(weeklyMax), market) : null;
+  const guideComparison = rentalGuideComparison(guideMin, guideMax, selectedRents);
+  const outsideCount = selectedRents.filter(rent => guideMin != null && guideMax != null && (rent < guideMin || rent > guideMax)).length;
 
   const rentSummary = useMemo(() => {
     const min = Number(weeklyMin);
@@ -319,11 +335,13 @@ export function LeaseAppraisalDataStep({
       selectionEdited.current = true;
       setSelectedIds(selectedIds.filter(item => item !== id));
     } else if (selectedIds.length >= MAX_LEASE_APPRAISAL_FEATURED_COMPS) {
+      if (appraisalEndpoint) return setReplacementId(id);
       setError(`Select up to ${MAX_LEASE_APPRAISAL_FEATURED_COMPS} comparables. Remove one before choosing another.`);
     } else {
       selectionEdited.current = true;
       setSelectedIds([...selectedIds, id]);
     }
+    setLastSwap(null);
   }
 
   async function fetchComps(options?: { silent?: boolean }) {
@@ -458,13 +476,20 @@ export function LeaseAppraisalDataStep({
 
   const rentPeriod = market.rentPeriod === "month" ? "Monthly" : "Weekly";
   const currency = market.country === "US" ? "USD" : "$";
+  const age = estimate?.date ? differenceInCalendarDays(new Date(), parseISO(estimate.date)) : null;
+  const estimateDate = age != null && age >= 0
+    ? age === 0 ? "Today" : age === 1 ? "Yesterday" : age + " days ago"
+    : estimate?.date;
+  const advisory = estimate?.confidence === "low" || (age != null && age > 90);
   const estimatePanel = (
           <div className="@container/rent min-w-0 space-y-5 rounded-2xl border border-base-300 bg-base-100 p-5 sm:p-6">
             <div className="space-y-2 text-sm">
               <h3 className="text-lg font-semibold">{hasPriceOverride ? "Your" : "Suggested"} {rentPeriod.toLowerCase()} rent</h3>
-              <p className="leading-relaxed text-base-content/65">Adjust the figures if needed. Refreshing comparables keeps your saved figures.</p>
-              <p className="leading-relaxed text-base-content/65">{priceEdited.current ? "The rental guide uses your entered figures." : guideCopy.description} {appraisalEndpoint ? "Selecting rentals updates the evidence. Your figures stay the same." : "Selecting comparables changes the evidence included, not your guide."}</p>
-              {estimate && <p className="rounded-xl bg-base-200/60 px-3 py-2.5 text-xs leading-relaxed text-base-content/65">Automated estimate: {estimate.display}{estimate.date ? ` · ${estimate.date}` : ""}{estimate.confidence ? ` · ${estimate.confidence} confidence` : ""}. This may be outdated; use your local knowledge.</p>}
+              <p className="leading-relaxed text-base-content/70">{priceEdited.current ? "The rental guide uses your entered figures." : guideCopy.description} {appraisalEndpoint ? "Changing rentals keeps your figures." : "Selecting comparables changes the evidence included, not your guide."}</p>
+              {estimate && <p className="rounded-xl bg-base-200/60 px-3 py-2.5 text-xs leading-relaxed text-base-content/75">
+                Automated estimate {estimate.display}{estimateDate && <time dateTime={estimate.date}> · {estimateDate}</time>}{estimate.confidence && " · " + estimate.confidence + " confidence"}
+                {advisory && !estimateError && <span className="block font-medium">Check against recent local rentals before relying on this estimate.</span>}
+              </p>}
               {hasPriceOverride && <button type="button" className="du-btn du-btn-sm min-h-11 h-auto w-full py-2 text-wrap sm:w-auto" disabled={loading || refreshingComps} onClick={resetPrice}>Use latest suggested appraisal</button>}
             </div>
 
@@ -516,13 +541,17 @@ export function LeaseAppraisalDataStep({
               </div>
             </div>
             {appraisalEndpoint && estimateError && <p id="rental-range-error" role="alert" className="text-sm text-error">{estimateError}</p>}
-            {appraisalEndpoint && <p className="text-xs text-base-content/70">Changing the range updates the midpoint until you enter your own.</p>}
-            {rentSummary ? (
+            {appraisalEndpoint && !estimateError && <p className="text-xs text-base-content/70">Changing the range updates the midpoint until you enter your own.</p>}
+            {!estimateError && rentSummary ? (
               <p className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-base-200/60 px-4 py-3 text-sm text-base-content/65">
                 Guide range: <span className="text-lg font-semibold tabular-nums text-base-content">{rentSummary}</span>
               </p>
             ) : null}
-            {guideComparison && <p role="status" className="du-alert du-alert-warning text-left text-sm">The guide is {guideComparison} all selected matching advertised rents. Review the figures and differences between the properties before publishing.</p>}
+            {!estimateError && (guideComparison ? (
+              <p role="status" className="du-alert du-alert-warning du-alert-soft text-left text-sm">The guide is {guideComparison} all selected matching advertised rents. Check condition, size and inclusions.</p>
+            ) : selectedRents.length >= 3 && outsideCount > selectedRents.length / 2 ? (
+              <p role="status" className="du-alert du-alert-warning du-alert-soft text-left text-sm">{outsideCount} of {selectedRents.length} matching asking rents fall outside your guide. Check condition, size and inclusions.</p>
+            ) : null)}
           </div>
   );
   const comparablesPanel = (<>
@@ -579,28 +608,18 @@ export function LeaseAppraisalDataStep({
 
           {(!appraisalEndpoint || compsReady) && <div className="space-y-5 rounded-2xl border border-base-300 bg-base-100 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div><h3 className="text-lg font-semibold">Featured comparables</h3><p className="mt-1 text-sm text-base-content/65">Choose up to {MAX_LEASE_APPRAISAL_FEATURED_COMPS} to include in the proposal.</p></div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-base-content/65 sm:justify-end">
-                <p>{compRows.length} candidates found</p>
-                <p className="du-badge du-badge-sm h-auto min-h-7 py-1">
-                  {selectedIds.length} / {MAX_LEASE_APPRAISAL_FEATURED_COMPS} selected
-                </p>
-              </div>
+              <h3 className="text-lg font-semibold">Featured comparables</h3>
+              <span className="text-sm tabular-nums text-base-content/70">{selectedIds.length} of {MAX_LEASE_APPRAISAL_FEATURED_COMPS} selected</span>
             </div>
-
             <UsComparableSearchSummary search={appraisal?.usSearch} />
-            {discovery && !discovery.targetMet ? (
-              <div role="status" className="du-alert du-alert-warning block text-left text-sm">
-                <p className="font-medium">Comparable evidence is below target</p>
-                <p className="mt-1 text-warning-content/80">
-                  Found {discovery.poolCount}/{discovery.targetCount} candidates,
-                  including {discovery.sameSuburbCount}/
-                  {discovery.targetSameSuburbCount} in {listing.suburb ?? "the subject suburb"}.
-                  Review the candidates carefully or refresh before using the guide
-                  range.
-                </p>
-              </div>
-            ) : null}
+            {market.country !== "US" && pool.length > 0 && <div className="space-y-1 text-sm text-base-content/75">
+              <p>{parsed.suburb ? <>{localCount} in {parsed.suburb}{pool.length > localCount && " · " + (pool.length - localCount) + " nearby"}</> : <>{pool.length} candidates</>}</p>
+              {discovery && !discovery.targetMet && <p>Local evidence is limited. Check the nearby properties carefully.</p>}
+              {discovery && discovery.poolCount > pool.length && <details>
+                <summary className="w-fit cursor-pointer py-2 font-medium">Search details</summary>
+                Ranked {discovery.poolCount} candidates and kept {pool.length} for review.
+              </details>}
+            </div>}
 
             {compRows.some((row) => row.tier === "upper_band_unit_fallback") ? (
               <div role="status" className="du-alert du-alert-warning block text-left text-sm">
@@ -618,9 +637,16 @@ export function LeaseAppraisalDataStep({
             {compRows.length > 0 ? (
               <ComparableFilters
                 query={query}
-                onQueryChange={setQuery}
-                selectedOnly={selectedOnly}
-                onSelectedOnlyChange={setSelectedOnly}
+                rental={Boolean(appraisalEndpoint)}
+                onQueryChange={value => {
+                  if (appraisalEndpoint && value) setSelectedOnly(false);
+                  setQuery(value);
+                }}
+                selectedOnly={showSelected}
+                onSelectedOnlyChange={value => {
+                  if (appraisalEndpoint) setQuery("");
+                  setSelectedOnly(value);
+                }}
                 totalCount={compRows.length}
                 selectedCount={selectedIds.length}
                 visibleCount={visibleCompRows.length}
@@ -634,7 +660,7 @@ export function LeaseAppraisalDataStep({
             )}
             {compRows.length > 0 && (visibleCompRows.length === 0 ? (
               <p role="status" className="rounded-xl border border-dashed border-base-300 bg-base-200/30 p-6 text-center text-sm leading-relaxed text-base-content/65">
-                No comparables match this view. Clear the search or choose All to see more.
+                No comparables match this view. Clear the search or browse all comparables.
               </p>
             ) : (
               <div className="space-y-6">
@@ -662,18 +688,28 @@ export function LeaseAppraisalDataStep({
                 ].map((group) =>
                   group.rows.length > 0 ? (
                     <section key={group.key} className="space-y-3">
-                      <div>
+                      {group.key !== "exact" && <div>
                         <p className="text-sm font-medium">{group.title}</p>
                         <p className="text-xs text-base-content/65">
                           {group.description}
                         </p>
-                      </div>
-                      <ul className={appraisalEndpoint ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2" : "grid gap-3 md:grid-cols-2"}>
+                      </div>}
+                      <ul className="grid gap-2">
                         {group.rows.map(({ comp, id, tier }) => {
                           const selected = selectedIds.includes(id);
                           const propertyType = formatPropertyType(
                             resolveRentalCompPropertyType(comp),
                           );
+                          const distance = rentalDistanceKm(comp, ranking);
+                          const sameBeds = comp.bedrooms != null && comp.bedrooms === ranking.bedrooms;
+                          const sameBaths = comp.bathrooms != null && comp.bathrooms === ranking.bathrooms;
+                          const roomMatch = sameBeds && sameBaths ? "Matching beds and baths" : sameBeds ? "Matching bedrooms" : null;
+                          const reason = unidentifiedRental(comp) ? "Address unavailable · verify"
+                            : sameRentalBuilding(comp, ranking) ? "Same building"
+                            : [roomMatch,
+                              distance != null && (distance < 0.1 ? "Within 100 m" : distance.toFixed(1) + " km away"),
+                              comp.floorAreaSqm && market.country !== "US" && comp.floorAreaSqm + " m²",
+                            ].filter(Boolean).join(" · ");
                           return (
                             <li key={id}>
                               <button
@@ -687,56 +723,29 @@ export function LeaseAppraisalDataStep({
                                     : "border-base-300 bg-base-100 hover:border-primary/40 hover:bg-base-200/30",
                                 )}
                               >
-                                <div className="du-card-body grid w-full min-w-0 grid-cols-[4rem_minmax(0,1fr)] gap-3 p-3 sm:grid-cols-[5rem_minmax(0,1fr)] sm:p-4">
-                                <div className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-base-200 text-base-content/35 sm:size-20">
-                                  {comp.imageUrl ? (
-                                    <Image
-                                      src={comp.imageUrl}
-                                      alt=""
-                                      fill
-                                      className="object-cover"
-                                      sizes="80px"
-                                      unoptimized
-                                    />
-                                  ) : <House size={24} aria-hidden="true" />}
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="du-badge du-badge-sm du-badge-ghost h-auto min-h-5 py-0.5 text-[10px]">
-                                      {propertyType}
-                                    </span>
-                                    {tier !== "exact" ? (
-                                      <span
-                                        className="du-badge du-badge-sm du-badge-warning h-auto min-h-5 whitespace-normal py-0.5 text-[10px]"
-                                      >
-                                        {tier === "upper_band_unit_fallback"
-                                          ? "Secondary fallback"
-                                          : "Nearby fallback"}
-                                      </span>
-                                    ) : (
-                                      <span className="du-badge du-badge-sm du-badge-outline h-auto min-h-5 py-0.5 text-[10px]">
-                                        Exact type
-                                      </span>
-                                    )}
+                                <div className="du-card-body grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-3 sm:grid-cols-[4rem_minmax(0,1fr)_auto]">
+                                  <div className="relative hidden size-16 items-center justify-center overflow-hidden rounded-lg bg-base-200 text-base-content/50 sm:flex">
+                                    {comp.imageUrl ? <Image src={comp.imageUrl} alt="" fill className="object-cover" sizes="64px" loading={id === visibleCompRows[0]?.id ? "eager" : "lazy"} unoptimized /> : <House size={24} aria-hidden="true" />}
                                   </div>
-                                  <p className="mt-2 break-words text-sm font-medium leading-snug">
-                                    {comp.address}
-                                  </p>
-                                  <p className="mt-2 text-base font-semibold tabular-nums">
-                                    {rentRange(comp.weeklyRent, comp.weeklyRent, market)}
-                                  </p>
-                                  <p className="mt-0.5 text-xs text-base-content/65">
-                                    {comp.bedrooms ?? "?"} bed · {comp.bathrooms ?? "?"} bath · {comp.carSpaces ?? "?"} car
-                                    {comp.suburb ? ` · ${comp.suburb}` : ""}
-                                  </p>
-                                  <UsComparableDetails match={comp.usMatch} floorAreaSqm={comp.floorAreaSqm} />
-                                </div>
-                                <span className="col-span-2 flex items-center justify-between gap-3 border-t border-base-300/70 pt-2.5 text-xs font-medium">
-                                  <span className={selected ? "text-primary" : "text-base-content/65"}>{selected ? "Included in report" : "Select comparable"}</span>
-                                  <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full", selected ? "bg-primary text-primary-content" : "border border-base-300 bg-base-100 text-base-content/55")}>
+                                  <div className="min-w-0 space-y-1">
+                                    <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm font-semibold">
+                                      <span className="min-w-0 break-words">{streetOnly(comp.address, comp.suburb)}</span>
+                                      <span className="tabular-nums">{rentRange(comp.weeklyRent, comp.weeklyRent, market)}</span>
+                                    </div>
+                                    <p className="text-xs text-base-content/75">
+                                      {comp.suburb && comp.suburb !== comp.address && comp.suburb + " · "}{propertyType}
+                                      {comp.bedrooms != null && " · " + comp.bedrooms + " bed"}
+                                      {comp.bathrooms != null && " · " + comp.bathrooms + " bath"}
+                                      {comp.carSpaces != null && " · " + comp.carSpaces + " car"}
+                                    </p>
+                                    {tier !== "exact" && <p className="text-xs font-medium">{tier === "upper_band_unit_fallback" ? "Secondary fallback" : "Nearby fallback"}</p>}
+                                    {reason && market.country !== "US" && <p className="text-xs font-medium text-base-content/80">{reason}</p>}
+                                    <UsComparableDetails match={comp.usMatch} floorAreaSqm={comp.floorAreaSqm} />
+                                  </div>
+                                  <span className={cn("flex size-6 items-center justify-center rounded-full", selected ? "bg-primary text-primary-content" : "border border-base-300 bg-base-100 text-base-content/70")}>
                                     {selected ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+                                    <span className="sr-only">{selected ? "Included in report" : "Select comparable"}</span>
                                   </span>
-                                </span>
                                 </div>
                               </button>
                             </li>
@@ -753,6 +762,27 @@ export function LeaseAppraisalDataStep({
 
   return (
     <div data-theme="staypack-workspace" className="space-y-5 text-base-content">
+      <Dialog open={Boolean(replacement)} onOpenChange={open => { if (!open) setReplacementId(null); }}>
+        <DialogContent data-theme="staypack-workspace" className="max-h-[90dvh] overflow-y-auto bg-base-100 text-base-content sm:max-w-lg">
+          <DialogTitle className="pr-8">Replace which rental?</DialogTitle>
+          <DialogDescription className="break-words text-base-content/75">Select a rental to replace with {replacement?.comp.address}. Your rent guide will stay the same.</DialogDescription>
+          <div className="space-y-2">
+            {compRows.filter(row => selectedIds.includes(row.id)).map(({ id, comp }) => (
+              <button type="button" key={id} className="du-btn du-btn-outline h-auto min-h-12 w-full flex-wrap justify-between py-2 text-left" onClick={() => {
+                if (!replacement) return;
+                selectionEdited.current = true;
+                setLastSwap(selectedIds);
+                setSelectedIds(selectedIds.map(current => current === id ? replacement.id : current));
+                setReplacementId(null);
+              }}>
+                <span className="min-w-0 break-words text-wrap">{comp.address}</span>
+                <span className="tabular-nums">{rentRange(comp.weeklyRent, comp.weeklyRent, market)}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" className="du-btn du-btn-ghost min-h-11" onClick={() => setReplacementId(null)}>Cancel</button>
+        </DialogContent>
+      </Dialog>
       {appraisalEndpoint && <UnsavedListingGuard dirty={evidenceDirty} description="Your estimate and comparable changes are unsaved." />}
       {!appraisalEndpoint && <AppraisalDataToolbar
         summary={rentSummary}
@@ -794,7 +824,13 @@ export function LeaseAppraisalDataStep({
       {appraisalEndpoint && !refreshNeeded && <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border border-base-300 bg-base-100 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-5px_20px_#00000008]">
         <div aria-live="polite" className="flex w-full flex-wrap items-center justify-between gap-2 text-sm sm:w-auto sm:gap-4">
           <strong className="tabular-nums">{estimateError ? "Check the rent range" : rentSummary ?? "Review rent"}</strong>
-          <span className="text-xs text-base-content/70">{selectedIds.length ? selectedIds.length + " selected" : "Select at least one rental"}</span>
+          {lastSwap ? <span className="flex items-center gap-2 text-xs">
+            Rental replaced
+            <button type="button" disabled={loading || jobProcessing} className="du-btn du-btn-sm min-h-11" onClick={() => {
+              setSelectedIds(lastSwap);
+              setLastSwap(null);
+            }}>Undo</button>
+          </span> : <span className="text-xs text-base-content/70">{selectedIds.length ? selectedIds.length + " selected" : "Select at least one rental"}</span>}
         </div>
         <button type="button" className="du-btn du-btn-primary min-h-12 w-full sm:w-auto"
           disabled={loading || jobProcessing || (!canContinue && !estimateError)}

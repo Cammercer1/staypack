@@ -1,7 +1,8 @@
 import { rentalCompListingId } from "@/lib/lease-appraisal/rentalCompIds";
-import { resolveRentSubjectPropertyType } from "@/lib/rental/resolveRentSubjectPropertyType";
 import {
   buildRentalCompSelectionPool,
+  rentalRankingInput,
+  unidentifiedRental,
 } from "@/lib/rental/rankRentalCompsForSubject";
 import type { ParsedListing } from "@/lib/types";
 import { marketForCountry } from "@/lib/property-market";
@@ -53,27 +54,23 @@ export function defaultSelectedCompListingIds(
   parsed: ParsedListing,
 ): string[] {
   const ordered = orderLeaseAppraisalCompPool(parsed);
-  return ordered
-    .slice(0, MAX_LEASE_APPRAISAL_FEATURED_COMPS)
-    .map((comp, index) => rentalCompListingId(comp, index));
+  return suggestedRentals(parsed, ordered).map(comp => rentalCompListingId(comp, ordered.indexOf(comp)));
+}
+
+function suggestedRentals(parsed: ParsedListing, ordered: NonNullable<ParsedListing["rentalComps"]>) {
+  if (marketForCountry(parsed.country).country === "US") return ordered.slice(0, MAX_LEASE_APPRAISAL_FEATURED_COMPS);
+  // Keep alternatives searchable, but don't pad a shortlist with anonymous or materially different homes.
+  const suitable = ordered.filter(comp => !unidentifiedRental(comp) &&
+    (comp.bedrooms == null || parsed.bedrooms == null || Math.abs(comp.bedrooms - parsed.bedrooms) <= 1) &&
+    (comp.bathrooms == null || parsed.bathrooms == null || Math.abs(comp.bathrooms - parsed.bathrooms) <= 1));
+  const matching = suitable.filter(comp => parsed.bedrooms != null && comp.bedrooms === parsed.bedrooms);
+  return (matching.length >= 3 ? matching : suitable).slice(0, MAX_LEASE_APPRAISAL_FEATURED_COMPS);
 }
 
 export function orderLeaseAppraisalCompPool(parsed: ParsedListing) {
   const pool = mergeRentalComps([], parsed.rentalComps ?? []);
   if (marketForCountry(parsed.country).country === "US" && pool.some((comp) => comp.usMatch)) return orderUsComparablePool(pool);
-  const subjectPropertyType = resolveRentSubjectPropertyType(parsed);
-  return buildRentalCompSelectionPool(pool, {
-    suburb: parsed.suburb,
-    bedrooms: parsed.bedrooms ?? undefined,
-    bathrooms: parsed.bathrooms ?? undefined,
-    carSpaces: parsed.carSpaces ?? undefined,
-    targetWeeklyRent:
-      parsed.domainAvm?.rentalEstimate?.confidence === "high" ||
-      parsed.domainAvm?.rentalEstimate?.confidence === "medium"
-        ? parsed.domainAvm.rentalEstimate.weeklyRent
-        : undefined,
-    subjectPropertyType,
-  });
+  return buildRentalCompSelectionPool(pool, rentalRankingInput(parsed));
 }
 
 export function fillLeaseAppraisalCompSelection(
@@ -103,7 +100,7 @@ export function resolveSelectedRentalComps(parsed: ParsedListing) {
   const selectedIds = parsed.rentalAppraisal?.selectedCompListingIds;
 
   if (!selectedIds?.length) {
-    return pool.slice(0, MAX_LEASE_APPRAISAL_FEATURED_COMPS);
+    return suggestedRentals(parsed, pool);
   }
 
   const byId = buildRentalCompIdLookup(parsed);
@@ -121,7 +118,7 @@ export function resolveSelectedRentalComps(parsed: ParsedListing) {
 
   return ordered.length > 0
     ? ordered
-    : pool.slice(0, MAX_LEASE_APPRAISAL_FEATURED_COMPS);
+    : suggestedRentals(parsed, pool);
 }
 
 export function applyLeaseAppraisalRentOverrides(

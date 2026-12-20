@@ -175,6 +175,7 @@ it.each(["lease", "sales"] as const)("%s: a failed evidence save keeps figures a
   const value = kind === "lease" ? "1250" : "2450000";
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
   fireEvent.click(screen.getByRole("button", { name: /20 Coast Street/ }));
+  if (kind === "lease") fireEvent.click(screen.getByRole("button", { name: /Browse alternatives/ }));
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Review proposal" })); });
   expect(screen.getByText("Unable to save evidence").getAttribute("role")).toBe("alert");
   expect(screen.getByRole("button", { name: "3. Check proposal" }).matches(":disabled")).toBe(false);

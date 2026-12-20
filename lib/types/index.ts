@@ -80,6 +80,8 @@ export type ListingImageMeta = {
 export type ListingImageMetaMap = Record<string, ListingImageMeta>;
 
 export type ParsedListing = {
+  latitude?: number;
+  longitude?: number;
   country?: string;
   usProperty?: import("@/lib/us-property/schema").UsProperty;
   /** Subject inputs used to generate each appraisal; absent on legacy evidence. */
@@ -145,20 +147,9 @@ export type ParsedListing = {
     positioning?: LtrAppraisalPositioning;
   };
   /** Featured rental comps (e.g. from REA rent discover). */
-  rentalComps?: {
-    usMatch?: import("@/lib/us-property/comparableTypes").UsComparableMatch;
-    floorAreaSqm?: number;
-    address: string;
-    suburb?: string;
-    weeklyRent: number;
-    bedrooms?: number;
-    bathrooms?: number;
-    carSpaces?: number;
-    propertyType?: string;
-    imageUrl?: string;
-    listingUrl?: string;
+  rentalComps?: (import("@/lib/rental/types").RentalComp & {
     provider?: "rea" | "domain_avm" | "zillow";
-  }[];
+  })[];
   /** PropRadar suburb medians / demographics for lease appraisal. */
   ltrSuburbMarket?: LtrSuburbMarketJson;
   /** Async rental comp enrichment status for lease appraisal UI polling. */

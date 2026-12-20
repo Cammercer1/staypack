@@ -1,3 +1,4 @@
+import { streetOnly } from "./addressSearch";
 import { countryName, marketForCountry } from "@/lib/property-market";
 import { resolveAdvertisedPrice, rentPriceForInput, rentPriceFromInput } from "./pricing";
 import { z } from "zod";
@@ -44,10 +45,25 @@ export const appraisalListingFormSchema = newListingFormSchema.superRefine((valu
 });
 export type NewListingValues = z.infer<typeof newListingFormSchema>;
 
+/** Clean only editable text. Keep the provider payload untouched for future imports. */
+export function editablePropertyText(listing: Listing) {
+  const address = listing.property_address ?? "";
+  const description = listing.listing_description ?? "";
+  const imported = listing.scraped_listing_json;
+  return {
+    property_address: marketForCountry(listing.country).country === "AU" ? streetOnly(address, listing.suburb) : address,
+    listing_description: imported && (imported.description === description || imported.propertyLookup?.source === "url")
+      ? description.replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>\s*<p>/gi, "\n\n")
+        .replace(/<\/?(?:p|strong|em|b|i)>/gi, "").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&")
+        .replace(/\n{3,}/g, "\n\n").trim()
+      : description,
+  };
+}
+
 export function valuesFromListing(listing: Listing): NewListingValues {
   return {
     country: marketForCountry(listing.country).country,
-    property_address: listing.property_address ?? "",
+    ...editablePropertyText(listing),
     suburb: listing.suburb ?? "",
     state: listing.state ?? "",
     postcode: listing.postcode ?? "",
@@ -56,7 +72,6 @@ export function valuesFromListing(listing: Listing): NewListingValues {
     bathrooms: listing.bathrooms?.toString() ?? "",
     car_spaces: listing.car_spaces?.toString() ?? "",
     listing_title: listing.listing_title ?? "",
-    listing_description: listing.listing_description ?? "",
     advertised_sale_price: resolveAdvertisedPrice(listing, "sale") ?? "",
     advertised_weekly_rent: rentPriceForInput(resolveAdvertisedPrice(listing, "lease"), listing.country),
     bond: listing.bond ?? "",
@@ -71,9 +86,10 @@ export function newListingPayload(
   const rent = rentPriceFromInput(values.advertised_weekly_rent, values.country);
   const nullable = (value: string) => value.trim() || null;
   const count = (value: string) => (value.trim() ? Number(value) : null);
+  const original = { ...draft, ...editablePropertyText(draft) };
   const addressChanged = (
     ["property_address", "suburb", "state", "postcode"] as const
-  ).some((key) => values[key].trim() !== (draft[key] ?? "").trim());
+  ).some((key) => values[key].trim() !== (original[key] ?? "").trim());
   return {
     ...values,
     // Retain the imported listing context; users choose their document type later.

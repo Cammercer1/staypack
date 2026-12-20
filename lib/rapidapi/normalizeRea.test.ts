@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { rapidApiReaListingToRecord } from "@/lib/rapidapi/normalizeRea";
 
 describe("RapidAPI REA normalization", () => {
+  it("keeps usable coordinates together and respects a withheld rental address", () => {
+    const address = { street: "7 Beryl Street", suburb: "Cairns North", latitude: -16.91, longitude: 145.76 };
+    const listing = { channel: "rent", address, modified_date: "2026-12-14" };
+    expect(rapidApiReaListingToRecord(listing)).toMatchObject({ latitude: -16.91, longitude: 145.76, modifiedDate: "2026-12-14" });
+    const hidden = rapidApiReaListingToRecord({ ...listing, address: { ...address, show_address: false } });
+    expect([hidden.address, hidden.latitude, hidden.longitude]).toEqual([undefined, undefined, undefined]);
+    expect(rapidApiReaListingToRecord({ ...listing, address: { ...address, longitude: 900 } }).latitude).toBeUndefined();
+  });
   it("normalizes a rich detail record into the existing REA contract", () => {
     const record = rapidApiReaListingToRecord({
       listing_id: "151654876",

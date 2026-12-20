@@ -1,6 +1,8 @@
 import type { ApifyReaListingRecord } from "@/lib/apify/types";
 import type { RentalComp } from "@/lib/rental/types";
 import { normalizeReaImageUrl } from "@/lib/scraping/rea/normalizeReaImageUrl";
+import { resolveReaFloorAreaSqm } from "@/lib/scraping/rea/parseReaPropertyFacts";
+import { streetOnly } from "@/lib/listings/addressSearch";
 
 function parseWeeklyRentFromDisplay(price?: string | null) {
   if (!price?.trim()) {
@@ -56,7 +58,8 @@ export function apifyReaRecordToRentalComp(
     return null;
   }
 
-  const address = street && suburb ? `${street}, ${suburb}` : street ?? suburb ?? "";
+  const address = street && suburb ? `${streetOnly(street, suburb)}, ${suburb}` : street ?? suburb ?? "";
+  const age = (Date.now() - Date.parse(record.modifiedDate ?? "")) / 86_400_000;
   const rawImage = record.images?.find(
     (url) => typeof url === "string" && url.startsWith("http"),
   );
@@ -65,6 +68,10 @@ export function apifyReaRecordToRentalComp(
     address,
     suburb,
     weeklyRent,
+    latitude: record.latitude,
+    longitude: record.longitude,
+    updateAgeDays: Number.isFinite(age) && age >= 0 ? Math.floor(age) : undefined,
+    floorAreaSqm: resolveReaFloorAreaSqm(record),
     bedrooms: record.bedrooms ?? undefined,
     bathrooms: record.bathrooms ?? undefined,
     carSpaces: record.carSpaces ?? undefined,
