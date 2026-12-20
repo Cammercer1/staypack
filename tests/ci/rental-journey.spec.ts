@@ -209,7 +209,12 @@ test("saved rental reuses evidence, preserves edits, and validates the range bef
   await low.fill("1240");
   await expect(mid).toHaveValue("1310");
   await page.getByRole("button", { name: /20 Coast Street/ }).click();
+  await expect(page.getByRole("button", { name: "Selected (5)" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Browse alternatives (8)" }).click();
   await page.getByRole("button", { name: /26 Coast Street/ }).click();
+  await page.getByRole("button", { name: "Selected (6)" }).click();
+  await expect(page.getByRole("button", { name: /26 Coast Street/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /20 Coast Street/ })).toHaveCount(0);
   await page.getByRole("button", { name: "1. Confirm property" }).click();
   await page.getByRole("button", { name: "Keep editing" }).click();
   await expect(low).toHaveValue("1240");
