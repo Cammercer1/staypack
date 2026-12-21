@@ -26,6 +26,25 @@ it("treats untouched monthly rental figures as saved and clears dirty state when
   expect(onDirtyChange).toHaveBeenLastCalledWith(false);
 });
 
+it.each([true, false])("saves only net rental changes after an invalid edit (reverted = %s)", async reverted => {
+  const { listing } = createLintRegressionFixtures();
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ listing }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<LeaseAppraisalDataStep appraisalEndpoint="/api/appraisals/test/evidence" listing={listing} onListingChange={vi.fn()} onContinue={vi.fn()} />);
+  const minimum = screen.getByLabelText("Weekly min ($)");
+  fireEvent.change(minimum, { target: { value: "1415" } });
+  fireEvent.change(minimum, { target: { value: "1210" } });
+  if (reverted) fireEvent.change(minimum, { target: { value: "1200.00" } });
+  expect(Boolean(screen.queryByText(/guide uses your entered figures/))).toBe(!reverted);
+  fireEvent.click(screen.getByRole("button", { name: /20 Coast Street/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Review proposal" }));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+  const body = JSON.parse(fetcher.mock.calls[0][1].body);
+  expect(body.selected_comp_listing_ids).toHaveLength(5);
+  if (reverted) expect(Object.keys(body).filter(key => key.startsWith("weekly_"))).toEqual([]);
+  else expect(body).toMatchObject({ weekly_min: 1210, weekly_max: 1400, weekly_midpoint: 1305 });
+});
+
 for (const kind of ["lease", "sales"] as const) {
   const Component = kind === "lease" ? LeaseAppraisalDataStep : SalesAppraisalDataStep;
   it(`${kind}: failed resets stay visible and retain the current figures`, async () => {

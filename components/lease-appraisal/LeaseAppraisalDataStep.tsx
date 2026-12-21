@@ -29,10 +29,9 @@ import {
   countSameSuburbComps,
   rentalCompSelectionTier,
   rentalRankingInput,
-  rentalDistanceKm,
-  sameRentalBuilding,
-  unidentifiedRental,
 } from "@/lib/rental/rankRentalCompsForSubject";
+import { median } from "@/lib/domain-avm/appraisalEvidence";
+import { rentalEvidenceSummary, rentalFactsLabel } from "@/lib/lease-appraisal/rentalEvidenceSummary";
 import { resolveRentalCompPropertyType } from "@/lib/rental/resolveRentalCompPropertyType";
 import { resolveRentSubjectPropertyType } from "@/lib/rental/resolveRentSubjectPropertyType";
 import { cn } from "@/lib/utils";
@@ -41,6 +40,10 @@ import type { LeaseAppraisalJob, Listing } from "@/lib/types";
 import type { AppraisalStepHandle, AppraisalStepSaveResult } from "@/components/appraisals/appraisalStepHandle";
 
 const POLL_INTERVAL_MS = 2000;
+
+function enteredAmount(value: string) {
+  return value.trim() ? Number(value) : null;
+}
 
 type Props = {
   ref?: Ref<AppraisalStepHandle>;
@@ -95,7 +98,7 @@ export function LeaseAppraisalDataStep({
     activeJob?.status === "pending" || activeJob?.status === "processing";
   const jobFailed = activeJob?.status === "failed";
 
-  const priceEdited = useRef(false);
+  const priceEdited = useRef(false); // Protect in-progress input during polling only.
   const selectionEdited = useRef(false);
   const estimate = avmPriceSuggestion(listing, "lease");
   const hasPriceOverride = Boolean(listing.appraisal_overrides_json?.lease);
@@ -137,7 +140,11 @@ export function LeaseAppraisalDataStep({
     return [];
   });
 
-  const evidenceDirty = weeklyMin !== localRent(appraisal?.weeklyMin) || weeklyMax !== localRent(appraisal?.weeklyMax) || weeklyMid !== localRent(appraisal?.weeklyMidpoint)
+  const enteredAmounts = [weeklyMin, weeklyMax, weeklyMid].map(enteredAmount);
+  const savedAmounts = [appraisal?.weeklyMin, appraisal?.weeklyMax, appraisal?.weeklyMidpoint].map(localRent);
+  const changed = (amounts: (number | null)[]) => savedAmounts.some((saved, index) => enteredAmount(saved) !== amounts[index]);
+  const priceChanged = changed(enteredAmounts);
+  const evidenceDirty = priceChanged
     || JSON.stringify(selectedIds) !== JSON.stringify(appraisal?.selectedCompListingIds?.length ? canonicalRentalCompSelection(parsed, appraisal.selectedCompListingIds) : defaultSelectedCompListingIds(parsed));
   useEffect(() => { onDirtyChange?.(evidenceDirty); }, [evidenceDirty, onDirtyChange]);
 
@@ -186,6 +193,8 @@ export function LeaseAppraisalDataStep({
   const discovery = appraisal?.discovery;
   const guideCopy = appraisalGuideCopy("lease", listing, parsed);
   const selectedRents = compRows.filter(row => selectedIds.includes(row.id) && row.tier === "exact").map(row => row.comp.weeklyRent);
+  const selectedMedian = market.country === "AU" && selectedRents.length >= 4 ? median(selectedRents) : null;
+  const subjectFacts = rentalFactsLabel(ranking);
   const guideMin = weeklyMin.trim() ? rentFromPeriod(Number(weeklyMin), market) : null;
   const guideMax = weeklyMax.trim() ? rentFromPeriod(Number(weeklyMax), market) : null;
   const guideComparison = rentalGuideComparison(guideMin, guideMax, selectedRents);
@@ -210,7 +219,6 @@ export function LeaseAppraisalDataStep({
   const noCompsFound = activeJob?.status === "completed" && !compsReady && !staleEvidence && !inputError;
   const initialCompsProcessing = jobProcessing && !compsReady;
   const refreshingComps = jobProcessing && compsReady;
-  const enteredAmounts = [weeklyMin, weeklyMax, weeklyMid].map(value => value.trim() ? Number(value) : null);
   const missingGuide = appraisalEndpoint && enteredAmounts[2] == null && (enteredAmounts[0] == null || enteredAmounts[1] == null);
   const estimateError = missingGuide ? "Enter a rent range or a midpoint before reviewing the proposal."
     : enteredAmounts.some(value => value != null && (!Number.isFinite(value) || value <= 0))
@@ -227,14 +235,23 @@ export function LeaseAppraisalDataStep({
 
   const manualMidpoint = useRef(hasPriceOverride && appraisal?.weeklyMidpoint != null);
   function editBound(bound: "min" | "max", value: string) {
-    priceEdited.current = true;
     if (bound === "min") setWeeklyMin(value);
     else setWeeklyMax(value);
-    const low = Number(bound === "min" ? value : weeklyMin);
-    const high = Number(bound === "max" ? value : weeklyMax);
-    if (appraisalEndpoint && !manualMidpoint.current && low > 0 && high >= low) {
-      setWeeklyMid(String(Math.round((low + high) / 2)));
+    const low = enteredAmount(bound === "min" ? value : weeklyMin);
+    const high = enteredAmount(bound === "max" ? value : weeklyMax);
+    let mid = weeklyMid;
+    if (appraisalEndpoint && !manualMidpoint.current && low != null && high != null && low > 0 && high >= low) {
+      // Restoring the bounds must also restore non-centred and rounded suggestions.
+      const restored = low === enteredAmount(savedAmounts[0]) && high === enteredAmount(savedAmounts[1]);
+      mid = restored ? savedAmounts[2] : String(Math.round((low + high) / 2));
+      setWeeklyMid(mid);
     }
+    priceEdited.current = changed([low, high, enteredAmount(mid)]);
+  }
+  function editMidpoint(value: string) {
+    priceEdited.current = changed([enteredAmounts[0], enteredAmounts[1], enteredAmount(value)]);
+    manualMidpoint.current = Boolean(value) && (priceEdited.current || hasPriceOverride);
+    setWeeklyMid(value);
   }
   const invalidField = enteredAmounts.findIndex(amount => amount != null && (!Number.isFinite(amount) || amount <= 0));
   const invalidId = invalidField >= 0 ? ["weekly-min", "weekly-max", "weekly-mid"][invalidField]
@@ -435,7 +452,7 @@ export function LeaseAppraisalDataStep({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             ...(appraisalEndpoint ? { expected_updated_at: listing.updated_at } : {}),
-            ...(priceEdited.current ? {
+            ...(priceChanged ? {
               weekly_min: (weeklyMin.trim() ? rentFromPeriod(Number(weeklyMin), market) : null),
               weekly_max: (weeklyMax.trim() ? rentFromPeriod(Number(weeklyMax), market) : null),
               weekly_midpoint: (weeklyMid.trim() ? rentFromPeriod(Number(weeklyMid), market) : null),
@@ -485,7 +502,7 @@ export function LeaseAppraisalDataStep({
           <div className="@container/rent min-w-0 space-y-5 rounded-2xl border border-base-300 bg-base-100 p-5 sm:p-6">
             <div className="space-y-2 text-sm">
               <h3 className="text-lg font-semibold">{hasPriceOverride ? "Your" : "Suggested"} {rentPeriod.toLowerCase()} rent</h3>
-              <p className="leading-relaxed text-base-content/70">{priceEdited.current ? "The rental guide uses your entered figures." : guideCopy.description} {appraisalEndpoint ? "Changing rentals keeps your figures." : "Selecting comparables changes the evidence included, not your guide."}</p>
+              <p className="leading-relaxed text-base-content/70">{priceChanged ? "The rental guide uses your entered figures." : guideCopy.description} {appraisalEndpoint ? "Changing rentals keeps your figures." : "Selecting comparables changes the evidence included, not your guide."}</p>
               {estimate && <p className="rounded-xl bg-base-200/60 px-3 py-2.5 text-xs leading-relaxed text-base-content/75">
                 Automated estimate {estimate.display}{estimateDate && <time dateTime={estimate.date}> · {estimateDate}</time>}{estimate.confidence && " · " + estimate.confidence + " confidence"}
                 {advisory && !estimateError && <span className="block font-medium">Check against recent local rentals before relying on this estimate.</span>}
@@ -536,7 +553,7 @@ export function LeaseAppraisalDataStep({
                   type="number"
                   min={0}
                   value={weeklyMid}
-                  onChange={(e) => { priceEdited.current = true; manualMidpoint.current = Boolean(e.target.value); setWeeklyMid(e.target.value); }}
+                  onChange={(e) => editMidpoint(e.target.value)}
                 />
               </div>
             </div>
@@ -613,7 +630,9 @@ export function LeaseAppraisalDataStep({
             </div>
             <UsComparableSearchSummary search={appraisal?.usSearch} />
             {market.country !== "US" && pool.length > 0 && <div className="space-y-1 text-sm text-base-content/75">
-              <p>{parsed.suburb ? <>{localCount} in {parsed.suburb}{pool.length > localCount && " · " + (pool.length - localCount) + " nearby"}</> : <>{pool.length} candidates</>}</p>
+              <p>{parsed.suburb ? <>{localCount} in {parsed.suburb}{pool.length > localCount && " · " + (pool.length - localCount) + " in other suburbs"}</> : <>{pool.length} candidates</>}</p>
+              {subjectFacts && <p>This property · {subjectFacts}</p>}
+              {selectedMedian != null && <p>Selected median asking rent · {rentRange(selectedMedian, selectedMedian, market)}</p>}
               {discovery && !discovery.targetMet && <p>Local evidence is limited. Check the nearby properties carefully.</p>}
               {discovery && discovery.poolCount > pool.length && <details>
                 <summary className="w-fit cursor-pointer py-2 font-medium">Search details</summary>
@@ -700,16 +719,8 @@ export function LeaseAppraisalDataStep({
                           const propertyType = formatPropertyType(
                             resolveRentalCompPropertyType(comp),
                           );
-                          const distance = rentalDistanceKm(comp, ranking);
-                          const sameBeds = comp.bedrooms != null && comp.bedrooms === ranking.bedrooms;
-                          const sameBaths = comp.bathrooms != null && comp.bathrooms === ranking.bathrooms;
-                          const roomMatch = sameBeds && sameBaths ? "Matching beds and baths" : sameBeds ? "Matching bedrooms" : null;
-                          const reason = unidentifiedRental(comp) ? "Address unavailable · verify"
-                            : sameRentalBuilding(comp, ranking) ? "Same building"
-                            : [roomMatch,
-                              distance != null && (distance < 0.1 ? "Within 100 m" : distance.toFixed(1) + " km away"),
-                              comp.floorAreaSqm && market.country !== "US" && comp.floorAreaSqm + " m²",
-                            ].filter(Boolean).join(" · ");
+                          const reason = market.country === "AU"
+                            ? rentalEvidenceSummary(comp, ranking, tier === "exact" ? selectedMedian : null) : null;
                           return (
                             <li key={id}>
                               <button
@@ -739,7 +750,7 @@ export function LeaseAppraisalDataStep({
                                       {comp.carSpaces != null && " · " + comp.carSpaces + " car"}
                                     </p>
                                     {tier !== "exact" && <p className="text-xs font-medium">{tier === "upper_band_unit_fallback" ? "Secondary fallback" : "Nearby fallback"}</p>}
-                                    {reason && market.country !== "US" && <p className="text-xs font-medium text-base-content/80">{reason}</p>}
+                                    {reason && <p className="text-xs font-medium text-base-content/80">{reason}</p>}
                                     <UsComparableDetails match={comp.usMatch} floorAreaSqm={comp.floorAreaSqm} />
                                   </div>
                                   <span className={cn("flex size-6 items-center justify-center rounded-full", selected ? "bg-primary text-primary-content" : "border border-base-300 bg-base-100 text-base-content/70")}>

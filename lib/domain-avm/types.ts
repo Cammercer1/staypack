@@ -19,6 +19,8 @@ export type DomainAvm = {
   bedrooms?: number;
   bathrooms?: number;
   carSpaces?: number;
+  latitude?: number;
+  longitude?: number;
   floorAreaSqm?: number;
   landAreaSqm?: number;
   valuation?: {

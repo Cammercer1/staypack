@@ -56,6 +56,15 @@ for (const kind of ["sales", "rental"]) {
         await guideFields.last().fill("");
         await guideFields.first().fill("2300000");
         await expect(guideFields.last()).toHaveValue("2450000");
+      } else {
+        await expect(page.getByText(/Selected median asking rent/)).toBeVisible();
+        const original = await guideFields.first().inputValue();
+        const midpoint = await guideFields.last().inputValue();
+        await guideFields.first().fill(String(Number(original) + 10));
+        await expect(page.getByText(/guide uses your entered figures/)).toBeVisible();
+        await guideFields.first().fill(original);
+        await expect(guideFields.last()).toHaveValue(midpoint);
+        await expect(page.getByText(/guide uses your entered figures/)).toHaveCount(0);
       }
       // Notifications must never cover the sticky action on a small screen.
       await button("Review proposal").scrollIntoViewIfNeeded();
