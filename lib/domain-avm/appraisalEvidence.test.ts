@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   anchorRentBandToDomainAvm,
   anchorSaleBandToDomainAvm,
-  domainAvmSaleComps,
   filterRentalCompsAroundDomainAvm,
   filterSaleCompsAroundDomainAvm,
 } from "@/lib/domain-avm/appraisalEvidence";
 import type { DomainAvm } from "@/lib/domain-avm/types";
-import type { ParsedListing } from "@/lib/types";
 
 function recentDate() {
   const value = new Date();
@@ -67,31 +65,10 @@ function avm(confidence: "low" | "medium" | "high" = "high"): DomainAvm {
   };
 }
 
-const listing: ParsedListing = {
-  address: "4/12-14 Belmore Road",
-  suburb: "Randwick",
-  state: "NSW",
-  postcode: "2031",
-  propertyType: "Apartment",
-  bedrooms: 2,
-  bathrooms: 2,
-  carSpaces: 0,
-  images: [],
-  agents: [],
-  confidence: "high",
-  warnings: [],
-};
-
 describe("Domain AVM appraisal evidence", () => {
-  it("keeps only recent, subject-like Domain sales near the AVM", () => {
-    const comps = domainAvmSaleComps(avm(), listing);
-
-    expect(comps).toHaveLength(1);
-    expect(comps[0]).toMatchObject({
-      price: 890_000,
-      provider: "domain_avm",
-      propertyType: "Apartment",
-    });
+  it("keeps medium-confidence rental advice independent of advertised rents", () => {
+    const band = { weeklyMin: 1100, weeklyMidpoint: 1170, weeklyMax: 1240, compCount: 6, featuredComps: [] };
+    expect(anchorRentBandToDomainAvm(band, avm("medium")).weeklyMidpoint).toBe(885);
   });
 
   it("anchors High-confidence sales and rental ranges", () => {

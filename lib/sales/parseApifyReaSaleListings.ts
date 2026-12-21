@@ -1,3 +1,4 @@
+import { advertisedCondition, advertisedFloorArea, australianLocation } from "@/lib/rental/rentalPropertyFacts";
 import type { ApifyReaListingRecord } from "@/lib/apify/types";
 import type { ReaSaleChannel } from "@/lib/sales/buildReaSaleSearchUrl";
 import {
@@ -84,7 +85,9 @@ export function apifyReaRecordToSaleComp(
       (record.description?.trim()
         ? parseLandAreaSqm(record.description)
         : undefined),
-    floorAreaSqm: resolveReaFloorAreaSqm(record),
+    ...(street ? australianLocation(record) : undefined),
+    advertisedCondition: advertisedCondition(record),
+    floorAreaSqm: resolveReaFloorAreaSqm(record) ?? advertisedFloorArea(record),
     priceDisplay: record.price?.trim() || record.listing?.price?.display?.trim() || undefined,
     bedrooms: record.bedrooms ?? undefined,
     bathrooms: record.bathrooms ?? undefined,

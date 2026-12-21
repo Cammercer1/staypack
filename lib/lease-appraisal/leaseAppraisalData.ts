@@ -53,6 +53,7 @@ export function buildRentalCompIdLookup(parsed: ParsedListing) {
 export function defaultSelectedCompListingIds(
   parsed: ParsedListing,
 ): string[] {
+  if (parsed.rentalAppraisal?.assessment) return parsed.rentalAppraisal.assessment.suggestedIds;
   const ordered = orderLeaseAppraisalCompPool(parsed);
   return suggestedRentals(parsed, ordered).map(comp => rentalCompListingId(comp, ordered.indexOf(comp)));
 }
@@ -100,7 +101,7 @@ export function resolveSelectedRentalComps(parsed: ParsedListing) {
   const selectedIds = parsed.rentalAppraisal?.selectedCompListingIds;
 
   if (!selectedIds?.length) {
-    return suggestedRentals(parsed, pool);
+    return parsed.rentalAppraisal?.assessment ? [] : suggestedRentals(parsed, pool);
   }
 
   const byId = buildRentalCompIdLookup(parsed);
@@ -116,7 +117,7 @@ export function resolveSelectedRentalComps(parsed: ParsedListing) {
     })
     .slice(0, MAX_LEASE_APPRAISAL_FEATURED_COMPS);
 
-  return ordered.length > 0
+  return ordered.length > 0 || parsed.rentalAppraisal?.assessment
     ? ordered
     : suggestedRentals(parsed, pool);
 }

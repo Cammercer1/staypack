@@ -1,3 +1,4 @@
+import { advertisedCondition, advertisedFloorArea, australianLocation } from "@/lib/rental/rentalPropertyFacts";
 import {
   hasReaDataProviderConfig,
   scrapeReaListingUrls,
@@ -111,7 +112,9 @@ export function mergeSaleCompDetailRecord(
         ? resolveReaSoldDate(record) ?? comp.soldDate
         : undefined,
     landAreaSqm: resolveReaLandAreaSqm(record) ?? comp.landAreaSqm,
-    floorAreaSqm: resolveReaFloorAreaSqm(record) ?? comp.floorAreaSqm,
+    ...(australianLocation(comp) ?? australianLocation(record)),
+    advertisedCondition: advertisedCondition(record) ?? comp.advertisedCondition,
+    floorAreaSqm: resolveReaFloorAreaSqm(record) ?? advertisedFloorArea(record) ?? comp.floorAreaSqm,
     carSpaces: recordCarSpaces(record) ?? comp.carSpaces,
     propertyType: recordPropertyType(record) ?? comp.propertyType,
   };

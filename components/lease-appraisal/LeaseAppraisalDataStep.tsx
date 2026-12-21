@@ -1,4 +1,5 @@
 "use client";
+import { GuideReview } from "@/components/appraisals/GuideReview";
 import { UnsavedListingGuard } from "@/components/listings/UnsavedListingGuard";
 import { AppraisalDataToolbar } from "@/components/appraisals/AppraisalDataToolbar";
 import { AppraisalStepPanel, AppraisalStepTabs } from "@/components/appraisals/AppraisalStepTabs";
@@ -102,6 +103,16 @@ export function LeaseAppraisalDataStep({
   const selectionEdited = useRef(false);
   const estimate = avmPriceSuggestion(listing, "lease");
   const hasPriceOverride = Boolean(listing.appraisal_overrides_json?.lease);
+  const evidenceHeading = useRef<HTMLHeadingElement>(null);
+  function reviewComparables() {
+    setQuery("");
+    setSelectedOnly(false);
+    setSection("comparables");
+    requestAnimationFrame(() => {
+      evidenceHeading.current?.focus({ preventScroll: true });
+      evidenceHeading.current?.scrollIntoView?.({ block: "center" });
+    });
+  }
   const [section, setSection] = useState("estimate");
   const [error, setError] = useState("");
   const errorRef = useRef<HTMLParagraphElement>(null);
@@ -501,10 +512,10 @@ export function LeaseAppraisalDataStep({
   const estimatePanel = (
           <div className="@container/rent min-w-0 space-y-5 rounded-2xl border border-base-300 bg-base-100 p-5 sm:p-6">
             <div className="space-y-2 text-sm">
-              <h3 className="text-lg font-semibold">{hasPriceOverride ? "Your" : "Suggested"} {rentPeriod.toLowerCase()} rent</h3>
+              <h3 className="text-lg font-semibold">{hasPriceOverride || priceChanged ? "Your" : "StayPack"} {rentPeriod.toLowerCase()} rent</h3>
               <p className="leading-relaxed text-base-content/70">{priceChanged ? "The rental guide uses your entered figures." : guideCopy.description} {appraisalEndpoint ? "Changing rentals keeps your figures." : "Selecting comparables changes the evidence included, not your guide."}</p>
               {estimate && <p className="rounded-xl bg-base-200/60 px-3 py-2.5 text-xs leading-relaxed text-base-content/75">
-                Automated estimate {estimate.display}{estimateDate && <time dateTime={estimate.date}> · {estimateDate}</time>}{estimate.confidence && " · " + estimate.confidence + " confidence"}
+                Starting estimate {estimate.display}{estimateDate && <time dateTime={estimate.date}> · {estimateDate}</time>}{estimate.confidence && " · " + estimate.confidence + " confidence"}
                 {advisory && !estimateError && <span className="block font-medium">Check against recent local rentals before relying on this estimate.</span>}
               </p>}
               {hasPriceOverride && <button type="button" className="du-btn du-btn-sm min-h-11 h-auto w-full py-2 text-wrap sm:w-auto" disabled={loading || refreshingComps} onClick={resetPrice}>Use latest suggested appraisal</button>}
@@ -564,10 +575,13 @@ export function LeaseAppraisalDataStep({
                 Guide range: <span className="text-lg font-semibold tabular-nums text-base-content">{rentSummary}</span>
               </p>
             ) : null}
-            {!estimateError && (guideComparison ? (
-              <p role="status" className="du-alert du-alert-warning du-alert-soft text-left text-sm">The guide is {guideComparison} all selected matching advertised rents. Check condition, size and inclusions.</p>
+            {!estimateError && appraisal?.assessment ? (
+              <GuideReview kind="lease" assessment={appraisal.assessment} amounts={enteredAmounts}
+                custom={hasPriceOverride || priceChanged} onReview={reviewComparables} />
+            ) : !estimateError && (guideComparison ? (
+              <p role="status" className="du-alert du-alert-warning text-left text-sm">The guide is {guideComparison} all selected matching advertised rents. Check condition, size and inclusions.</p>
             ) : selectedRents.length >= 3 && outsideCount > selectedRents.length / 2 ? (
-              <p role="status" className="du-alert du-alert-warning du-alert-soft text-left text-sm">{outsideCount} of {selectedRents.length} matching asking rents fall outside your guide. Check condition, size and inclusions.</p>
+              <p role="status" className="du-alert du-alert-warning text-left text-sm">{outsideCount} of {selectedRents.length} matching asking rents fall outside your guide. Check condition, size and inclusions.</p>
             ) : null)}
           </div>
   );
@@ -625,7 +639,7 @@ export function LeaseAppraisalDataStep({
 
           {(!appraisalEndpoint || compsReady) && <div className="space-y-5 rounded-2xl border border-base-300 bg-base-100 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-lg font-semibold">Featured comparables</h3>
+              <h3 ref={evidenceHeading} tabIndex={-1} className="text-lg font-semibold">Featured comparables</h3>
               <span className="text-sm tabular-nums text-base-content/70">{selectedIds.length} of {MAX_LEASE_APPRAISAL_FEATURED_COMPS} selected</span>
             </div>
             <UsComparableSearchSummary search={appraisal?.usSearch} />

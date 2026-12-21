@@ -10,7 +10,8 @@ export function appraisalGuideCopy(kind: "lease" | "sales", listing: Listing, pa
   const amount = market.country === "US"
     ? kind === "lease" ? parsed.usProperty?.rentMonthly?.mid : parsed.usProperty?.valuation?.mid
     : kind === "lease" ? parsed.domainAvm?.rentalEstimate?.weeklyRent : parsed.domainAvm?.valuation?.midPrice;
-  const hasAutomatedEstimate = market.country === "US"
+  const assessment = kind === "lease" ? parsed.rentalAppraisal?.assessment : parsed.salesAppraisal?.assessment;
+  const hasAutomatedEstimate = assessment ? !!assessment.startingEstimate : market.country === "US"
     ? amount != null && Number.isFinite(amount) && amount > 0
     : amount != null && Number.isFinite(amount) && amount > 0 && (automated?.confidence === "high" || automated?.confidence === "medium");
   const guide = kind === "lease" ? `${market.rentPeriod === "month" ? "monthly" : "weekly"} rental guide` : "estimated sale price range";
@@ -18,7 +19,7 @@ export function appraisalGuideCopy(kind: "lease" | "sales", listing: Listing, pa
   const description = hasOverride
     ? `The ${guide} uses the agent’s appraisal figures.`
     : hasAutomatedEstimate
-      ? `The ${guide} is anchored to an automated property estimate.`
+      ? `The ${guide} is based on StayPack’s starting estimate.`
       : `The ${guide} is informed by ${kind === "lease" ? "comparable rental listings" : "comparable sale evidence"}.`;
   const context = kind === "lease"
     ? "Selected advertised rents provide comparison evidence and may differ from achieved rents. Review property condition, inclusions and differences between the properties before setting the rent."

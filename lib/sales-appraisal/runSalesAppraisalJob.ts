@@ -1,3 +1,4 @@
+import { userFacingPropertyMessage } from "@/lib/listings/userFacingPropertyMessages";
 import { claimAppraisalJob } from "@/lib/appraisals/claimJob";
 import { requireListingAgencyCountry } from "@/lib/property-market/requireAgencyCountry";
 import { enrichWorkspaceAppraisal } from "@/lib/appraisals/enrichWorkspaceAppraisal";
@@ -11,7 +12,7 @@ type RunSalesAppraisalJobInput = {
 };
 
 function messageFromError(error: unknown) {
-  return error instanceof Error ? error.message : "Unable to fetch sale comps";
+  return error instanceof Error ? userFacingPropertyMessage(error.message) : "Unable to fetch sale comps";
 }
 
 async function loadJob(supabase: SupabaseClient, jobId: string) {

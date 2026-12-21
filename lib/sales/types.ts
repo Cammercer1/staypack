@@ -2,6 +2,9 @@ export type SaleCompStatus = "sold" | "for_sale";
 
 export type SaleComp = {
   usMatch?: import("@/lib/us-property/comparableTypes").UsComparableMatch;
+  latitude?: number;
+  longitude?: number;
+  advertisedCondition?: import("@/lib/rental/types").RentalComp["advertisedCondition"];
   address: string;
   suburb?: string;
   /** Sold price or for-sale price guide (AUD). */

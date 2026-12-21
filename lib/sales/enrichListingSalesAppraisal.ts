@@ -1,3 +1,4 @@
+import { appraisalAnchor, assessComparables } from "@/lib/appraisals/assessComparables";
 import { marketForCountry } from "@/lib/property-market";
 import {
   getReaMaxListings,
@@ -51,9 +52,7 @@ import { defaultSelectedSaleCompListingIds } from "@/lib/sales-appraisal/salesAp
 import { enrichListingWithDomainAvm } from "@/lib/domain-avm/client";
 import {
   anchorSaleBandToDomainAvm,
-  domainAvmSaleComps,
   filterSaleCompsAroundDomainAvm,
-  isTrustedDomainConfidence,
 } from "@/lib/domain-avm/appraisalEvidence";
 import type { ParsedListing } from "@/lib/types";
 
@@ -103,10 +102,6 @@ function orderSaleCompsForListing(
     carSpaces: listing.carSpaces ?? undefined,
     floorAreaSqm: listing.floorAreaSqm ?? listing.domainAvm?.floorAreaSqm,
     subjectAddress: listing.address,
-    targetPrice:
-      isTrustedDomainConfidence(listing.domainAvm?.valuation?.confidence)
-        ? listing.domainAvm?.valuation?.midPrice
-        : undefined,
     subjectPropertyType,
   });
 }
@@ -252,37 +247,16 @@ async function discoverSaleCompsForChannel(
       domainListingPromise
     ) {
       const domainListing = await domainListingPromise;
-      const hasHighConfidenceDomainValuation =
-        domainListing.domainAvm?.valuation?.confidence === "high";
-      if (hasHighConfidenceDomainValuation) {
-        const domainComps =
-          channel === "sold"
-            ? domainAvmSaleComps(domainListing.domainAvm, domainListing)
-            : [];
-        const trustedPrepared = prepareSaleComparablePool({
-          comps: mergeSaleComps(domainComps, mergedComps),
-          listing: domainListing,
-          subjectListingUrl: options?.subjectListingUrl,
-          targets,
-          attemptCount: attemptedSearches,
-        });
-        const enoughPrimaryEvidence =
-          channel === "sold"
-            ? trustedPrepared.comps.length >= 6
-            : prepared.comps.length > 0;
-        if (enoughPrimaryEvidence) {
+      if (appraisalAnchor(domainListing, "sales")?.confidence === "high") {
+        const enough = channel === "sold"
+          ? (assessComparables({ ...domainListing, salesComps: prepared.comps }, "sales")?.eligible ?? 0) >= 6
+          : prepared.comps.length > 0;
+        if (enough) {
           return {
-            comps:
-              channel === "sold"
-                ? trustedPrepared.comps
-                : prepared.comps,
+            ...prepared,
             searchUrl: attempts[0]?.searchUrl ?? "",
             attemptLabel: `${channel}-batched-primary-search`,
             provider,
-            discovery:
-              channel === "sold"
-                ? trustedPrepared.discovery
-                : prepared.discovery,
           };
         }
       }
@@ -427,14 +401,9 @@ export async function enrichListingSalesAppraisal(
       );
     }
 
-    const domainComps = domainAvmSaleComps(
-      listingWithSignals.domainAvm,
-      listingWithSignals,
-    );
-    const merged = mergeSaleComps(
-      domainComps,
-      mergeSaleComps(soldResult.comps, buyResult.comps),
-    );
+    // Profile sales have no independently verified dwelling type. Keep them
+    // in the raw profile only. A matching advertised sale carries its own facts.
+    const merged = mergeSaleComps(soldResult.comps, buyResult.comps);
     const comps = capComparablePool(
       orderSaleCompsForListing(merged, listingWithSignals),
     );
@@ -492,9 +461,10 @@ export async function enrichListingSalesAppraisal(
       signals: premiumSignals,
     });
 
+    const trustedValuation = appraisalAnchor(listingWithSignals, "sales");
     const appraisalSoldComps = filterSaleCompsAroundDomainAvm(
       soldComps,
-      listingWithSignals.domainAvm,
+      trustedValuation ? listingWithSignals.domainAvm : undefined,
     );
     let band = computeSalePriceBandFromComps(appraisalSoldComps, {
       subjectPropertyType,
@@ -538,7 +508,7 @@ export async function enrichListingSalesAppraisal(
 
     const statisticalBand = { ...band };
     const skipPositioning =
-      listingWithSignals.domainAvm?.valuation?.confidence === "high";
+      trustedValuation?.confidence === "high";
     const positioned: PositionSalesAppraisalResult = skipPositioning
       ? {
           band,
@@ -553,7 +523,7 @@ export async function enrichListingSalesAppraisal(
           band,
           comps: filterSaleCompsAroundDomainAvm(
             comps,
-            listingWithSignals.domainAvm,
+            trustedValuation ? listingWithSignals.domainAvm : undefined,
           ),
         });
 
@@ -573,7 +543,7 @@ export async function enrichListingSalesAppraisal(
 
     const domainValuation = listingWithSignals.domainAvm?.valuation;
     if (domainValuation) {
-      if (isTrustedDomainConfidence(domainValuation.confidence)) {
+      if (trustedValuation) {
         band = anchorSaleBandToDomainAvm(
           band,
           listingWithSignals.domainAvm,
@@ -585,7 +555,7 @@ export async function enrichListingSalesAppraisal(
       } else {
         pushUniqueWarning(
           warnings,
-          "Domain sale AVM was Low confidence and was retained as advisory evidence only.",
+          "Domain sale AVM was unavailable or advisory and was retained as advisory evidence only.",
         );
       }
     }
@@ -619,6 +589,7 @@ export async function enrichListingSalesAppraisal(
       salesComps: comps,
     };
     const selectedCompListingIds =
+      assessComparables(compSelectionBase, "sales")?.suggestedIds ??
       positioned.selectedCompListingIds ??
       defaultSelectedSaleCompListingIds(compSelectionBase);
     let detailedComps = comps;
@@ -661,7 +632,7 @@ export async function enrichListingSalesAppraisal(
 
     pushUniqueWarning(
       warnings,
-      `Sales appraisal from ${domainComps.length > 0 ? `Domain AVM evidence plus ` : ""}${soldResult.provider === "rapidapi" ? "RapidAPI" : "Apify"} REA comps (${soldComps.length} sold, ${forSaleComps.length} for sale, midpoint ${formatSalePriceRange(band.priceMidpoint, band.priceMidpoint)}).`,
+      `Sales appraisal from ${soldResult.provider === "rapidapi" ? "RapidAPI" : "Apify"} REA comps (${soldComps.length} sold, ${forSaleComps.length} for sale, midpoint ${formatSalePriceRange(band.priceMidpoint, band.priceMidpoint)}).`,
     );
 
     return {

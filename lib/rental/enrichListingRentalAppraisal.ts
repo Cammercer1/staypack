@@ -1,3 +1,4 @@
+import { appraisalAnchor } from "@/lib/appraisals/assessComparables";
 import { marketForCountry } from "@/lib/property-market";
 import {
   getReaMaxListings,
@@ -51,7 +52,6 @@ import { enrichListingWithDomainAvm } from "@/lib/domain-avm/client";
 import {
   anchorRentBandToDomainAvm,
   filterRentalCompsAroundDomainAvm,
-  isTrustedDomainConfidence,
 } from "@/lib/domain-avm/appraisalEvidence";
 import type { ParsedListing } from "@/lib/types";
 import type { RentalComp } from "@/lib/rental/types";
@@ -60,7 +60,7 @@ function orderRentalCompsForListing(
   comps: RentalComp[],
   listing: ParsedListing,
 ): RentalComp[] {
-  return buildRentalCompSelectionPool(comps, rentalRankingInput(listing));
+  return buildRentalCompSelectionPool(comps, { ...rentalRankingInput(listing), targetWeeklyRent: undefined });
 }
 
 export type EnrichRentalAppraisalOptions = {
@@ -253,7 +253,7 @@ async function discoverRentalComps(
   if (domainListingPromise) {
     const domainListing = await domainListingPromise;
     if (
-      domainListing.domainAvm?.rentalEstimate?.confidence === "high" &&
+      appraisalAnchor(domainListing, "lease")?.confidence === "high" &&
       prepared.comps.length >= MIN_RENT_COMPS_FOR_BAND
     ) {
       return {
@@ -360,6 +360,7 @@ export async function enrichListingRentalAppraisal(
     };
 
     const subjectPropertyType = resolveRentSubjectPropertyType(withSuburb);
+    const trustedDomainRent = appraisalAnchor(withSuburb, "lease");
 
     const {
       comps: discoveredComps,
@@ -427,11 +428,7 @@ export async function enrichListingRentalAppraisal(
       subjectBedrooms: withSuburb.bedrooms ?? undefined,
       subjectBathrooms: withSuburb.bathrooms ?? undefined,
       subjectCarSpaces: withSuburb.carSpaces ?? undefined,
-      targetWeeklyRent: isTrustedDomainConfidence(
-        withSuburb.domainAvm?.rentalEstimate?.confidence,
-      )
-        ? withSuburb.domainAvm?.rentalEstimate?.weeklyRent
-        : undefined,
+      targetWeeklyRent: trustedDomainRent?.value,
       tier: tierOverride,
       tierSetting,
       premiumSignals,
@@ -441,7 +438,7 @@ export async function enrichListingRentalAppraisal(
 
     const estimationComps = filterRentalCompsAroundDomainAvm(
       filterRentalCompsForSubjectType(comps, subjectPropertyType),
-      withSuburb.domainAvm,
+      trustedDomainRent ? withSuburb.domainAvm : undefined,
     );
 
     let band = computeRentBandFromComps(estimationComps, rentBandOptions);
@@ -482,9 +479,6 @@ export async function enrichListingRentalAppraisal(
       premium: premiumResult.premium,
     });
 
-    const trustedDomainRent = isTrustedDomainConfidence(
-      withSuburb.domainAvm?.rentalEstimate?.confidence,
-    );
     const appliedRentFloor = trustedDomainRent ? undefined : rentFloor;
     if (appliedRentFloor) {
       const beforeMin = band.weeklyMin;
@@ -497,8 +491,7 @@ export async function enrichListingRentalAppraisal(
     }
 
     const statisticalBand = { ...band };
-    const skipPositioning =
-      withSuburb.domainAvm?.rentalEstimate?.confidence === "high";
+    const skipPositioning = Boolean(trustedDomainRent);
     const positioned: PositionLeaseAppraisalResult = skipPositioning
       ? {
           band,
@@ -528,7 +521,7 @@ export async function enrichListingRentalAppraisal(
 
     const domainRent = withSuburb.domainAvm?.rentalEstimate;
     if (domainRent) {
-      if (isTrustedDomainConfidence(domainRent.confidence)) {
+      if (trustedDomainRent) {
         band = anchorRentBandToDomainAvm(band, withSuburb.domainAvm);
         pushUniqueWarning(
           warnings,
@@ -537,7 +530,7 @@ export async function enrichListingRentalAppraisal(
       } else {
         pushUniqueWarning(
           warnings,
-          "Domain rental estimate was Low confidence and was retained as advisory evidence only.",
+          "Domain rental estimate was unavailable or advisory and was retained as advisory evidence only.",
         );
       }
     }
