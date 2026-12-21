@@ -13,6 +13,29 @@ async function fits(page: Page) {
 
 for (const kind of ["sales", "rental"]) {
   const sales = kind === "sales";
+  test(`${kind} evidence review preserves the entered guide`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 780 });
+    await openAppraisal(page, kind);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.getByRole("combobox", { name: "Property address" }).fill("78 Sample Street, Manly NSW 2095");
+    await page.getByRole("option", { name: /78 Sample Street/ }).click();
+    await button(sales ? "Confirm & find sales" : "Confirm & find rentals").click();
+    const field = (name: string) => page.getByLabel(`${sales ? "Price" : "Weekly"} ${name} ($)`);
+    await field("min").fill(sales ? "1100000" : "680");
+    await field("max").fill(sales ? "1400000" : "820");
+    await expect(page.getByText(sales ? /Recent sales of 8 similar/ : /Asking rents for 8 similar/)).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(/\b(?:Domain|AVM|RapidAPI)\b/i);
+    await fits(page);
+    await button(sales ? "Review sales" : "Review rentals").click();
+    await expect(page.getByRole("heading", { name: "Featured comparables" })).toBeFocused();
+    await button("Keep guide").click();
+    await expect(button("Keep guide")).toHaveCount(0);
+    await expect(field("midpoint")).toHaveValue(sales ? "1250000" : "750");
+    await field("midpoint").fill(sales ? "1200000" : "720");
+    await expect(button("Keep guide")).toBeVisible();
+    await expect(button("Review proposal")).toBeEnabled();
+  });
+
   for (const width of sales ? [320, 390, 640, 768, 1024, 1280, 1440, 1920] : [1440, 390, 320]) {
     test(`${kind} from one address to a confirmed link at ${width}px`, async ({ page, context }) => {
       const errors: string[] = [];
