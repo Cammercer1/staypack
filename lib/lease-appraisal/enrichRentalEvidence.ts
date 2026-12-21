@@ -20,11 +20,39 @@ function eligible(comp: RentalComp) {
     (!australianLocation(comp) || !comp.floorAreaSqm);
 }
 
+// A refresh can time out for an address we already measured. Only carry physical
+// facts within this appraisal, for the very same advert, address and layout.
+function retainMeasurements(parsed: ParsedListing, previous: RentalComp[]) {
+  if (!previous.length || !parsed.rentalComps) return parsed;
+  const byUrl = new Map(previous.filter(comp => comp.listingUrl?.trim()).map(comp => [comp.listingUrl, comp]));
+  let changed = false;
+  const rentalComps = parsed.rentalComps.map(comp => {
+    const old = byUrl.get(comp.listingUrl);
+    if (!old?.suburb || !eligible(comp) || unidentifiedRental(old) ||
+        old.propertyType !== comp.propertyType || old.bedrooms !== comp.bedrooms ||
+        old.bathrooms !== comp.bathrooms || old.carSpaces !== comp.carSpaces ||
+        !sameProperty(
+          { property_address: old.address, suburb: old.suburb },
+          { property_address: comp.address, suburb: comp.suburb },
+        )) return comp;
+
+    const location = !australianLocation(comp) ? australianLocation(old) : undefined;
+    const area = !comp.floorAreaSqm && old.floorAreaSqm && old.floorAreaSqm > 0 ? old.floorAreaSqm : undefined;
+    if (!location && !area) return comp;
+    changed = true;
+    return { ...comp, ...location, floorAreaSqm: area ?? comp.floorAreaSqm };
+  });
+  if (!changed) return parsed;
+  const restored = { ...parsed, rentalComps };
+  return applyLeaseAppraisalCompSelection(restored, defaultSelectedCompListingIds(restored));
+}
+
 // Workspace searches only. Use at most the initial six choices, with a shared
 // deadline. Profile prices never feed back into either the guide or selection.
-export async function enrichRentalEvidence(parsed: ParsedListing): Promise<ParsedListing> {
-  if (marketForCountry(parsed.country).country !== "AU" || !parsed.rentalComps?.length ||
-      !parsed.state || !hasDomainAvmConfig()) return parsed;
+export async function enrichRentalEvidence(fresh: ParsedListing, previous: RentalComp[] = []): Promise<ParsedListing> {
+  if (marketForCountry(fresh.country).country !== "AU") return fresh;
+  const parsed = retainMeasurements(fresh, previous);
+  if (!parsed.rentalComps?.length || !parsed.state || !hasDomainAvmConfig()) return parsed;
 
   const candidates = resolveSelectedRentalComps(parsed).filter(eligible);
   const avm = parsed.domainAvm;
@@ -53,9 +81,15 @@ export async function enrichRentalEvidence(parsed: ParsedListing): Promise<Parse
     });
   }
 
-  for (let i = 0; i < candidates.length && !signal.aborted; i += 3) {
-    await Promise.all(candidates.slice(i, i + 3).map(lookup));
+  // Keep requests bounded without waiting for the slowest lookup in each batch.
+  async function nextCandidate() {
+    while (!signal.aborted) {
+      const comp = candidates.shift();
+      if (!comp) break;
+      await lookup(comp);
+    }
   }
+  await Promise.all([nextCandidate(), nextCandidate()]);
   const profile = await subject;
   const location = profile && sameProperty(
     { property_address: parsed.address, suburb: parsed.suburb, state: parsed.state, postcode: parsed.postcode },

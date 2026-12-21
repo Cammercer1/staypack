@@ -46,3 +46,12 @@ it("keeps same-building evidence visible without putting an extra bathroom ahead
   expect(rentalEvidenceSummary(same, input, 440)).toBe("Same building · 1 extra bathroom · 59% above selected median");
   expect(rentalEvidenceSummary({ ...near, weeklyRent: 925 }, input, 1600)).toContain("42% below selected median");
 });
+
+it("calls out a material size difference only when the subject and rental both have floor areas", () => {
+  const unit = { address: "13/68-82 Graham Road", suburb: "Highett", weeklyRent: 510, floorAreaSqm: 48 };
+  const subject = { address: "34/68-82 Graham Road", suburb: "Highett", floorAreaSqm: 72 };
+  expect(rentalEvidenceSummary(unit, subject)).toBe("Same building · 48 m² (33% smaller)");
+  expect(rentalEvidenceSummary(unit, {})).toBe("48 m²");
+  expect(rentalEvidenceSummary({ ...unit, floorAreaSqm: 305 }, { floorAreaSqm: 236 })).toBe("305 m² (29% larger)");
+  expect(rentalEvidenceSummary({ ...unit, floorAreaSqm: 187 }, { floorAreaSqm: 236 })).toBe("187 m² (21% smaller)");
+});

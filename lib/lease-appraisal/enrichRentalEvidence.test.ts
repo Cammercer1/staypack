@@ -59,3 +59,44 @@ it("skips unsupported or hidden addresses and tolerates failed profile lookups",
   expect(await enrichRentalEvidence(listing)).toBe(listing);
   expect(fetcher).toHaveBeenCalledTimes(7);
 });
+
+it("keeps a missing floor measurement on refresh without reviving old prices or crossing unit numbers", async () => {
+  vi.stubEnv("RAPIDAPI_REA_KEY", "test");
+  const fetcher = vi.fn().mockRejectedValue(new Error("timeout"));
+  vi.stubGlobal("fetch", fetcher);
+  const fresh = subject();
+  const comps = fresh.rentalComps!;
+  const previous = comps.map(comp => ({
+    ...comp, floorAreaSqm: 48, latitude: -37.95, longitude: 145.04, weeklyRent: 500,
+    advertisedCondition: "new" as const,
+  }));
+  comps[0].address = "1/8 Test Rd, Highett";
+  comps[1].address = "19/8 Test Road, Highett";
+  comps[2].listingUrl = "https://example.test/relisted";
+  comps[3].bathrooms = 2;
+  comps[4].floorAreaSqm = 75;
+  comps[5].suburb = "Sandringham";
+  comps[6].address = "Address withheld, Highett";
+  Object.assign(comps[7], { latitude: -37.96, longitude: 145.05 });
+  const result = await enrichRentalEvidence(fresh, previous);
+  expect(result.rentalComps?.map(c => c.floorAreaSqm)).toEqual([48, undefined, undefined, undefined, 75, undefined, undefined, 48]);
+  expect(result.rentalComps![0]).toMatchObject({ latitude: -37.95, longitude: 145.04, weeklyRent: 600 });
+  expect(result.rentalComps![0].advertisedCondition).toBeUndefined();
+  expect(result.rentalComps![7]).toMatchObject({ latitude: -37.96, longitude: 145.05 });
+  expect(result.rentalAppraisal!.weeklyMidpoint).toBe(515);
+  expect(comps[0].floorAreaSqm).toBeUndefined();
+});
+
+it("skips complete matches on a repeat search and makes no extra profile requests", async () => {
+  const fresh = subject();
+  Object.assign(fresh, { latitude: -37.95, longitude: 145.04 });
+  const previous = fresh.rentalComps!.map(comp => ({
+    ...comp, floorAreaSqm: 72, latitude: -37.96, longitude: 145.04,
+  }));
+  const fetcher = vi.fn();
+  vi.stubEnv("RAPIDAPI_REA_KEY", "test");
+  vi.stubGlobal("fetch", fetcher);
+  const result = await enrichRentalEvidence(fresh, previous);
+  expect(resolveSelectedRentalComps(result).map(c => c.floorAreaSqm)).toEqual(Array(6).fill(72));
+  expect(fetcher).not.toHaveBeenCalled();
+});
