@@ -1,4 +1,7 @@
 "use client";
+import { GuideReview } from "@/components/appraisals/GuideReview";
+import { rentalEvidenceSummary } from "@/lib/lease-appraisal/rentalEvidenceSummary";
+import { rentalRankingInput } from "@/lib/rental/rankRentalCompsForSubject";
 import { appraisalGuideCopy } from "@/lib/copy/appraisalGuideCopy";
 import { UnsavedListingGuard } from "@/components/listings/UnsavedListingGuard";
 import { AppraisalDataToolbar } from "@/components/appraisals/AppraisalDataToolbar";
@@ -76,6 +79,7 @@ export function SalesAppraisalDataStep({
     [parsed],
   );
   const appraisal = parsed?.salesAppraisal;
+  const facts = rentalRankingInput(parsed);
   const agencyGuideReview = appraisal?.agencyGuideReview;
   const jobProcessing =
     activeJob?.status === "pending" || activeJob?.status === "processing";
@@ -86,6 +90,16 @@ export function SalesAppraisalDataStep({
   const reviewEdited = useRef(false);
   const estimate = avmPriceSuggestion(listing, "sale");
   const hasPriceOverride = Boolean(listing.appraisal_overrides_json?.sales);
+  const evidenceHeading = useRef<HTMLHeadingElement>(null);
+  function reviewComparables() {
+    setQuery("");
+    setSelectedOnly(false);
+    setSection("comparables");
+    requestAnimationFrame(() => {
+      evidenceHeading.current?.focus({ preventScroll: true });
+      evidenceHeading.current?.scrollIntoView?.({ block: "center" });
+    });
+  }
   const [section, setSection] = useState("estimate");
   const [error, setError] = useState("");
   const errorRef = useRef<HTMLParagraphElement>(null);
@@ -457,10 +471,10 @@ export function SalesAppraisalDataStep({
   const estimatePanel = (
           <div className="grid gap-5 rounded-2xl border border-base-300 bg-base-100 p-5 @container/price sm:p-6">
             <div className="space-y-2 text-sm">
-              <h3 className="text-lg font-semibold">{hasPriceOverride ? "Your price estimate" : "Suggested price estimate"}</h3>
-              <p className="leading-relaxed text-base-content/65">Adjust the figures if needed. Refreshing comparables keeps your saved figures.</p>
-              <p className="leading-relaxed text-base-content/65">{priceEdited.current ? "The sale price guide uses your entered figures." : appraisalGuideCopy("sales", listing, parsed).description} Selecting comparables changes the evidence included, not your guide.</p>
-              {estimate && <p className="rounded-xl bg-base-200/60 px-3 py-2.5 text-xs leading-relaxed text-base-content/65">Automated estimate: {estimate.display}{estimate.date ? ` · ${estimate.date}` : ""}{estimate.confidence ? ` · ${estimate.confidence} confidence` : ""}. This may be outdated; use your local knowledge.</p>}
+              <h3 className="text-lg font-semibold">{hasPriceOverride || priceEdited.current ? "Your price estimate" : "StayPack sale price estimate"}</h3>
+              <p className="leading-relaxed text-base-content/65">Refreshing comparables keeps your saved figures.</p>
+              <p className="leading-relaxed text-base-content/65">{priceEdited.current ? "The sale price guide uses your entered figures." : appraisalGuideCopy("sales", listing, parsed).description} {appraisalEndpoint ? "Changing comparable sales keeps your figures." : "Selecting comparables changes the evidence included, not your guide."}</p>
+              {estimate && <p className="rounded-xl bg-base-200/60 px-3 py-2.5 text-xs leading-relaxed text-base-content/65">Starting estimate {estimate.display}{estimate.date ? ` · ${formatSoldDate(estimate.date)}` : ""}{estimate.confidence ? ` · ${estimate.confidence} confidence` : ""}</p>}
               {hasPriceOverride && <button type="button" className="du-btn du-btn-sm min-h-11 h-auto w-full py-2 text-wrap sm:w-auto" disabled={loading || refreshingComps} onClick={resetPrice}>Use latest suggested appraisal</button>}
             </div>
 
@@ -512,24 +526,28 @@ export function SalesAppraisalDataStep({
                 Guide range: <span className="text-lg font-semibold tabular-nums text-base-content">{priceSummary}</span>
               </p>
             ) : null}
+            {!estimateError && !needsAgentReview && appraisal?.assessment && (
+              <GuideReview kind="sales" assessment={appraisal.assessment} amounts={enteredAmounts}
+                custom={hasPriceOverride || priceEdited.current} onReview={reviewComparables} />
+            )}
             {needsAgentReview ? (
               <div className="du-alert du-alert-warning block text-left text-sm">
                 <p className="font-medium">Agent review required</p>
                 <p className="mt-1 text-warning-content/80">
-                  The agency guide of{" "}
+                  The advertised range of{" "}
                   {appraisal?.agencyGuide
                     ? formatSalePriceRange(
                         appraisal.agencyGuide.priceMin,
                         appraisal.agencyGuide.priceMax,
                       )
                     : "the displayed range"}{" "}
-                  has been retained, but the automated comp range was{" "}
+                  differs from the StayPack guide of{" "}
                   {appraisal?.compDerivedBand
                     ? formatSalePriceRange(
                         appraisal.compDerivedBand.priceMin,
                         appraisal.compDerivedBand.priceMax,
                       )
-                    : "materially different"}
+                    : "a different amount"}
                   . Review the evidence before continuing.
                 </p>
                 {agencyGuideReview.reasons.length > 0 ? (
@@ -610,7 +628,7 @@ export function SalesAppraisalDataStep({
 
           {(!appraisalEndpoint || compsReady) && <div className="space-y-5 rounded-2xl border border-base-300 bg-base-100 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div><h3 className="text-lg font-semibold">Featured comparables</h3><p className="mt-1 text-sm text-base-content/65">Choose up to {MAX_SALES_APPRAISAL_FEATURED_COMPS} to include in the proposal.</p></div>
+              <div><h3 ref={evidenceHeading} tabIndex={-1} className="text-lg font-semibold">Featured comparables</h3><p className="mt-1 text-sm text-base-content/65">Choose up to {MAX_SALES_APPRAISAL_FEATURED_COMPS} to include in the proposal.</p></div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-base-content/65 sm:justify-end">
                 <p>{compRows.length} candidates found</p>
                 <p className="du-badge du-badge-sm h-auto min-h-7 py-1">
@@ -691,6 +709,9 @@ export function SalesAppraisalDataStep({
                             {comp.bedrooms ?? "?"} bed
                             {comp.suburb ? ` · ${comp.suburb}` : ""}
                           </p>
+                          {appraisal?.assessment && <p className="mt-1 text-xs leading-relaxed text-base-content/70">
+                            {rentalEvidenceSummary({ ...comp, weeklyRent: comp.price }, facts)}
+                          </p>}
                           <UsComparableDetails match={comp.usMatch} floorAreaSqm={comp.floorAreaSqm} />
                         </div>
                         <span className="col-span-2 flex items-center justify-between gap-3 border-t border-base-300/70 pt-2.5 text-xs font-medium">

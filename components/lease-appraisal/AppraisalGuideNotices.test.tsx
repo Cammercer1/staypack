@@ -24,7 +24,7 @@ function property() {
 it("explains the automated lease guide and updates the outside-evidence warning without repricing when a selection changes", () => {
   const listing = property();
   render(<LeaseAppraisalDataStep listing={listing} onListingChange={vi.fn()} onContinue={vi.fn()} />);
-  expect(screen.getByText(/weekly rental guide is anchored to an automated property estimate/)).toBeTruthy();
+  expect(screen.getByText(/weekly rental guide is based on StayPack’s starting estimate/)).toBeTruthy();
   expect(screen.getByText(/The guide is below all selected matching advertised rents/)).toBeTruthy();
   expect(screen.queryByText("These comparables drive the suggested rent range.")).toBeNull();
   const min = screen.getByLabelText("Weekly min ($)") as HTMLInputElement;
@@ -68,4 +68,22 @@ it("shows estimate age, reserving warnings for stale data and valid rent ranges"
     expect(screen.getByText(/Minimum must not exceed maximum/)).toBeTruthy();
     expect(screen.queryByText(/Check against recent|The guide is below|Guide range/)).toBeNull();
   } finally { vi.useRealTimers(); }
+});
+
+it.each(["lease", "sales"] as const)("compares the visible %s guide with independent evidence and keeps the trial private", kind => {
+  const listing = property();
+  const sales = kind === "sales";
+  const appraisal = sales ? listing.scraped_listing_json!.salesAppraisal! : listing.scraped_listing_json!.rentalAppraisal!;
+  appraisal.assessment = { assessedAt: listing.updated_at, suggestedIds: [], eligible: 8, sample: 8, thin: false,
+    scattered: false, local: sales ? 1200000 : 760, trialMidpoint: 987654 };
+  const Component = sales ? SalesAppraisalDataStep : LeaseAppraisalDataStep;
+  render(<Component listing={listing} onListingChange={vi.fn()} onContinue={vi.fn()} />);
+  expect(screen.getByText(sales ? /Recent sales of 8/ : /Asking rents for 8/)).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/Domain|AVM|987,?654/);
+  fireEvent.click(screen.getByRole("button", { name: "Keep guide" }));
+  expect(screen.queryByRole("button", { name: "Keep guide" })).toBeNull();
+  fireEvent.change(screen.getByLabelText(sales ? "Price min ($)" : "Weekly min ($)"), {target:{value:sales?"820000":"530"}});
+  expect(screen.getByText(/above your guide/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", {name: sales ? "Review sales" : "Review rentals"}));
+  expect(screen.getByRole("tab", {name:"Comparables"}).getAttribute("aria-selected")).toBe("true");
 });

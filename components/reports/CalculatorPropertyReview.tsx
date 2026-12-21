@@ -46,7 +46,6 @@ export function CalculatorPropertyReview({ profile, loading, error, addressUpdat
   const address = [profile.property_address?.trim(), profile.suburb, profile.state, profile.postcode].filter(Boolean).join(", ");
   const photos = [...new Set([profile.hero_image_url, ...(profile.selected_image_urls ?? [])].filter((url): url is string => Boolean(url)))];
   const rent = suggestedWeeklyRent(profile);
-  const provider = market.country === "US" ? "Zillow" : "Domain";
   const busy = loading || searching || resolving;
 
   function changeEditing(next: boolean) {
@@ -82,7 +81,7 @@ export function CalculatorPropertyReview({ profile, loading, error, addressUpdat
     <div role="status" aria-live="polite" className={error ? "rounded-xl border border-warning/25 bg-warning/5 p-4" : "rounded-xl bg-base-200/60 p-4"}>
       <p className="flex items-center gap-2 text-sm font-medium">
         {loading ? <Loader2 className="size-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" /> : error ? <MapPin className="size-4 shrink-0" aria-hidden="true" /> : <Check className="size-4 shrink-0" aria-hidden="true" />}
-        {loading ? `Checking ${provider} for photos and rental details…` : error ? "Check the property match" : "Property details ready to review"}
+        {loading ? `Checking property photos and rental details…` : error ? "Check the property match" : "Property details ready to review"}
       </p>
       <p className="mt-1 text-sm leading-relaxed text-base-content/70">{loading ? "You can review the room counts while we look up this address." : error ? `${error} Check the address, try again, or enter the details below yourself.` : "Check that the photos and details belong to this exact property, including the unit number."}</p>
       {error && !editing && <div className="mt-3 flex flex-wrap gap-2">

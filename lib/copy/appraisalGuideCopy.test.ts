@@ -53,7 +53,7 @@ describe("appraisal guide copy", () => {
     const input = fixture();
     const before = structuredClone(input);
     const copy = deriveSalesAppraisalCopy({ ...input, soldCompCount: 26, forSaleCompCount: 4, priceMin: 835000, priceMax: 925000 });
-    expect(copy.methodology_note).toContain("anchored to an automated property estimate");
+    expect(copy.methodology_note).toContain("based on StayPack’s starting estimate");
     expect(copy.methodology_note).toContain("asking prices are separate context");
     expect(JSON.stringify(copy)).not.toMatch(/retains the agency|marketed guide is retained|\bREA\b|PropRadar|Domain|interquartile/);
     expect(input).toEqual(before);
@@ -62,7 +62,7 @@ describe("appraisal guide copy", () => {
   it("does not describe an automated rent guide as comparable quartiles or a market premium", () => {
     const input = fixture();
     const copy = deriveLeaseAppraisalCopy({ ...input, compCount: 30, rentRangeLabel: "$540–$590", weeklyMin: 540, weeklyMax: 590, weeklyMid: 565 });
-    expect(copy.methodology_note).toContain("weekly rental guide is anchored to an automated property estimate");
+    expect(copy.methodology_note).toContain("weekly rental guide is based on StayPack’s starting estimate");
     expect(JSON.stringify(copy)).not.toMatch(/\bREA\b|PropRadar|Domain|interquartile|upper end|typical suburb|reasonable in the current market/);
   });
 

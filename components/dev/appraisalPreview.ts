@@ -1,3 +1,4 @@
+import { finalizeComparables } from "@/lib/appraisals/finalizeComparables";
 import { buildSalesAppraisalReport } from "@/lib/sales-appraisal/buildSalesAppraisalReport";
 import { mergeAppraisalResults, resolveAppraisalInput } from "@/lib/appraisals/resolveAppraisalInput";
 import { appraisalEvidenceSchema, appraisalPropertySchema, editAppraisalEvidence } from "@/lib/appraisals/workspaceInputs";
@@ -22,7 +23,7 @@ export function appraisalPreview(data: RegressionFixtures, kind: "lease" | "sale
   const photos = ["property-exterior", "property-interior", "proposal-property"].map(name =>
     new URL("/marketing/" + name + ".webp", window.location.origin).href);
   const saved = { ...data.listing, property_address: "21 Sample Avenue", hero_image_url: photos[0], selected_image_urls: photos };
-  const evidence = resolveAppraisalInput(data.listing);
+  const evidence = finalizeComparables(resolveAppraisalInput(data.listing), kind);
   evidence.salesComps = evidence.salesComps?.map((comp, i) => ({ ...comp, imageUrl: photos[i % photos.length] }));
   saved.scraped_listing_json = mergeAppraisalResults(saved, kind, evidence);
   const address = "78 Sample Street, Manly NSW 2095";

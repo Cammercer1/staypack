@@ -6,8 +6,6 @@ import {
   type SalePriceBandResult,
 } from "@/lib/sales/computeSalePriceBand";
 import type { SaleComp } from "@/lib/sales/types";
-import { filterRecentSaleComps } from "@/lib/sales/saleCompFreshness";
-import type { ParsedListing } from "@/lib/types";
 
 export function isTrustedDomainConfidence(
   value?: DomainAvmConfidence,
@@ -29,59 +27,6 @@ export function median(values: number[]) {
     return (sorted[middle - 1]! + sorted[middle]!) / 2;
   }
   return sorted[middle]!;
-}
-
-function compSuburb(address: string) {
-  const parts = address.split(",").map((part) => part.trim());
-  return parts.length >= 2 ? parts.at(-2) : undefined;
-}
-
-export function domainAvmSaleComps(
-  avm: DomainAvm | undefined,
-  listing: ParsedListing,
-): SaleComp[] {
-  const target = avm?.valuation?.midPrice;
-  if (!avm || target == null || !isTrustedDomainConfidence(avm.valuation?.confidence)) {
-    return [];
-  }
-
-  const mapped: SaleComp[] = avm.comparableSales
-    .filter((comp) => comp.soldPrice != null && comp.soldDate)
-    .filter(
-      (comp) =>
-        listing.bedrooms == null ||
-        comp.bedrooms == null ||
-        comp.bedrooms === listing.bedrooms,
-    )
-    .filter(
-      (comp) =>
-        listing.bathrooms == null ||
-        comp.bathrooms == null ||
-        Math.abs(comp.bathrooms - listing.bathrooms) <= 1,
-    )
-    .filter(
-      (comp) =>
-        comp.soldPrice! >= target * 0.65 &&
-        comp.soldPrice! <= target * 1.35,
-    )
-    .map((comp) => ({
-      address: comp.address,
-      suburb: compSuburb(comp.address) ?? listing.suburb,
-      price: comp.soldPrice!,
-      saleStatus: "sold",
-      soldDate: comp.soldDate,
-      bedrooms: comp.bedrooms,
-      bathrooms: comp.bathrooms,
-      carSpaces: comp.carSpaces,
-      propertyType: avm.propertyType ?? listing.propertyType,
-      imageUrl: comp.imageUrl,
-      listingUrl: comp.slug
-        ? `https://www.domain.com.au/property-profile/${comp.slug}`
-        : undefined,
-      provider: "domain_avm",
-    }));
-
-  return filterRecentSaleComps(mapped);
 }
 
 export function filterSaleCompsAroundDomainAvm(
@@ -159,12 +104,8 @@ export function anchorRentBandToDomainAvm(
     return band;
   }
 
-  const evidenceMidpoint = median([band.weeklyMidpoint]);
-  const weeklyMidpoint = roundWeeklyRent(
-    estimate.confidence === "high" || evidenceMidpoint == null
-      ? estimate.weeklyRent
-      : (estimate.weeklyRent * 2 + evidenceMidpoint) / 3,
-  );
+  // Asking rents provide context, never an adjustment to a trusted estimate.
+  const weeklyMidpoint = roundWeeklyRent(estimate.weeklyRent);
   const spread = estimate.confidence === "high" ? 0.04 : 0.07;
   const weeklyMin = roundWeeklyRent(weeklyMidpoint * (1 - spread));
   const weeklyMax = roundWeeklyRent(weeklyMidpoint * (1 + spread));

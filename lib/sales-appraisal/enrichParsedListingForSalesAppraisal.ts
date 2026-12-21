@@ -1,3 +1,4 @@
+import { finalizeComparables } from "@/lib/appraisals/finalizeComparables";
 import {
   applySalesAppraisalCompSelection,
   defaultSelectedSaleCompListingIds,
@@ -27,7 +28,7 @@ export async function enrichParsedListingForSalesAppraisal(
   };
 
   return {
-    parsed: enriched,
+    parsed: finalizeComparables(enriched, "sales"),
     warnings: [...enriched.warnings],
   };
 }

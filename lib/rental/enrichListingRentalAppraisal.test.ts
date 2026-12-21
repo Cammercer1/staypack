@@ -22,7 +22,7 @@ beforeEach(() => {
 it("selects same-suburb evidence at the enrichment boundary even when the automated guide favours cheaper nearby adverts", async () => {
   const listing: ParsedListing = { country: "AU", address: "2/6 Tower Street", suburb: "Manly", state: "NSW", postcode: "2095",
     bedrooms: 1, bathrooms: 1, propertyType: "apartment", images: [], agents: [], warnings: [], confidence: "high",
-    domainAvm: { address: "2/6 Tower Street, Manly", urlSlug: "2-6-tower-street-manly", matchedAt: "2026-10-16T00:00:00Z", comparableSales: [], rentalEstimate: { weeklyRent: 565, confidence: "high" } } };
+    domainAvm: { address: "2/6 Tower Street, Manly", urlSlug: "2-6-tower-street-manly", matchedAt: "2026-10-16T00:00:00Z", comparableSales: [], rentalEstimate: { weeklyRent: 565, confidence: "high", date: new Date().toISOString() } } };
   const record = (suburb: string, weeklyRent: number, index: number): ApifyReaListingRecord => ({
     channel: "rent", suburb, address: `${index + 1}/20 Test Street`, propertyType: "apartment", bedrooms: 1, bathrooms: 1,
     price: `$${weeklyRent} per week`, url: `https://example.test/${suburb}/${index}`,

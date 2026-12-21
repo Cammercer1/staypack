@@ -1,3 +1,4 @@
+import { finalizeComparables } from "@/lib/appraisals/finalizeComparables";
 import {
   applyLeaseAppraisalCompSelection,
   defaultSelectedCompListingIds,
@@ -27,7 +28,7 @@ export async function enrichParsedListingForLeaseAppraisal(
   };
 
   return {
-    parsed: enriched,
+    parsed: finalizeComparables(enriched, "lease"),
     warnings: [...enriched.warnings],
   };
 }

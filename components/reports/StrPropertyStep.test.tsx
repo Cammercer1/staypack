@@ -206,7 +206,7 @@ it("checks calculator evidence before confirmation and keeps the visitor's room 
   render(<StrPropertyStep ref={ref} listing={listing} report={report} busy={false} calculatorReview onContinue={vi.fn()} />);
   expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string)).toEqual({ refresh: false, calculatorReview: true, reportId: report.id });
   expect((screen.getAllByRole("button", { name: "Continue to review estimate" })[0] as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.getByText("Checking Domain for photos and rental details…")).toBeTruthy();
+  expect(screen.getByText("Checking property photos and rental details…")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Guest capacity"), { target: { value: "7" } });
   await act(async () => resolve(Response.json({ listing: imported })));
   expect((screen.getAllByRole("button", { name: "Continue to review estimate" })[0] as HTMLButtonElement).disabled).toBe(false);

@@ -46,6 +46,7 @@ export function buildSaleCompIdLookup(parsed: ParsedListing) {
 export function defaultSelectedSaleCompListingIds(
   parsed: ParsedListing,
 ): string[] {
+  if (parsed.salesAppraisal?.assessment) return parsed.salesAppraisal.assessment.suggestedIds;
   const ordered = orderSalesAppraisalCompPool(parsed);
   return ordered
     .slice(0, MAX_SALES_APPRAISAL_FEATURED_COMPS)
@@ -80,7 +81,7 @@ export function resolveSelectedSaleComps(parsed: ParsedListing): SaleComp[] {
   const selectedIds = parsed.salesAppraisal?.selectedCompListingIds;
 
   if (!selectedIds?.length) {
-    return pool.slice(0, MAX_SALES_APPRAISAL_FEATURED_COMPS);
+    return parsed.salesAppraisal?.assessment ? [] : pool.slice(0, MAX_SALES_APPRAISAL_FEATURED_COMPS);
   }
 
   const byId = buildSaleCompIdLookup(parsed);
@@ -97,7 +98,7 @@ export function resolveSelectedSaleComps(parsed: ParsedListing): SaleComp[] {
     })
     .slice(0, MAX_SALES_APPRAISAL_FEATURED_COMPS);
 
-  return ordered.length > 0
+  return ordered.length > 0 || parsed.salesAppraisal?.assessment
     ? ordered
     : pool.slice(0, MAX_SALES_APPRAISAL_FEATURED_COMPS);
 }

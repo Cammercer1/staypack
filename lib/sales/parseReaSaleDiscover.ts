@@ -1,3 +1,4 @@
+import { advertisedCondition, advertisedFloorArea } from "@/lib/rental/rentalPropertyFacts";
 import type { BrightDataReaRecord } from "@/lib/brightdata/types";
 import type { ReaSaleChannel } from "@/lib/sales/buildReaSaleSearchUrl";
 import {
@@ -112,7 +113,8 @@ export function reaRecordToSaleComp(
       (record.description?.trim()
         ? parseLandAreaSqm(record.description)
         : undefined),
-    floorAreaSqm: resolveReaFloorAreaSqm(record),
+    advertisedCondition: advertisedCondition(record),
+    floorAreaSqm: resolveReaFloorAreaSqm(record) ?? advertisedFloorArea(record),
     priceDisplay,
     bedrooms: parseCount(record.bedrooms),
     bathrooms: parseCount(record.bathrooms),

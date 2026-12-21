@@ -118,6 +118,7 @@ export type ParsedListing = {
   /** Original lookup evidence; reviewed property fields remain on the listing. */
   propertyLookup?: PropertyLookupSource;
   rentalAppraisal?: {
+    assessment?: import("@/lib/appraisals/assessComparables").EvidenceAssessment;
     usSearch?: import("@/lib/us-property/comparableTypes").UsComparableSearch;
     weeklyMin?: number;
     weeklyMax?: number;
@@ -155,6 +156,7 @@ export type ParsedListing = {
   /** Async rental comp enrichment status for lease appraisal UI polling. */
   leaseAppraisalEnrichment?: LeaseAppraisalEnrichmentStatus;
   salesAppraisal?: {
+    assessment?: import("@/lib/appraisals/assessComparables").EvidenceAssessment;
     usSearch?: import("@/lib/us-property/comparableTypes").UsComparableSearch;
     priceMin?: number;
     priceMax?: number;
@@ -203,23 +205,7 @@ export type ParsedListing = {
     positioning?: SaleAppraisalPositioning;
   };
   /** Sale comps (recently sold + for sale) from REA for sales appraisal. */
-  salesComps?: {
-    usMatch?: import("@/lib/us-property/comparableTypes").UsComparableMatch;
-    address: string;
-    suburb?: string;
-    price: number;
-    saleStatus: "sold" | "for_sale";
-    soldDate?: string;
-    landAreaSqm?: number;
-    floorAreaSqm?: number;
-    priceDisplay?: string;
-    bedrooms?: number;
-    bathrooms?: number;
-    carSpaces?: number;
-    propertyType?: string;
-    imageUrl?: string;
-    listingUrl?: string;
-  }[];
+  salesComps?: import("@/lib/sales/types").SaleComp[];
   /** Async sale comp enrichment status for sales appraisal UI polling. */
   salesAppraisalEnrichment?: LeaseAppraisalEnrichmentStatus;
   outgoings?: {
