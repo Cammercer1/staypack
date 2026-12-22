@@ -677,7 +677,7 @@ function CountryListingFlow({
                   onAgentsChange={setAgents}
                   agencyAgents={agencyAgents}
                   appraisalKind={appraisalKind}
-                  onImportUrl={appraisalKind && country === "AU" && mode === "address" ? () => {
+                  onImportUrl={appraisalKind && country === "AU" ? () => {
                     setStep("find");
                     if (!rental) setMode("url");
                     setQuery("");

@@ -113,7 +113,7 @@ export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value
           {photos.length ? <>
             <div className="mb-4 space-y-2">
               <p role="status" aria-label="Selected proposal photos" className="text-sm font-medium">{selection.gallery.length} of {MAX_PHOTOS} photos selected</p>
-              <p id={helpId} className="text-xs leading-relaxed text-base-content/70">Choose another cover before removing the current one.</p>
+              <p id={helpId} className="text-xs leading-relaxed text-base-content/70">{selection.heroImageUrl ? "Choose another cover before removing the current one." : "Choose a cover to save your photos. Check that past photos still show the property accurately."}</p>
               {full && <p id={limitId} className="rounded-lg bg-base-200 px-3 py-2 text-sm">{MAX_PHOTOS}-photo limit reached. Deselect a photo before choosing another.</p>}
               {uniquePhotos(value.gallery).length > MAX_PHOTOS && <p className="text-sm text-base-content/70">Selection reduced to {MAX_PHOTOS} photos, keeping your cover. Review before saving.</p>}
             </div>

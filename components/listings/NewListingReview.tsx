@@ -6,7 +6,7 @@ import { usePhotoWatermarks } from "@/components/listings/usePhotoWatermarks";
 import { isPropertyProviderDiagnostic } from "@/lib/listings/userFacingPropertyMessages";
 
 import type { UseFormReturn } from "react-hook-form";
-import { Check, ImageIcon, Star } from "lucide-react";
+import { Check, ChevronDown, ImageIcon, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -369,9 +369,9 @@ export function NewListingReview({
           <p>No photos found by address. Try a current or sold listing link, or add photos later.</p>
           <Button type="button" variant="outline" className="min-h-11" onClick={onImportUrl}>Import listing URL</Button>
         </div>
-      ) : appraisalKind ? <details className="rounded-2xl border bg-card p-4">
-        <summary className="flex cursor-pointer items-center gap-4 text-sm font-medium">
-          {preview && <ListingThumbnail className="h-14 w-20 rounded-lg" address={draft.hero_image_url ? "Selected cover" : "Available photo"} src={preview} />}
+      ) : appraisalKind ? <details className="group/photos rounded-2xl border bg-card p-4">
+        <summary className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-medium">
+          {preview && <ListingThumbnail className="h-14 w-14 rounded-lg sm:w-20" address={draft.hero_image_url ? "Selected cover" : "Available photo"} src={preview} />}
           <span className="min-w-0">
             {photos.length ? photos.length + (photos.length === 1 ? " photo available" : " photos available") : selected ? "Review photos" : "No property photos found"}
             <span className="block font-normal text-muted-foreground">
@@ -380,6 +380,7 @@ export function NewListingReview({
                 : "You can add photos later"}
             </span>
           </span>
+          <ChevronDown aria-hidden="true" className="ml-auto size-4 shrink-0 group-open/photos:rotate-180" />
         </summary>
         <PropertyPhotos appraisalKind={appraisalKind} draft={draft} onChange={onDraftChange} />
       </details> : <PropertyPhotos draft={draft} onChange={onDraftChange} />}

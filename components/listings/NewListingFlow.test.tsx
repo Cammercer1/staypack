@@ -394,5 +394,8 @@ it("offers a listing import for an empty profile without saving anything", async
   await screen.findByText(/No photos found by address/);
   fireEvent.click(screen.getByRole("button", { name: "Import listing URL" }));
   expect(await screen.findByLabelText("Listing URL")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Continue this draft" }));
+  expect(await screen.findByText(/No photos found by address/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Import listing URL" })).toBeTruthy();
   expect(request).toHaveBeenCalledTimes(2);
 });
