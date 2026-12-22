@@ -91,11 +91,13 @@ export type PositionLeaseAppraisalInput = {
   band: RentBandResult;
   comps: RentalComp[];
   suburbMarket?: LtrSuburbMarketJson | null;
+  previous?: ParsedListing["rentalAppraisal"];
 };
 
 export type PositionLeaseAppraisalResult = {
   band: RentBandResult;
   positioning: LtrAppraisalPositioning | null;
+  fallbackBasis?: string;
   selectedCompListingIds: string[] | null;
 };
 
@@ -263,65 +265,33 @@ export function normalizePositionedRentBand(input: {
   weeklyMax: number;
   weeklyMidpoint: number;
 }): RentBandResult {
-  const values = [
-    roundWeeklyRent(input.weeklyMin),
-    roundWeeklyRent(input.weeklyMidpoint),
-    roundWeeklyRent(input.weeklyMax),
-  ].sort((left, right) => left - right);
-
-  const weeklyMin = values[0]!;
-  const weeklyMidpoint = values[1]!;
-  const weeklyMax = values[2]!;
-
-  return capPositionedBandWidth(
-    {
-      weeklyMin,
-      weeklyMax,
-      weeklyMidpoint,
-      compCount: 0,
-      featuredComps: [],
-    },
-    0.22,
-  );
+  // The range is authoritative. A suggested point can never widen it or
+  // leave the midpoint on the ceiling after a cap. Manual edits bypass this.
+  const ends = [roundWeeklyRent(input.weeklyMin), roundWeeklyRent(input.weeklyMax)];
+  const weeklyMin = Math.min(...ends);
+  const weeklyMax = Math.max(...ends);
+  return capPositionedBandWidth({
+    weeklyMin,
+    weeklyMax,
+    weeklyMidpoint: Math.round((weeklyMin + weeklyMax) / 2),
+    compCount: 0,
+    featuredComps: [],
+  });
 }
 
 export function clampPositionedRentBand(
   llmBand: { weeklyMin: number; weeklyMax: number; weeklyMidpoint: number },
   anchors: RentCompAnchors,
 ): { band: RentBandResult; wasClamped: boolean } {
-  let wasClamped = false;
-  let weeklyMin = roundWeeklyRent(llmBand.weeklyMin);
-  let weeklyMax = roundWeeklyRent(llmBand.weeklyMax);
-  let weeklyMidpoint = roundWeeklyRent(llmBand.weeklyMidpoint);
-
   const { suggested_floor: floor, suggested_ceiling: ceiling } = anchors;
-
-  if (floor != null && weeklyMin < floor) {
-    weeklyMin = floor;
-    wasClamped = true;
-  }
-
-  if (ceiling != null && weeklyMax > ceiling) {
-    weeklyMax = ceiling;
-    wasClamped = true;
-  }
-
-  if (floor != null && weeklyMidpoint < floor) {
-    weeklyMidpoint = floor;
-    wasClamped = true;
-  }
-
-  if (ceiling != null && weeklyMidpoint > ceiling) {
-    weeklyMidpoint = ceiling;
-    wasClamped = true;
-  }
-
+  const clamp = (n: number) => Math.min(ceiling ?? Infinity, Math.max(floor ?? 0, roundWeeklyRent(n)));
   const band = normalizePositionedRentBand({
-    weeklyMin,
-    weeklyMax,
-    weeklyMidpoint,
+    weeklyMin: clamp(llmBand.weeklyMin),
+    weeklyMax: clamp(llmBand.weeklyMax),
+    weeklyMidpoint: llmBand.weeklyMidpoint,
   });
-
+  const wasClamped = band.weeklyMin !== llmBand.weeklyMin ||
+    band.weeklyMax !== llmBand.weeklyMax || band.weeklyMidpoint !== llmBand.weeklyMidpoint;
   return { band, wasClamped };
 }
 
@@ -455,6 +425,7 @@ export async function positionLeaseAppraisal({
   band,
   comps,
   suburbMarket,
+  previous,
 }: PositionLeaseAppraisalInput): Promise<PositionLeaseAppraisalResult> {
   const unpositioned: PositionLeaseAppraisalResult = {
     band,
@@ -486,6 +457,26 @@ export async function positionLeaseAppraisal({
   };
 
   try {
+    // An unchanged search must not reroll the guide. Ignore display order and
+    // never cache a user's edited prices or return stale featured listing IDs.
+    const basis = JSON.stringify({
+      ...payload,
+      comparable_listings: payload.comparable_listings
+        .map(facts => JSON.stringify({ ...facts, index: undefined })).sort(),
+      suburb_market: Object.entries(suburbMarket ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+    });
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(basis));
+    const fallbackBasis = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, "0")).join("");
+    const prior = previous?.positioning;
+    if (previous?.fallbackBasis === fallbackBasis && prior?.weekly_min && prior.weekly_max &&
+        prior.weekly_min < prior.weekly_max && prior.weekly_midpoint === Math.round((prior.weekly_min + prior.weekly_max) / 2)) {
+      return {
+        band: { ...band, weeklyMin: prior.weekly_min, weeklyMax: prior.weekly_max, weeklyMidpoint: prior.weekly_midpoint },
+        positioning: prior,
+        fallbackBasis,
+        selectedCompListingIds: null,
+      };
+    }
     const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     const response = await client.chat.completions.create({
       model: "gpt-5.4-mini",
@@ -524,6 +515,10 @@ export async function positionLeaseAppraisal({
       anchors,
     );
 
+    // Out-of-market recommendations can collapse against the same boundary.
+    // Use the statistical range instead of inventing a zero-width guide.
+    if (clampedBand.weeklyMin <= 0 || clampedBand.weeklyMin >= clampedBand.weeklyMax) return unpositioned;
+
     const selectedCompListingIds = resolveFeaturedCompIds(
       comps,
       parsed.data.featured_comp_indices.length > 0
@@ -538,6 +533,7 @@ export async function positionLeaseAppraisal({
         weeklyMax: clampedBand.weeklyMax,
         weeklyMidpoint: clampedBand.weeklyMidpoint,
       },
+      fallbackBasis,
       positioning: {
         confidence: parsed.data.confidence,
         rationale: parsed.data.rationale,

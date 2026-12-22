@@ -259,7 +259,7 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
     </div>}
     {stage === "proposal" && section !== "preview" && <>
       <div className="grid items-start gap-5 lg:grid-cols-2">
-        <ProposalCoverSummary data={previewData} selection={photoSelection} onEditPhotos={editPhotos} disabled={busy || disabled} />
+        <ProposalCoverSummary data={previewData} availableCount={workspace.availablePhotos?.length} selection={photoSelection} onEditPhotos={editPhotos} disabled={busy || disabled} />
         <div className="min-w-0 space-y-3">
           <details className="du-collapse du-collapse-arrow border border-base-300">
             <summary className="du-collapse-title font-medium">Proposal agents ({draft.agentIds?.length ?? 0})</summary>

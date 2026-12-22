@@ -55,3 +55,18 @@ it("calls out a material size difference only when the subject and rental both h
   expect(rentalEvidenceSummary({ ...unit, floorAreaSqm: 305 }, { floorAreaSqm: 236 })).toBe("305 m² (29% larger)");
   expect(rentalEvidenceSummary({ ...unit, floorAreaSqm: 187 }, { floorAreaSqm: 236 })).toBe("187 m² (21% smaller)");
 });
+
+it("recognises whole-property descriptions and internal measurements without inferring from rooms or land", () => {
+  expect(advertisedCondition({ title: "Brand-new family home" })).toBe("new");
+  expect(advertisedCondition({ description: "The home has been fully renovated" })).toBe("renovated");
+  expect(advertisedCondition({ title: "Well maintained apartment" })).toBe("well maintained");
+  expect(advertisedCondition({ title: "Updated throughout" })).toBe("updated");
+  expect(advertisedFloorArea({ description: "<b>Internal area:</b> approx. 72&nbsp;m&sup2;" })).toBe(72);
+  expect(advertisedFloorArea({ description: "72m² internal" })).toBe(72);
+  for (const description of ["New kitchen", "Could be a brand-new home", "Updated bathroom", "New house next door", "Partially renovated apartment"]) {
+    expect(advertisedCondition({ description })).toBeUndefined();
+  }
+  for (const description of ["Garage floor area 24 sqm", "92 sqm internal courtyard", "Gross floor area 220m²", "Internal area 95m² including parking"]) {
+    expect(advertisedFloorArea({ description })).toBeUndefined();
+  }
+});

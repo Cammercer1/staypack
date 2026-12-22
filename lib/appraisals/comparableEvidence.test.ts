@@ -228,3 +228,9 @@ describe("independent evidence, advice and display", () => {
     expect(out.shortlist).toHaveLength(1);
   });
 });
+
+it("matches a duplex to semi-detached sales without including detached houses", () => {
+  const rows = [sold, { ...sold, address: "22B Cowper St", propertyType: "duplex/semi-detached" }, { ...sold, address: "23 Cowper St", propertyType: "House" }];
+  const result = rankEvidence({ ...home, address: "22A Cowper St", propertyType: "Semi-Detached" }, rows, "sale", at);
+  expect(result.matches.map(m => m.row.address)).toEqual(["22B Cowper St"]);
+});

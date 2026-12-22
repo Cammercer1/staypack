@@ -52,12 +52,22 @@ describe("mergeSaleCompDetailRecord", () => {
     ).toBeUndefined();
   });
 
+  it("checks for internal area and condition even when land area is known", () => {
+    const house = { ...soldComp, soldDate: "2026-06-18", landAreaSqm: 970,
+      carSpaces: 6, propertyType: "House",
+      listingUrl: "https://www.realestate.com.au/sold/property-house-sa-morphett+vale-123456789" };
+    expect(saleCompNeedsDetail(house)).toBe(true);
+    expect(saleCompNeedsDetail({ ...house, floorAreaSqm: 125 })).toBe(true);
+  });
+
   it("skips detail requests when search results already contain report facts", () => {
     expect(
       saleCompNeedsDetail({
         ...soldComp,
         soldDate: "2026-06-18",
         landAreaSqm: 970,
+        floorAreaSqm: 125,
+        advertisedCondition: "renovated",
         carSpaces: 6,
         propertyType: "House",
         listingUrl:

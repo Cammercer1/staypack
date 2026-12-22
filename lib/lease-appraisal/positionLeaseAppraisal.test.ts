@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildRentCompAnchors,
   clampPositionedRentBand,
   deriveRentCompAwareBounds,
   normalizePositionedRentBand,
+  positionLeaseAppraisal,
+  subjectFromParsedListing,
 } from "@/lib/lease-appraisal/positionLeaseAppraisal";
 import type { RentalComp } from "@/lib/rental/types";
 
@@ -85,4 +87,39 @@ describe("normalizePositionedRentBand", () => {
     expect(band.weeklyMin).toBeLessThanOrEqual(band.weeklyMidpoint);
     expect(band.weeklyMidpoint).toBeLessThanOrEqual(band.weeklyMax);
   });
+});
+
+const complete = vi.hoisted(() => vi.fn());
+vi.mock("openai", () => ({ default: class { chat = { completions: { create: complete } }; } }));
+
+it("centres the fallback inside the final rent range after applying a ceiling", () => {
+  const anchors = { ...buildRentCompAnchors(COMPS, 4, false), suggested_floor: 1000, suggested_ceiling: 1200 };
+  expect(clampPositionedRentBand({ weeklyMin: 1100, weeklyMidpoint: 1200, weeklyMax: 1300 }, anchors).band)
+    .toMatchObject({ weeklyMin: 1100, weeklyMidpoint: 1150, weeklyMax: 1200 });
+});
+
+it("reuses an unchanged rental fallback, never the override, and reprices changed evidence", async () => {
+  vi.stubEnv("OPENAI_API_KEY", "test");
+  try {
+    complete.mockResolvedValue({ choices: [{ message: { content: JSON.stringify({
+      weekly_min: 1450, weekly_midpoint: 1600, weekly_max: 1650, confidence: "medium",
+      rationale: "Similar homes", featured_comp_indices: [1],
+    }) } }] });
+    const input = {
+      subject: subjectFromParsedListing({ images: [], agents: [], warnings: [], confidence: "high", bedrooms: 4 }, false),
+      comps: COMPS,
+      band: { weeklyMin: 1450, weeklyMax: 1650, weeklyMidpoint: 1550, compCount: 6, featuredComps: [] },
+    };
+    const first = await positionLeaseAppraisal(input);
+    expect(first.fallbackBasis).toHaveLength(64);
+    const previous = { ...first.band, weeklyMidpoint: 2000, fallbackBasis: first.fallbackBasis, positioning: first.positioning! };
+    const repeat = await positionLeaseAppraisal({ ...input, comps: [...COMPS].reverse(), previous });
+    expect(repeat.band.weeklyMidpoint).toBe(first.band.weeklyMidpoint);
+    expect(repeat.selectedCompListingIds).toBeNull();
+    expect(complete).toHaveBeenCalledTimes(1);
+    await positionLeaseAppraisal({ ...input, comps: [{ ...COMPS[0], weeklyRent: 1600 }, ...COMPS.slice(1)], previous });
+    expect(complete).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

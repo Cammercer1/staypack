@@ -9,11 +9,13 @@ export function ListingThumbnail({
   address,
   className,
   eager = false,
+  emptyLabel = "No property photo",
 }: {
   src: string | null;
   address: string;
   className?: string;
   eager?: boolean;
+  emptyLabel?: string;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   return (
@@ -36,7 +38,7 @@ export function ListingThumbnail({
           onError={() => setFailedSrc(src)}
         />
       ) : (
-        <House className="size-7" aria-label="No property photo" />
+        <House className="size-7" aria-label={emptyLabel} />
       )}
     </div>
   );

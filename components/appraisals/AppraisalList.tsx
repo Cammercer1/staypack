@@ -24,7 +24,7 @@ export function AppraisalList({ rows, kind, recent = false }: { rows: Row[]; kin
         const updated = row.updated_at > row.report.updated_at ? row.updated_at : row.report.updated_at;
         return <li key={row.report_id} className={cn("relative isolate grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,44%)] items-center gap-x-3 gap-y-1 bg-base-100 px-4 py-4 hover:bg-base-200/55 focus-within:bg-base-200/55 @min-[46rem]/appraisals:gap-x-5 @min-[46rem]/appraisals:px-5", columns)}>
           <div className="col-span-2 mb-2 flex min-w-0 items-center gap-3 @min-[46rem]/appraisals:col-span-1 @min-[46rem]/appraisals:mb-0">
-            <ListingThumbnail src={row.report.listing.hero_image_url} address={address} className="h-14 w-16 @min-[46rem]/appraisals:w-20" />
+            <ListingThumbnail emptyLabel="No cover photo" src={row.report.listing.hero_image_url} address={address} className="h-14 w-16 @min-[46rem]/appraisals:w-20" />
             <div className="min-w-0">
               {!kind && <p className="mb-0.5 text-xs text-base-content/70">{appraisalKindLabels[product]} appraisal</p>}
               <h3 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]">

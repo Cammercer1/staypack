@@ -138,7 +138,12 @@ for (const kind of ["sales", "rental"]) {
       }
       const warning = page.getByText(/Anyone with the link can view/);
       await expect(warning).toBeVisible();
-      expect((await warning.boundingBox())!.y).toBeLessThan((await button("Publish proposal").boundingBox())!.y);
+      // The step scrolls smoothly. Measure both elements in one frame so the
+      // scroll offset cannot change between the two reads.
+      const publish = await button("Publish proposal").elementHandle();
+      const gap = await warning.evaluate((notice, action) =>
+        action.getBoundingClientRect().top - notice.getBoundingClientRect().bottom, publish);
+      expect(gap).toBeGreaterThanOrEqual(0);
       await fits(page);
       await button("Publish proposal").click();
       await expect(button("Copy link")).toBeEnabled();

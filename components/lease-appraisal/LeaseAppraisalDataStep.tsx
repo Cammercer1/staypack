@@ -623,7 +623,9 @@ export function LeaseAppraisalDataStep({
             </div>
             {refreshingComps ? (
               <p role="status" className="mt-3 text-sm leading-relaxed text-base-content/65">
-                Updating comparables. Your saved figures will stay the same.
+                Updating comparables. {hasPriceOverride || priceChanged
+                  ? "Your entered figures will stay the same."
+                  : "New evidence may change the suggested rent."}
               </p>
             ) : jobProcessing ? (
               <p role="status" className="mt-3 text-sm leading-relaxed text-base-content/65">

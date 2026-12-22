@@ -187,6 +187,7 @@ export function normalizePropertyLookup(
   profile: Obj,
   slug: string,
   activeDetails?: Obj,
+  pastPhotos: LookupMedia[] = [],
 ): Listing {
   const a = object(profile.address);
   const unit = string(a.unitNumber);
@@ -227,8 +228,9 @@ export function normalizePropertyLookup(
       httpUrl(live?.seoUrl) ??
       `https://www.domain.com.au/${slug}-${current.id}`)
     : null;
-  const history = profileMedia(profile);
-  const media = current ? listingMedia(current) : history;
+  const history = [...profileMedia(profile), ...pastPhotos];
+  const activeMedia = current ? listingMedia(current) : [];
+  const media = activeMedia.some(m => m.role === "photo") ? activeMedia : [...activeMedia, ...history];
   const selectedDate = media
     .filter((m) => m.role === "photo" && m.date)
     .map((m) => m.date!)
@@ -236,7 +238,7 @@ export function normalizePropertyLookup(
     .at(-1);
   // Historical images need explicit selection; active listing photos are ready to review.
   const selected = current
-    ? media
+    ? activeMedia
         .filter((m) => m.role === "photo")
         .map((m) => m.url)
         .slice(0, 25)
@@ -404,7 +406,31 @@ export async function lookupDomainProperty(
         "The active listing could not be loaded. Property details are available; you can retry or continue manually.";
     }
   }
-  const draft = normalizePropertyLookup(profile, candidate.slug, details);
+  // Only use a sold advert linked by this profile. An id alone is not proof of
+  // the dwelling. Never import historical agents, copy, pricing or a cover.
+  const pastPhotos: LookupMedia[] = [];
+  if (!live.length && !profileMedia(profile).some(item => item.role === "photo")) {
+    const sold = array(profile.listings).map(object).find(l =>
+      l.status === "SOLD" && Number.isSafeInteger(l.listingId));
+    if (sold) {
+      try {
+        const response = await fetchDomainJson("/properties/details",
+          new URLSearchParams({ id: String(sold.listingId) }), AbortSignal.timeout(3500));
+        const ad = object(object(response).data);
+        const address = liveAddress(ad);
+        if (Number(ad.id) === sold.listingId && string(ad.lifecycle_status)?.toLowerCase() === "sold" &&
+            address.suburb && address.state && address.postcode && sameProperty(requestedAddress, address)) {
+          const date = string(ad.sold_date)?.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+          for (const item of listingMedia(ad)) {
+            if (item.role === "photo") pastPhotos.push({ ...item, current: false, date });
+          }
+        }
+      } catch {
+        // Historical media is optional. Keep the verified address usable.
+      }
+    }
+  }
+  const draft = normalizePropertyLookup(profile, candidate.slug, details, pastPhotos);
   if (!sameProperty(profileAddress, requestedAddress)) {
     // Keep the verified listing alias; original profile data retains its canonical address.
     draft.property_address = candidate.streetAddress.split(",")[0].trim();

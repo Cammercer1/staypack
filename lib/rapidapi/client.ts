@@ -220,11 +220,11 @@ export function buildRapidApiReaSearchRequestUrl(
   return requestUrl;
 }
 
-async function rapidApiFetchJson<T>(url: URL): Promise<T> {
+async function rapidApiFetchJson<T>(url: URL, signal?: AbortSignal): Promise<T> {
   const apiKey = getRapidApiReaKey();
   if (!apiKey) throw new Error("RapidAPI REA is not configured");
 
-  const maxRetries = getRapidApiReaMaxRetries();
+  const maxRetries = signal ? 0 : getRapidApiReaMaxRetries();
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
@@ -233,7 +233,7 @@ async function rapidApiFetchJson<T>(url: URL): Promise<T> {
 
     try {
       const response = await fetch(url, {
-        signal: controller.signal,
+        signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
         headers: {
           "X-RapidAPI-Key": apiKey,
           "X-RapidAPI-Host": getRapidApiReaHost(),
@@ -324,12 +324,13 @@ function dedupeRecords(
 
 export async function scrapeRapidApiReaListingUrl(
   listingUrl: string,
+  signal?: AbortSignal,
 ): Promise<ApifyReaListingRecord | null> {
   const requestUrl = new URL(
     `https://${getRapidApiReaHost()}/details/byurl`,
   );
   requestUrl.searchParams.set("url", listingUrl);
-  const response = await rapidApiFetchJson<RapidApiReaDetailResponse>(requestUrl);
+  const response = await rapidApiFetchJson<RapidApiReaDetailResponse>(requestUrl, signal);
   return response.detail
     ? rapidApiReaListingToRecord(response.detail)
     : null;
@@ -341,7 +342,7 @@ export async function scrapeRapidApiReaListingUrls(
   const records = await mapWithConcurrency(
     listingUrls,
     getRapidApiReaMaxConcurrency(),
-    scrapeRapidApiReaListingUrl,
+    url => scrapeRapidApiReaListingUrl(url),
   );
   return records.filter(
     (record): record is ApifyReaListingRecord => Boolean(record),

@@ -14,9 +14,9 @@ import { cn } from "@/lib/utils";
 const MAX_PHOTOS = MAX_LANDING_IMAGES;
 const uniquePhotos = (photos: string[]) => [...new Set(photos.map(photo => photo.trim()).filter(Boolean))];
 
-function initialSelection(value: ProposalPhotoSelection, availablePhotos: string[]): ProposalPhotoSelection {
+function initialSelection(value: ProposalPhotoSelection): ProposalPhotoSelection {
   const gallery = uniquePhotos(value.gallery);
-  const heroImageUrl = value.heroImageUrl.trim() || gallery[0] || uniquePhotos(availablePhotos)[0] || "";
+  const heroImageUrl = value.heroImageUrl.trim() || gallery[0] || "";
   if (heroImageUrl && !gallery.includes(heroImageUrl)) gallery.unshift(heroImageUrl);
   const limited = gallery.slice(0, MAX_PHOTOS);
   if (heroImageUrl && !limited.includes(heroImageUrl)) limited[MAX_PHOTOS - 1] = heroImageUrl;
@@ -38,7 +38,7 @@ export type ProposalPhotoPickerProps = {
 
 /** Mount for each opening so Cancel discards this modal's unsaved choices. */
 export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value, onSave, review, disabled = false, error, coverPageIncluded = true }: ProposalPhotoPickerProps) {
-  const [initial] = useState(() => initialSelection(value, availablePhotos));
+  const [initial] = useState(() => initialSelection(value));
   const [selection, setSelection] = useState(initial);
   const [editing, setEditing] = useState<string | null>(null);
   const frames = selection.frames ?? [];
@@ -113,7 +113,7 @@ export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value
           {photos.length ? <>
             <div className="mb-4 space-y-2">
               <p role="status" aria-label="Selected proposal photos" className="text-sm font-medium">{selection.gallery.length} of {MAX_PHOTOS} photos selected</p>
-              <p id={helpId} className="text-xs leading-relaxed text-base-content/70">Choose another cover before removing the current one.</p>
+              <p id={helpId} className="text-xs leading-relaxed text-base-content/70">{selection.heroImageUrl ? "Choose another cover before removing the current one." : "Choose a cover to save your photos. Check that past photos still show the property accurately."}</p>
               {full && <p id={limitId} className="rounded-lg bg-base-200 px-3 py-2 text-sm">{MAX_PHOTOS}-photo limit reached. Deselect a photo before choosing another.</p>}
               {uniquePhotos(value.gallery).length > MAX_PHOTOS && <p className="text-sm text-base-content/70">Selection reduced to {MAX_PHOTOS} photos, keeping your cover. Review before saving.</p>}
             </div>

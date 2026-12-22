@@ -73,6 +73,16 @@ describe.each(["lease", "sales"] as const)("%s proposal preparation", kind => {
     expect({ appraisal: ctx.appraisal, listing: ctx.listing, workingListing: ctx.workingListing, report: ctx.report }).toEqual(before);
   });
 
+  it("keeps photos and floor plans out of the document until selected", async () => {
+    const ctx = context(kind);
+    ctx.appraisal.document_revision = 2;
+    ctx.workingListing.hero_image_url = null;
+    ctx.workingListing.selected_image_urls = [];
+    ctx.workingListing.scraped_listing_json!.images = ["https://property.test/photo.jpg", "https://property.test/plan.jpg"];
+    const result = await prepareAppraisalDocument(ctx, expected);
+    expect(result.document_json?.property).toMatchObject({ hero_image_url: "", selected_image_urls: [] });
+  });
+
   it("keeps ordinary preparation a no-op when the saved document matches the input revision", async () => {
     const ctx = context(kind);
     expect(await prepareAppraisalDocument(ctx, expected)).toBe(ctx.appraisal);

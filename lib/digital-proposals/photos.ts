@@ -27,7 +27,10 @@ export type ProposalPhotoSelection = z.infer<typeof proposalPhotoSelectionSchema
 
 /** Preserve the report's saved images as choices alongside the current property library. */
 export function availableProposalPhotos(listing: Pick<Listing, "scraped_listing_json" | "uploaded_image_urls">, data: ProposalData): string[] {
-  return [...new Set([data.property.heroImageUrl, ...data.property.gallery, ...getListingImagePool(listing)])]
+  const plans = new Set(listing.scraped_listing_json?.propertyLookup?.media
+    .filter(item => item.role === "floor_plan").map(item => item.url));
+  const library = getListingImagePool(listing).filter(url => !plans.has(url));
+  return [...new Set([data.property.heroImageUrl, ...data.property.gallery, ...library])]
     .filter(url => photoUrlSchema.safeParse(url).success);
 }
 

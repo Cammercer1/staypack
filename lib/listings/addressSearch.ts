@@ -66,6 +66,10 @@ export function exactAddressCandidate(query: string, candidates: PropertyCandida
   if (matches.length !== 1 || matches[0].partialMatch) return null;
   if (apartmentNumber(matches[0].address) !== apartmentNumber(matches[0].streetAddress)) return null;
   // A building profile in a list of individual units isn't a confirmed home.
-  if (!apartmentNumber(query) && candidates.some(c => apartmentNumber(c.streetAddress))) return null;
+  if (!apartmentNumber(query) && candidates.some(c => {
+    if (!apartmentNumber(c.streetAddress)) return false;
+    const building = c.streetAddress.replace(/^(?:(?:unit|apartment|apt|flat)\.?\s+)?[a-z]?\d+[a-z]?\s*[,/]?\s*/i, "");
+    return exactSavedAddress(query, { ...c, property_address: building });
+  })) return null;
   return matches[0];
 }
