@@ -323,3 +323,33 @@ it("does not accept a live range alias using evidence from a different listing I
   expect(result.scraped_listing_json?.propertyLookup?.activeListingId).toBeUndefined();
   expect(result.selected_image_urls).toEqual([]);
 });
+
+const soldProfile = { ...profile, media: [], listings: [{ status: "SOLD", listingId: active.id }] };
+const soldAd = { ...active, lifecycle_status: "Sold", sold_date: "2025-06-13" };
+it("recovers only photos from a linked, verified sale when the profile has none", async () => {
+  vi.mocked(fetchDomainJson).mockResolvedValueOnce({ data: { propertyDetails: soldProfile } }).mockResolvedValueOnce({ data: soldAd });
+  const draft = await lookupDomainProperty(candidate);
+  expect(draft.scraped_listing_json?.propertyLookup?.media).toEqual([
+    { role: "photo", current: false, date: "2025-06-13", url: "https://example.com/current.jpg" },
+  ]);
+  expect(draft).toMatchObject({ hero_image_url: null, selected_image_urls: [], display_price: null, listing_url: null });
+  expect(draft.scraped_listing_json?.agents).toEqual([]);
+  expect(draft.scraped_listing_json?.description).not.toBe(active.description);
+});
+it.each([
+  { ...soldAd, id: active.id + 1 }, active,
+  ...[{ unit_number: "1" }, { street_number: "22" }, { street_number: "22B" }, { postcode: "2000" }].map(change =>
+    ({ ...soldAd, metadata: { address_components: { ...active.metadata.address_components, ...change } } })),
+])("rejects other dwellings or mismatched historical ads", async ad => {
+  vi.mocked(fetchDomainJson).mockResolvedValueOnce({ data: { propertyDetails: soldProfile } }).mockResolvedValueOnce({ data: ad });
+  expect((await lookupDomainProperty(candidate)).scraped_listing_json?.images).toEqual([]);
+});
+it("still allows manual review after a failed sold listing request", async () => {
+  vi.mocked(fetchDomainJson).mockResolvedValueOnce({ data: { propertyDetails: soldProfile } }).mockRejectedValueOnce(new Error("timeout"));
+  expect(await lookupDomainProperty(candidate)).toMatchObject({ property_address: candidate.streetAddress, selected_image_urls: [] });
+});
+it("keeps profile photos available but unselected when a live listing has no photos", () => {
+  const draft = normalizePropertyLookup(profile, candidate.slug, { ...active, media: [] });
+  expect(draft.scraped_listing_json?.images).toContain("https://example.com/large.jpg");
+  expect(draft.selected_image_urls).toEqual([]);
+});

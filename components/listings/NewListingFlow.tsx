@@ -208,7 +208,7 @@ function CountryListingFlow({
             "Property lookup failed. Try again or enter the details manually.",
         );
       if (appraisalKind && result.candidates && "query" in body && typeof body.query === "string") {
-        const match = (protectUnits || result.candidates.length === 1) && exactAddressCandidate(body.query, result.candidates);
+        const match = (country === "AU" || result.candidates.length === 1) && exactAddressCandidate(body.query, result.candidates);
         if (match) {
           setCandidates(result.candidates);
           await lookup({ action: "select", candidate: match }, match);
@@ -677,6 +677,15 @@ function CountryListingFlow({
                   onAgentsChange={setAgents}
                   agencyAgents={agencyAgents}
                   appraisalKind={appraisalKind}
+                  onImportUrl={appraisalKind && country === "AU" && mode === "address" ? () => {
+                    setStep("find");
+                    if (!rental) setMode("url");
+                    setQuery("");
+                    setUrl("");
+                    setCandidates([]);
+                    setMessage(null);
+                    setError(null);
+                  } : undefined}
                   includeAgents={includeAgents}
                 />
               </fieldset>

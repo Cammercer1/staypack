@@ -25,7 +25,7 @@ export async function prepareAppraisalDocument(context: Awaited<ReturnType<typeo
   if (kind === "sales" && parsed.salesAppraisal?.agencyGuideReview?.required && !parsed.salesAppraisal.agencyGuideReview.confirmed)
     throw new ProposalError("Review and confirm the agency guide against the comparable evidence before continuing.");
   const agencyAgents = await loadAgencyAgentProfiles(supabase, agency.id);
-  const args = { agency, listing, report, parsed, agencyAgents, templateId: report.template_id ?? undefined, resolvedAgents: [], propertyImages: { hero_image_url: listing.hero_image_url ?? "", selected_image_urls: listing.selected_image_urls ?? listing.scraped_listing_json?.images ?? [] } };
+  const args = { agency, listing, report, parsed, agencyAgents, templateId: report.template_id ?? undefined, resolvedAgents: [], propertyImages: { hero_image_url: listing.hero_image_url ?? "", selected_image_urls: listing.selected_image_urls ?? [] } };
   let document = kind === "lease" ? buildLeaseAppraisalReport(args) : buildSalesAppraisalReport(args);
   // An explicit wording refresh rebuilds only the editable document from saved
   // evidence. It does not refetch property data, overwrite proposal layout, or

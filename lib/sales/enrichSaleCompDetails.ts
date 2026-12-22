@@ -1,3 +1,4 @@
+import { sameProperty } from "@/lib/listings/propertyIdentity";
 import { advertisedCondition, advertisedFloorArea, australianLocation } from "@/lib/rental/rentalPropertyFacts";
 import {
   hasReaDataProviderConfig,
@@ -6,7 +7,6 @@ import {
 import type { ApifyReaListingRecord } from "@/lib/apify/types";
 import type { SaleComp } from "@/lib/sales/types";
 import { saleCompListingId } from "@/lib/sales-appraisal/saleCompIds";
-import { reportableSaleArea } from "@/lib/sales/reportableSaleArea";
 import {
   resolveReaFloorAreaSqm,
   resolveReaLandAreaSqm,
@@ -35,14 +35,6 @@ function recordCarSpaces(record: ReaDetailRecord) {
   return parseCount(raw.carSpaces ?? raw.parking);
 }
 
-function normalizeAddress(value?: string) {
-  return value
-    ?.trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
 function listingNumber(value?: string) {
   if (!value) return undefined;
   const match = value.match(/(?:-|\/)(\d{6,})(?:\?.*)?$/);
@@ -69,9 +61,7 @@ function recordAddress(record: ReaDetailRecord) {
         ? raw.street_address
         : undefined;
   const suburb = typeof raw.suburb === "string" ? raw.suburb : undefined;
-  return normalizeAddress(
-    [street, suburb].filter(Boolean).join(", "),
-  );
+  return { property_address: street, suburb };
 }
 
 function isReaListingUrl(value: string | undefined): value is string {
@@ -87,15 +77,19 @@ export function saleCompNeedsDetail(comp: SaleComp) {
   if (!isReaListingUrl(comp.listingUrl)) return false;
   if (!comp.propertyType?.trim() || comp.carSpaces == null) return true;
   if (comp.saleStatus === "sold" && !comp.soldDate?.trim()) return true;
-  return reportableSaleArea(comp) == null;
+  return !comp.floorAreaSqm || !comp.advertisedCondition;
 }
 
 function recordsForComp(records: ReaDetailRecord[], comp: SaleComp) {
   const compNumber = listingNumber(comp.listingUrl);
-  const address = normalizeAddress(comp.address);
+  const address = { property_address: comp.address, suburb: comp.suburb };
   return records.filter((record) => {
-    if (compNumber && recordListingNumber(record) === compNumber) return true;
-    return Boolean(address && recordAddress(record) === address);
+    const id = recordListingNumber(record);
+    if (compNumber && id && id !== compNumber) return false;
+    if (comp.bedrooms != null && record.bedrooms != null && comp.bedrooms !== record.bedrooms) return false;
+    const detail = recordAddress(record);
+    if (!detail.property_address) return Boolean(compNumber && id && !detail.suburb);
+    return sameProperty(address, detail);
   });
 }
 

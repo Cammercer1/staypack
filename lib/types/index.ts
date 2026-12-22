@@ -118,6 +118,8 @@ export type ParsedListing = {
   /** Original lookup evidence; reviewed property fields remain on the listing. */
   propertyLookup?: PropertyLookupSource;
   rentalAppraisal?: {
+    /** Fingerprint of the unanchored pricing inputs, independent of edits and display order. */
+    fallbackBasis?: string;
     assessment?: import("@/lib/appraisals/assessComparables").EvidenceAssessment;
     usSearch?: import("@/lib/us-property/comparableTypes").UsComparableSearch;
     weeklyMin?: number;

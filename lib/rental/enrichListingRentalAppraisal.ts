@@ -503,6 +503,7 @@ export async function enrichListingRentalAppraisal(
           band,
           comps: estimationComps,
           suburbMarket: withSuburb.ltrSuburbMarket,
+          previous: listing.rentalAppraisal,
         });
 
     if (positioned.positioning) {
@@ -607,6 +608,7 @@ export async function enrichListingRentalAppraisal(
         premiumReasons: premiumResult.reasons,
         rentFloorWeekly: appliedRentFloor?.weeklyRent,
         rentFloorSource: appliedRentFloor?.source,
+        fallbackBasis: positioned.fallbackBasis,
         positioning: positioned.positioning
           ? {
               ...positioned.positioning,

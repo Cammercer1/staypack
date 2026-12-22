@@ -46,3 +46,12 @@ it("chooses one exact unit among neighbours without guessing a building, reverse
   expect(apartmentNumber("16A Monmouth Street")).toBeUndefined();
   expect(streetOnly("23/261 Sheridan St, Cairns North QLD 4870, Australia, Cairns North", "Cairns North")).toBe("23/261 Sheridan St");
 });
+
+it("distinguishes a lettered house from the neighbour, parent number and unrelated units", () => {
+  const cowper = (number: string) => ({ ...profile, streetAddress: number + " Cowper Street", suburb: "Fairy Meadow", postcode: "2519", address: number + " Cowper Street, Fairy Meadow NSW 2519" });
+  const exact = cowper("22a");
+  const results = [cowper("22"), cowper("22B"), cowper("2/24"), exact];
+  expect(exactAddressCandidate("22A Cowper St, Fairy Meadow NSW 2519", results)).toBe(exact);
+  expect(exactAddressCandidate(exact.address, [...results, cowper("1/22A")])).toBeNull();
+  expect(exactAddressCandidate(exact.address, results.slice(0, 3))).toBeNull();
+});

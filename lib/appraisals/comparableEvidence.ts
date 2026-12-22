@@ -137,6 +137,11 @@ function physicalFit(
 }
 
 export type Match = ReturnType<typeof physicalFit>;
+// Keep duplex evidence separate from detached houses without changing sale pricing.
+function evidenceFamily(type?: string) {
+  return /\b(?:duplex|semi[- ]?detached)\b/i.test(type ?? "") ? "duplex" : propertyTypeFamily(type);
+}
+
 export function rankEvidence(
   home: Home,
   rows: Observation[],
@@ -144,7 +149,7 @@ export function rankEvidence(
   at: Date,
 ) {
   const self = identity(home);
-  const family = propertyTypeFamily(home.propertyType);
+  const family = evidenceFamily(home.propertyType);
   const excluded: Record<string, number> = {};
   const reject = (reason: string) => {
     excluded[reason] = (excluded[reason] ?? 0) + 1;
@@ -179,7 +184,7 @@ export function rankEvidence(
     }
     if (
       family === "other" ||
-      propertyTypeFamily(row.propertyType) !== family ||
+      evidenceFamily(row.propertyType) !== family ||
       home.bedrooms == null ||
       home.bedrooms !== row.bedrooms
     ) {

@@ -153,10 +153,7 @@ export function buildLeaseAppraisalReport({
         heroFromSelection ??
         parsedImages[0] ??
         "",
-      selected_image_urls:
-        propertyImages?.selected_image_urls?.length
-          ? propertyImages.selected_image_urls
-          : selectedFromListing,
+      selected_image_urls: propertyImages?.selected_image_urls ?? selectedFromListing,
       display_price: rentRangeLabel,
     },
     str: {

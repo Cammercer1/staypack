@@ -362,3 +362,37 @@ it("keeps a URL import readable and its technical source collapsed", async () =>
   expect(screen.getByText("RapidAPI").closest("details")?.open).toBe(false);
   expect(screen.queryByText(/Imported from realestate/)).toBeNull();
 });
+
+it("opens a unique sales match and previews past photos without selecting them", async () => {
+  const old = structuredClone(draft);
+  old.hero_image_url = null;
+  old.selected_image_urls = [];
+  old.scraped_listing_json!.propertyLookup = { source: "domain", matchedAt: "2026-12-22", media: [
+    { url: "https://example.com/plan.jpg", role: "floor_plan", current: false },
+    { url: photo, role: "photo", current: false, date: "2026-05-19" },
+  ] };
+  request.mockResolvedValueOnce(reply({ candidates: [neighbour, building, candidate] })).mockResolvedValueOnce(reply({ draft: old }));
+  render(<NewListingFlow appraisalKind="sales" includeAgents={false} initialQuery={candidate.address} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Find property" }));
+  expect(await screen.findByText("1 photo available")).toBeTruthy();
+  expect(screen.getByAltText("Available photo").getAttribute("src")).toBe(photo);
+  expect(screen.getByText(/0 of 25 selected/)).toBeTruthy();
+  expect(JSON.parse(request.mock.calls[1][1].body).candidate).toEqual(candidate);
+  fireEvent.click(screen.getByText(/Review past listing photos/));
+  fireEvent.click(screen.getByRole("button", { name: "Select latest photos" }));
+  expect(screen.getByAltText("Selected cover").getAttribute("src")).toBe(photo);
+});
+it("offers a listing import for an empty profile without saving anything", async () => {
+  const empty = structuredClone(draft);
+  empty.hero_image_url = null;
+  empty.selected_image_urls = [];
+  empty.scraped_listing_json!.images = [];
+  empty.scraped_listing_json!.propertyLookup!.media = [];
+  request.mockResolvedValueOnce(reply({ candidates: [neighbour, candidate] })).mockResolvedValueOnce(reply({ draft: empty }));
+  render(<NewListingFlow appraisalKind="sales" includeAgents={false} initialQuery={candidate.address} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Find property" }));
+  await screen.findByText(/No photos found by address/);
+  fireEvent.click(screen.getByRole("button", { name: "Import listing URL" }));
+  expect(await screen.findByLabelText("Listing URL")).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(2);
+});

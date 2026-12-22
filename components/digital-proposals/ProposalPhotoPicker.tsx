@@ -14,9 +14,9 @@ import { cn } from "@/lib/utils";
 const MAX_PHOTOS = MAX_LANDING_IMAGES;
 const uniquePhotos = (photos: string[]) => [...new Set(photos.map(photo => photo.trim()).filter(Boolean))];
 
-function initialSelection(value: ProposalPhotoSelection, availablePhotos: string[]): ProposalPhotoSelection {
+function initialSelection(value: ProposalPhotoSelection): ProposalPhotoSelection {
   const gallery = uniquePhotos(value.gallery);
-  const heroImageUrl = value.heroImageUrl.trim() || gallery[0] || uniquePhotos(availablePhotos)[0] || "";
+  const heroImageUrl = value.heroImageUrl.trim() || gallery[0] || "";
   if (heroImageUrl && !gallery.includes(heroImageUrl)) gallery.unshift(heroImageUrl);
   const limited = gallery.slice(0, MAX_PHOTOS);
   if (heroImageUrl && !limited.includes(heroImageUrl)) limited[MAX_PHOTOS - 1] = heroImageUrl;
@@ -38,7 +38,7 @@ export type ProposalPhotoPickerProps = {
 
 /** Mount for each opening so Cancel discards this modal's unsaved choices. */
 export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value, onSave, review, disabled = false, error, coverPageIncluded = true }: ProposalPhotoPickerProps) {
-  const [initial] = useState(() => initialSelection(value, availablePhotos));
+  const [initial] = useState(() => initialSelection(value));
   const [selection, setSelection] = useState(initial);
   const [editing, setEditing] = useState<string | null>(null);
   const frames = selection.frames ?? [];

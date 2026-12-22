@@ -215,3 +215,12 @@ it("allows cancelling a change to a saved frame or restoring the original", asyn
   fireEvent.click(button("Save photos"));
   await waitFor(() => expect(props.onSave).toHaveBeenCalledWith(value));
 });
+
+it("keeps a preview available without making it the cover or selecting it", () => {
+  renderPicker({ availablePhotos: photos.slice(0, 2), value: { heroImageUrl: "", gallery: [] } });
+  expect(screen.getByRole("status").textContent).toBe("0 of 25 photos selected");
+  expect(button("Save photos").disabled).toBe(true);
+  fireEvent.click(button("Make photo 1 the cover"));
+  expect(checkbox(1).checked).toBe(true);
+  expect(button("Save photos").disabled).toBe(false);
+});

@@ -77,3 +77,16 @@ it.each([
   const frames = [{ imageUrl: cover, edge: "bottom", trim: 19, focus: 50, ...invalid }];
   expect(proposalPhotoSelectionSchema.safeParse({ ...selection, frames }).success).toBe(false);
 });
+
+it("offers unselected past photos without adding floor plans to the cover picker", () => {
+  const data = createProposalFixture();
+  data.property.heroImageUrl = "";
+  data.property.gallery = [];
+  const listing = { scraped_listing_json: { images: [cover, second], propertyLookup: {
+    source: "domain", matchedAt: "2026-12-22", media: [
+      { role: "photo", url: cover, current: false }, { role: "floor_plan", url: second, current: false },
+    ],
+  } } };
+  expect(availableProposalPhotos(listing as Parameters<typeof availableProposalPhotos>[0], data)).toEqual([cover]);
+  expect(data.property.gallery).toEqual([]);
+});

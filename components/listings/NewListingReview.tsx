@@ -46,7 +46,7 @@ function PropertyPhotos({
     .reverse();
   const latest = photos.filter((item) => (item.date ?? "") === dates[0]);
   const older = photos.filter((item) => (item.date ?? "") !== dates[0]);
-  const historical = media.length > 0 && !media.some((item) => item.current);
+  const historical = photos.length > 0 && !photos.some((item) => item.current);
 
   function select(urls: string[], hero = draft.hero_image_url) {
     const next = [...new Set(urls)].slice(0, 25);
@@ -234,6 +234,7 @@ export function NewListingReview({
   onAgentsChange,
   agencyAgents,
   appraisalKind,
+  onImportUrl,
   includeAgents = true,
 }: {
   draft: Listing;
@@ -243,9 +244,15 @@ export function NewListingReview({
   onAgentsChange: (agents: ListingAgentDraft[]) => void;
   agencyAgents: AgentProfile[];
   appraisalKind?: "lease" | "sales";
+  onImportUrl?: () => void;
   includeAgents?: boolean;
 }) {
   const source = draft.scraped_listing_json?.propertyLookup;
+  const photos = source?.media.filter(item => item.role === "photo") ?? [];
+  const latest = photos.reduce<LookupMedia | undefined>((best, photo) =>
+    !best || (photo.date ?? "") > (best.date ?? "") ? photo : best, undefined);
+  const preview = draft.hero_image_url || latest?.url;
+  const selected = draft.selected_image_urls?.length ?? 0;
   const purpose = draft.listing_purpose;
   const provider = draft.scraped_listing_json?.warnings.find(message => /Imported from .* via /i.test(message))?.match(/via (RapidAPI|Apify|Bright Data)/i)?.[1];
   function field(
@@ -357,10 +364,22 @@ export function NewListingReview({
           </div>
         </details>
       </section>
-      {appraisalKind ? <details className="rounded-2xl border bg-card p-4">
+      {appraisalKind && !photos.length && !selected && onImportUrl && source && source.source !== "url" && !source.media.length ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4 text-sm">
+          <p>No photos found by address. Try a current or sold listing link, or add photos later.</p>
+          <Button type="button" variant="outline" className="min-h-11" onClick={onImportUrl}>Import listing URL</Button>
+        </div>
+      ) : appraisalKind ? <details className="rounded-2xl border bg-card p-4">
         <summary className="flex cursor-pointer items-center gap-4 text-sm font-medium">
-          {draft.hero_image_url && <ListingThumbnail className="h-14 w-20 rounded-lg" address="Selected cover" src={draft.hero_image_url} />}
-          <span>Review photos · {draft.selected_image_urls?.length ?? 0} selected<span className="block font-normal text-muted-foreground">Optional for {appraisalKind === "sales" ? "sales" : "rental"} proposals</span></span>
+          {preview && <ListingThumbnail className="h-14 w-20 rounded-lg" address={draft.hero_image_url ? "Selected cover" : "Available photo"} src={preview} />}
+          <span className="min-w-0">
+            {photos.length ? photos.length + (photos.length === 1 ? " photo available" : " photos available") : selected ? "Review photos" : "No property photos found"}
+            <span className="block font-normal text-muted-foreground">
+              {selected ? selected + " selected · Review photos" : latest
+                ? latest.current ? "Choose a cover (optional)" : "Review past listing photos and choose a cover"
+                : "You can add photos later"}
+            </span>
+          </span>
         </summary>
         <PropertyPhotos appraisalKind={appraisalKind} draft={draft} onChange={onDraftChange} />
       </details> : <PropertyPhotos draft={draft} onChange={onDraftChange} />}
