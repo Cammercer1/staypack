@@ -1,3 +1,4 @@
+import { SuburbSnapshot } from "@/components/appraisals/SuburbSnapshot";
 import { useState, type CSSProperties } from "react";
 import { Minus, Plus } from "lucide-react";
 import type { ProposalBrand } from "@/lib/digital-proposals/brand";
@@ -89,6 +90,7 @@ export function LeaseEstimate({ data, appraisal, title, brand }: { data: Proposa
       {photos.length > 0 && <PropertyGallery label="Property photos" index={index} select={setIndex}
         photos={photos} />}
     </div>
-    {appraisal.market && <SuburbMarket data={data} market={appraisal.market} />}
+    <SuburbSnapshot view="proposal" kind="lease" insights={appraisal.suburbInsights} />
+    {!appraisal.suburbInsights && appraisal.market && <SuburbMarket data={data} market={appraisal.market} />}
   </section>;
 }

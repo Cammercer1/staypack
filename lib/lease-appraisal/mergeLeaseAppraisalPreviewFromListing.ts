@@ -1,3 +1,4 @@
+import { suburbInsights } from "@/lib/appraisals/suburbInsights";
 import { resolveAppraisalInput } from "@/lib/appraisals/resolveAppraisalInput";
 import { ltrEnrichmentFromParsed } from "@/lib/lease-appraisal/ltrEnrichmentFromParsed";
 import { resolveLeaseAppraisalCopyDisclaimers } from "@/lib/lease-appraisal/leaseAppraisalDisclaimer";
@@ -45,6 +46,7 @@ export function mergeLeaseAppraisalPreviewFromListing(
 
   return {
     ...resolvedReport,
+    suburb_insights: suburbInsights(parsed),
     property: {
       ...resolvedReport.property,
       display_price: rentRangeLabel || resolvedReport.property.display_price,

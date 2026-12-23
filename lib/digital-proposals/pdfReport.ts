@@ -1,3 +1,4 @@
+import { suburbInsightsSchema } from "@/lib/appraisals/suburbInsights";
 import { resolveSalesAppraisalCopyDisclaimers } from "@/lib/sales-appraisal/salesAppraisalDisclaimer";
 import { isLeaseAppraisalTemplateId } from "@/lib/reports/templates/shared/isLeaseAppraisalReport";
 import { isSalesAppraisalTemplateId } from "@/lib/reports/templates/shared/isSalesAppraisalReport";
@@ -41,6 +42,7 @@ export const proposalPdfReportSchema = z.object({
   }).optional(),
   ltr: z.object({ market: propertyMarketSchema.optional(), weekly_min: figure, weekly_max: figure, weekly_midpoint: figure, annual_midpoint: figure, difference_before_costs: figure }),
   sale_estimate: z.object({ price_min: figure, price_max: figure, price_midpoint: figure }).optional(),
+  suburb_insights: suburbInsightsSchema.optional(),
   ltr_enrichment: z.object({ comp_count: z.number(), weekly_range: z.object({ p25: figure, p50: figure, p75: figure }),
     comps: z.array(z.object({ listing_id: z.string(), name: z.string(), thumbnail_url: assetUrlSchema, listing_url: assetUrlSchema,
       bedrooms: figure, bathrooms: figure, car_spaces: figure.optional(), property_type: z.string().nullable().optional(), weekly_rent: figure, suburb: z.string().nullable() })).max(6),

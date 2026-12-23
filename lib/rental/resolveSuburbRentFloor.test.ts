@@ -7,8 +7,6 @@ describe("resolveSuburbRentFloor", () => {
       resolveSuburbRentFloor({
         reaBedMedian: 850,
         reaBedP75: 950,
-        suburbMarket: null,
-        bedrooms: 2,
         premium: false,
       }),
     ).toEqual({
@@ -22,8 +20,6 @@ describe("resolveSuburbRentFloor", () => {
       resolveSuburbRentFloor({
         reaBedMedian: 850,
         reaBedP75: 950,
-        suburbMarket: null,
-        bedrooms: 2,
         premium: true,
       }),
     ).toEqual({

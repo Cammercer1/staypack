@@ -11,7 +11,6 @@ vi.mock("@/lib/rea/client", () => ({
   scrapeReaSearchUrls: (...args: unknown[]) => mocks.search(...args),
 }));
 vi.mock("@/lib/domain-avm/client", () => ({ enrichListingWithDomainAvm: async (listing: ParsedListing) => ({ listing, status: "cached" }) }));
-vi.mock("@/lib/propradar/enrichLtrSuburbMarket", () => ({ enrichLtrSuburbMarket: async (listing: ParsedListing) => ({ listing }) }));
 vi.mock("@/lib/lease-appraisal/positionLeaseAppraisal", () => ({ positionLeaseAppraisal: (...args: unknown[]) => mocks.position(...args), subjectFromParsedListing: (listing: ParsedListing) => listing }));
 
 beforeEach(() => {
@@ -43,4 +42,26 @@ it("selects same-suburb evidence at the enrichment boundary even when the automa
   expect(mocks.search).toHaveBeenCalledTimes(1);
   expect(mocks.position).not.toHaveBeenCalled();
   expect(listing).toEqual(before);
+});
+
+it("never requests the retired provider even with an old key and failed rental search", async () => {
+  vi.stubEnv("PROP_RADAR_API_KEY", "unused-test-value");
+  const fetchSpy = vi.fn().mockRejectedValue(new Error("unexpected request"));
+  vi.stubGlobal("fetch", fetchSpy);
+  try {
+    mocks.search.mockRejectedValue(new Error("search unavailable"));
+    const result = await enrichListingRentalAppraisal({ country: "AU", suburb: "Manly", state: "NSW", postcode: "2095",
+      bedrooms: 2, propertyType: "house", images: [], agents: [], confidence: "high",
+      ltrSuburbMarket: { source: "propradar", suburb: "Manly", state: "NSW", postcode: 2095, property_segment: "house",
+        median_weekly_rent: 900, population: null, renter_pct: null, gross_yield_pct: null, vacancy_rate_pct: null, as_of: null },
+      warnings: ["Keep this warning", "PropRadar suburb stats skipped: expired", "Suburb context from PropRadar (Manly, houses)."] });
+    expect(result.warnings).toContain("Keep this warning");
+    expect(result.warnings.join(" ")).not.toContain("PropRadar");
+    expect(mocks.search).toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(result.ltrSuburbMarket).toBeUndefined();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
 });

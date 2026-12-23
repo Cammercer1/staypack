@@ -1,9 +1,6 @@
 import type { RentalComp } from "@/lib/rental/types";
-import type { LtrSuburbMarketJson } from "@/lib/types";
 
-export type SuburbRentFloorSource =
-  | "rea_bed_median"
-  | "propradar_house_median";
+export type SuburbRentFloorSource = "rea_bed_median";
 
 export type SuburbRentFloor = {
   weeklyRent: number;
@@ -49,38 +46,9 @@ export function computeReaBedroomRentPercentile(
   return percentile(rents, p);
 }
 
-/**
- * PropRadar only publishes all-house / all-unit medians — scale house median slightly
- * for 4+ bed subjects when bedroom-matched REA evidence is unavailable.
- */
-export function propradarHouseRentFloor(
-  market: LtrSuburbMarketJson | null | undefined,
-  bedrooms: number,
-): number | null {
-  const median = market?.median_weekly_rent;
-  if (median == null || !Number.isFinite(median) || median <= 0) {
-    return null;
-  }
-
-  if (market?.property_segment !== "house") {
-    return null;
-  }
-
-  if (bedrooms >= 5) {
-    return Math.round(median * 1.15);
-  }
-  if (bedrooms >= 4) {
-    return Math.round(median * 1.08);
-  }
-
-  return Math.round(median);
-}
-
 export function resolveSuburbRentFloor(input: {
   reaBedMedian: number | null;
   reaBedP75?: number | null;
-  suburbMarket: LtrSuburbMarketJson | null | undefined;
-  bedrooms: number;
   premium: boolean;
 }): SuburbRentFloor | null {
   const reaFloor =
@@ -92,14 +60,6 @@ export function resolveSuburbRentFloor(input: {
     return {
       weeklyRent: Math.round(reaFloor),
       source: "rea_bed_median",
-    };
-  }
-
-  const propRadar = propradarHouseRentFloor(input.suburbMarket, input.bedrooms);
-  if (propRadar != null) {
-    return {
-      weeklyRent: propRadar,
-      source: "propradar_house_median",
     };
   }
 
