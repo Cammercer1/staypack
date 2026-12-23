@@ -9,6 +9,7 @@ import { groupFloorPlans, type groupListingPhotos, photoDate } from "@/lib/listi
 import type { LookupMedia } from "@/lib/listings/propertyLookupTypes";
 import { ListingThumbnail } from "./ListingThumbnail";
 import { usePhotoWatermarks } from "./usePhotoWatermarks";
+import type { ReviewedProperty } from "@/lib/listings/appraisalPhotos";
 import { MAX_REPORT_IMAGES } from "@/lib/reports/constants";
 import { MAX_LANDING_IMAGES as maxPhotos } from "@/lib/listings/collateralImageLimits";
 
@@ -82,7 +83,7 @@ type Props = {
   gallery: ReturnType<typeof groupListingPhotos> & { additional?: LookupMedia[] };
   savedProperty?: boolean;
   appraisalKind?: "lease" | "sales";
-  draft: Listing;
+  draft: ReviewedProperty;
   onChange: (draft: Listing) => void;
 };
 
@@ -99,6 +100,9 @@ export function PropertyPhotoReview({ appraisalKind, draft, onChange, gallery, s
   const cover = [...latest, ...older, ...additional].find(item => item.url === draft.hero_image_url);
   const usable = latest.filter(item => !unavailable.includes(item.url));
   const defaults = usable.slice(0, MAX_REPORT_IMAGES).map(item => item.url);
+  const imported = draft.importedSelection;
+  const defaultsSelected = selected.length === defaults.length && defaults.every((url, i) => selected[i] === url) &&
+    draft.hero_image_url === defaults[0];
   const allLatest = usable.length > MAX_REPORT_IMAGES && usable.slice(0, maxPhotos).every(item => selected.includes(item.url));
   const smallSetIncluded = appraisalKind && usable.length <= MAX_REPORT_IMAGES && usable.length === selected.length &&
     usable.every(item => selected.includes(item.url));
@@ -238,6 +242,13 @@ export function PropertyPhotoReview({ appraisalKind, draft, onChange, gallery, s
                 {bulkLabel}
               </button>
             )}
+            {savedProperty && imported?.length && defaultsSelected ? (
+              <button type="button" className="du-btn du-btn-sm du-btn-ghost min-h-11 h-auto px-2 py-2 text-sm"
+                onClick={() => select(imported, imported[0])}>Use saved selection ({imported.length})</button>
+            ) : savedProperty && !allLatest && !defaultsSelected && defaults.length > 0 ? (
+              <button type="button" className="du-btn du-btn-sm du-btn-ghost min-h-11 h-auto px-2 py-2 text-sm"
+                onClick={() => select(defaults, defaults[0])}>Use latest {defaults.length}</button>
+            ) : null}
             {selected.length > 0 && (
               <button type="button" aria-label="Clear selection"
                 className="du-btn du-btn-sm du-btn-ghost min-h-11 px-2 text-sm" onClick={() => select([])}>

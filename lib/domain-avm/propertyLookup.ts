@@ -40,13 +40,13 @@ function httpUrl(v: unknown) {
 }
 
 export async function searchDomainProperties(
-  query: string,
+  query: string, signal?: AbortSignal,
 ): Promise<PropertyCandidate[]> {
   if (!hasDomainAvmConfig()) return [];
   const response = object(
     await fetchDomainJson(
       "/estimates/auto-complete",
-      new URLSearchParams({ query }),
+      new URLSearchParams({ query }), signal,
     ),
   );
   return array(response.data)
@@ -363,7 +363,8 @@ export function normalizePropertyLookup(
 
 export async function lookupDomainProperty(
   candidate: PropertyCandidate,
-  { suppliedDetails, findSoldPhotos }: {
+  { suppliedDetails, findSoldPhotos, signal }: {
+    signal?: AbortSignal;
     suppliedDetails?: Obj;
     findSoldPhotos?: (subject: ParsedListing) => Promise<LookupMedia[]>;
   } = {},
@@ -375,7 +376,7 @@ export async function lookupDomainProperty(
   const response = object(
     await fetchDomainJson(
       "/estimates/details",
-      new URLSearchParams({ query: candidate.slug }),
+      new URLSearchParams({ query: candidate.slug }), signal,
     ),
   );
   const profile = object(object(response.data).propertyDetails);
@@ -418,7 +419,7 @@ export async function lookupDomainProperty(
               object(
                 await fetchDomainJson(
                   "/properties/details",
-                  new URLSearchParams({ id: String(live[0].listingId) }),
+                  new URLSearchParams({ id: String(live[0].listingId) }), signal,
                 ),
               ).data,
             );
@@ -440,7 +441,7 @@ export async function lookupDomainProperty(
     if (sold) {
       try {
         const response = await fetchDomainJson("/properties/details",
-          new URLSearchParams({ id: String(sold.listingId) }), AbortSignal.timeout(3500));
+          new URLSearchParams({ id: String(sold.listingId) }), signal ? AbortSignal.any([signal, AbortSignal.timeout(3500)]) : AbortSignal.timeout(3500));
         const ad = object(object(response).data);
         const address = liveAddress(ad);
         if (Number(ad.id) === sold.listingId && string(ad.lifecycle_status)?.toLowerCase() === "sold" &&

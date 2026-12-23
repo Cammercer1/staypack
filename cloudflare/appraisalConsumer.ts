@@ -22,7 +22,7 @@ export async function consumeAppraisalJobs(batch: QueueBatch, allowedAgencyId?: 
       const job = await supabase.from(`${kind}_appraisal_jobs`).select("agency_id").eq("id", jobId).maybeSingle();
       if (job.error) throw new Error("Unable to load queued job");
       if (!job.data || job.data.agency_id !== agencyId) { message.ack(); continue; }
-      await (kind === "lease" ? runLeaseAppraisalJob : runSalesAppraisalJob)({ supabase, jobId });
+      await (kind === "lease" ? runLeaseAppraisalJob : runSalesAppraisalJob)({ supabase, jobId, allowQueueRetry: message.attempts === 1 });
       message.ack();
     } catch (error) {
       // No provider bodies or customer input in Worker logs. Durable queue retries

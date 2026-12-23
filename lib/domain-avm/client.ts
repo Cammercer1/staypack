@@ -106,7 +106,30 @@ function listingAddressQuery(listing: ParsedListing) {
   return [address, ...locality].join(" ");
 }
 
+class LookupHttpError extends Error {
+  constructor(message: string, readonly retryDelay?: number) { super(message); }
+}
+
+/** Only retry a transient provider read once. Reuse the exact address/ID and
+ * honour caller cancellation, including the saved-gallery refresh deadline. */
 export async function fetchDomainJson(path: string, params: URLSearchParams, signal?: AbortSignal) {
+  try {
+    return await readDomainJson(path, params, signal);
+  } catch (error) {
+    const delay = error instanceof LookupHttpError ? error.retryDelay :
+      error instanceof TypeError || error instanceof SyntaxError ||
+      (error instanceof Error && /^(AbortError|TimeoutError)$/.test(error.name)) ? 400 : undefined;
+    if (delay === undefined || signal?.aborted) throw error;
+    await new Promise<void>(resolve => {
+      const done = () => { clearTimeout(timer); signal?.removeEventListener("abort", done); resolve(); };
+      const timer = setTimeout(done, delay);
+      signal?.addEventListener("abort", done, { once: true });
+    });
+    return readDomainJson(path, params, signal);
+  }
+}
+
+async function readDomainJson(path: string, params: URLSearchParams, signal?: AbortSignal) {
   const key = getRapidApiReaKey();
   if (!key) {
     throw new Error("RapidAPI key is not configured.");
@@ -139,8 +162,12 @@ export async function fetchDomainJson(path: string, params: URLSearchParams, sig
     if (!response.ok) {
       const body = await response.text().catch(() => "");
       const detail = body.trim().slice(0, 240);
-      throw new Error(
+      const after = response.headers.get("retry-after");
+      const delay = after ? (Number.isFinite(Number(after)) ? Number(after) * 1000 : Date.parse(after) - Date.now()) : 400;
+      const transient = [408, 429, 500, 502, 503, 504].includes(response.status) && !/monthly quota|subscription|daily quota/i.test(detail);
+      throw new LookupHttpError(
         `Domain AVM request failed (${response.status})${detail ? `: ${detail}` : ""}`,
+        transient && delay <= 2000 ? Math.max(250, delay) : undefined,
       );
     }
 

@@ -8,6 +8,9 @@ import type { LookupMedia } from "./propertyLookupTypes";
 import { isPropertyPhoto, resolveCollateralImageSelection } from "./collateralImages";
 import { getMetaKeyForUrl, resolveListingImageRole } from "./listingImageMeta";
 
+/** Private review fields only. Never persist these on the shared listing. */
+export type ReviewedProperty = Listing & { photoReviewToken?: string; importedSelection?: string[] };
+
 type PhotoSource = Pick<Listing, "listing_image_meta"> & {
   scraped_listing_json: { images: string[]; propertyLookup?: { media: LookupMedia[] } } | null;
 };

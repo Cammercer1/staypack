@@ -7,7 +7,7 @@ import { ProposalError } from "@/lib/digital-proposals/errors";
 import { resolveAvailableTemplates } from "@/lib/templates/resolveAvailableTemplates";
 import { createStrAppraisal } from "@/lib/str-appraisals/service";
 import { recipientPayload, type RecipientValues } from "@/lib/str-appraisals/validation";
-import { detectFloorPlans } from "@/lib/listings/detectFloorPlans";
+import { confirmedAppraisalPhotos } from "@/lib/listings/savedAppraisalPhotos";
 import { initialAppraisalInputs } from "./workspaceInputs";
 import type { Agency, Listing } from "@/lib/types";
 import type { AppraisalPhotoChoice, WorkspaceAppraisalKind } from "./workspaceTypes";
@@ -30,7 +30,7 @@ export async function createWorkspaceAppraisal({ supabase, agency, listing, requ
   if (listing.status === "archived" || listing.agency_id !== agency.id) throw new ProposalError("Choose an active property in your agency.");
   const [templates, reviewed] = await Promise.all([
     resolveAvailableTemplates(agency, kind === "lease" ? "lease" : "sales_appraisal"),
-    detectFloorPlans(listing),
+    confirmedAppraisalPhotos(listing, photos?.reviewToken),
   ]);
   const result = await supabase.rpc("create_appraisal", { p_agency_id: agency.id, p_listing_id: listing.id, p_report_id: requestId, p_kind: kind,
     p_template_id: templates.defaultTemplateId, p_recipient: recipientPayload(recipient), p_inputs: initialAppraisalInputs(reviewed, photos) });

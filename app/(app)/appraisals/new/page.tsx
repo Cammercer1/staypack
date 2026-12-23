@@ -3,14 +3,14 @@ import { notFound } from "next/navigation";
 import { requireAgency, requireListingAccess } from "@/lib/auth/requireUser";
 import { appraisalKindSchema } from "@/lib/appraisals/workspaceTypes";
 import { NewStrAppraisalFlow } from "@/components/str-appraisals/NewStrAppraisalFlow";
-import { detectFloorPlans } from "@/lib/listings/detectFloorPlans";
+import { reviewSavedAppraisalPhotos } from "@/lib/listings/savedAppraisalPhotos";
 import { CreateOptions } from "@/components/properties/CreateOptions";
 export default async function NewAppraisalPage({ searchParams }: { searchParams: Promise<{ kind?: string; listing_id?: string; source_report_id?: string; contact_id?: string }> }) {
   const { supabase, agency, user } = await requireAgency(); const query = await searchParams;
   const kind = appraisalKindSchema.safeParse(query.kind);
   const saved = query.listing_id ? (await requireListingAccess(query.listing_id)).listing : null;
   const listing = saved && saved.status === "active" && kind.success && kind.data !== "str"
-    ? await detectFloorPlans(saved) : saved;
+    ? await reviewSavedAppraisalPhotos(saved) : saved;
   const recipient = query.source_report_id ? await loadRecipientFromSource(supabase, agency.id, query.source_report_id) : query.contact_id ? await loadRecipientFromContact(supabase, agency.id, query.contact_id) : null;
   if (query.contact_id && !query.source_report_id && !recipient) notFound();
   if (kind.success) return <NewStrAppraisalFlow key={`${kind.data}:${query.listing_id ?? ""}:${query.source_report_id ?? ""}:${query.contact_id ?? ""}`} kind={kind.data} initialRecipient={recipient ?? undefined} initialListing={listing} storageKey={`property-import:${agency.id}:${user.id}`} />;
