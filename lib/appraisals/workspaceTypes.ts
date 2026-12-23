@@ -10,6 +10,7 @@ export const appraisalKindLabels = { str: "Short-term rental", lease: "Rental", 
 export const workspaceQuerySchema = appraisalQuerySchema.extend({ kind: appraisalKindSchema.optional() });
 const appraisalPhotoChoice = z.object({
   cover: z.string().min(1).nullable(),
+  reviewToken: z.string().min(1).max(181000).optional(),
   selected: z.array(z.string().min(1)).max(MAX_LANDING_IMAGES),
 }).strict().refine(({ cover, selected }) =>
   new Set(selected).size === selected.length && (cover ? selected.includes(cover) : !selected.length),

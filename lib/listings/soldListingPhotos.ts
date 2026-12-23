@@ -49,7 +49,8 @@ function matchingPhotos(subject: ParsedListing, records: ApifyReaListingRecord[]
 }
 
 /** Called only after an authenticated address selection with missing or stale historical photos. */
-export async function findSoldPhotos(subject: ParsedListing): Promise<LookupMedia[]> {
+export async function findSoldPhotos(subject: ParsedListing, signal?: AbortSignal): Promise<LookupMedia[]> {
+  const deadline = (ms: number) => signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
   const { address, suburb, state, postcode } = propertyIdentity({ ...subject, property_address: subject.address });
   const street = address.match(/^(?:[a-z]?\d+[a-z]?\/)?\d+[a-z]?(?:-\d+[a-z]?)?\s+(.+)$/)?.[1];
   if (!street || !suburb || !/^(nsw|vic|act|qld|nt|wa|tas|sa)$/.test(state) || !/^\d{4}$/.test(postcode)) return [];
@@ -72,7 +73,7 @@ export async function findSoldPhotos(subject: ParsedListing): Promise<LookupMedi
       if (!cached.length) filteredUrl = searchUrls[0];
     }
 
-    if (!hasRapidApiReaConfig()) return [];
+    if (signal?.aborted || !hasRapidApiReaConfig()) return [];
     // The provider wraps this URL in URLSearchParams. Keep the location
     // delimiters literal, as in the working suburb searches.
     const location = [street, suburb, state + " " + postcode]
@@ -81,17 +82,17 @@ export async function findSoldPhotos(subject: ParsedListing): Promise<LookupMedi
     const streetResults = await scrapeRapidApiReaSearchUrls({
       searchUrls: ["https://www.realestate.com.au/sold/in-" + location + "/list-1?activeSort=solddate&source=refinement"],
       maxItems: 25,
-      signal: AbortSignal.timeout(3500),
+      signal: deadline(3500),
     }).catch(() => []);
     const photos = matchingPhotos(subject, streetResults);
-    if (photos.length || !filteredUrl) return photos;
+    if (photos.length || !filteredUrl || signal?.aborted) return photos;
 
     // Some streets return no usable results. Search one tightly filtered
     // suburb page and match the full street address locally. Keep both sets
     // of evidence so a conflicting sale cannot be hidden by the filters.
     const localSales = await scrapeRapidApiReaSearchUrls({
       searchUrls: [filteredUrl],
-      signal: AbortSignal.timeout(6000),
+      signal: deadline(6000),
     });
     return matchingPhotos(subject, [...localSales, ...streetResults]);
   } catch {

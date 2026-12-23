@@ -16,7 +16,7 @@ export function isSalesAppraisalJobActive(
 
   const timestamp =
     job.status === "pending"
-      ? job.created_at ?? undefined
+      ? job.heartbeat_at ?? job.created_at ?? undefined
       : job.heartbeat_at ?? job.started_at ?? job.created_at ?? undefined;
   const started = timestamp ? Date.parse(timestamp) : NaN;
 

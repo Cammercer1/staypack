@@ -120,7 +120,22 @@ function CountryListingFlow({
   const requestedUnit = protectUnits && apartmentNumber(query);
   const showSaved = Boolean(appraisalKind && onSaved && ready && step === "find" && mode === "address" && !pastedUrl && !candidates.length && !busy && !duplicate);
   const savedProperties = useSavedAppraisalProperties(query, showSaved, protectUnits);
-  const savedMatch = rental && savedProperties.match;
+  const savedMatch = appraisalKind && savedProperties.match;
+  const searchButton = (
+    <Button type="submit" className={appraisalKind ? "min-h-12 gap-2 rounded-xl" : undefined} disabled={busy || addressResolving}>
+      {busy ? (
+        <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+      ) : (
+        <Search className="size-4" aria-hidden="true" />
+      )}
+      {busy
+        ? "Looking up…"
+        : savedMatch ? "Use saved property"
+        : mode === "address" && !pastedUrl
+          ? "Find property"
+          : "Import listing"}
+    </Button>
+  );
   const savedResults = showSaved && onSaved
     ? <SavedAppraisalProperties query={query} options={savedProperties} disabled={addressResolving} onSelect={onSaved} />
     : undefined;
@@ -547,6 +562,7 @@ function CountryListingFlow({
                   key={country}
                   country={country}
                   protectUnits={protectUnits}
+                  action={appraisalKind ? searchButton : undefined}
                   savedMatch={Boolean(savedMatch)}
                   appearance={appraisalKind ? "appraisal" : "default"}
                   savedResults={query.trim() ? savedResults : undefined}
@@ -584,19 +600,7 @@ function CountryListingFlow({
                 placeholder="Paste a property listing URL"
               />
               )}
-              <Button type="submit" className={appraisalKind ? "min-h-12 gap-2 rounded-xl" : undefined} disabled={busy || addressResolving}>
-                {busy ? (
-                  <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
-                ) : (
-                  <Search className="size-4" aria-hidden="true" />
-                )}
-                {busy
-                  ? "Looking up…"
-                  : savedMatch ? "Use saved property"
-                  : mode === "address" && !pastedUrl
-                    ? "Find property"
-                    : "Import listing"}
-              </Button>
+              {(!appraisalKind || mode !== "address") && searchButton}
             </div>
             {appraisalKind ? (!pastedUrl && !savedMatch && !candidates.length && !busy && (
               <p className="text-sm leading-5 text-base-content/75">

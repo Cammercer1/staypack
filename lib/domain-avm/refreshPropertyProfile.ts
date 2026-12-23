@@ -12,19 +12,26 @@ export function hasFreshPropertyProfile(listing: Listing, now = Date.now()) {
   return profile?.source === (marketForCountry(listing.country).country === "US" ? "zillow" : "domain") && profile.advertisedSalePrice !== undefined && age >= 0 && age < 24 * 60 * 60 * 1000;
 }
 
-/** Refresh provider evidence only; never replace edited property facts, prices or photos. */
-export async function refreshPropertyProfile(listing: Listing) {
-  if (marketForCountry(listing.country).country === "US") return (await import("@/lib/us-property/lookup")).refreshUsProperty(listing);
+/** Resolve the saved dwelling, including units, ranges and letter suffixes. */
+export async function matchedPropertyProfile(listing: Listing, options?: Parameters<typeof lookupDomainProperty>[1]) {
   const slug = listing.scraped_listing_json?.propertyLookup?.profileSlug;
   const query = [listing.property_address?.split(",")[0].trim(), listing.suburb, listing.state, listing.postcode].filter(Boolean).join(" ");
   const candidate = slug ? {
     source: "domain" as const, slug, address: query,
     streetAddress: listing.property_address ?? "", suburb: listing.suburb ?? "", state: listing.state ?? "", postcode: listing.postcode ?? "",
-  } : selectProfileCandidate(await searchDomainProperties(query), listing);
+  } : selectProfileCandidate(options?.signal
+    ? await searchDomainProperties(query, options.signal)
+    : await searchDomainProperties(query), listing);
   if (!candidate) throw new Error("No matching property profile was found. You can enter the figures and amenities manually.");
-  const imported = await lookupDomainProperty(candidate);
+  const imported = options ? await lookupDomainProperty(candidate, options) : await lookupDomainProperty(candidate);
   if (!sameProperty(listing, imported)) throw new Error("The imported profile did not match this property. Your saved details have been kept.");
-  const source = imported.scraped_listing_json!;
+  return imported;
+}
+
+/** Refresh provider evidence only; never replace edited property facts, prices or photos. */
+export async function refreshPropertyProfile(listing: Listing) {
+  if (marketForCountry(listing.country).country === "US") return (await import("@/lib/us-property/lookup")).refreshUsProperty(listing);
+  const source = (await matchedPropertyProfile(listing)).scraped_listing_json!;
   return {
     ...(listing.scraped_listing_json ?? source),
     domainAvm: source.domainAvm,

@@ -20,6 +20,7 @@ type Props = {
   onSelect?: (address: string) => void;
   endpoint?: string;
   appearance?: "default" | "calculator" | "appraisal";
+  action?: ReactNode;
   savedResults?: ReactNode;
   protectUnits?: boolean;
   savedMatch?: boolean;
@@ -28,7 +29,7 @@ type Props = {
   error?: string;
 };
 
-export function AddressAutocomplete({ country: requestedCountry, allowListingUrl = false, id, value, disabled, onChange, onResolvingChange, onSelect, endpoint = "/api/listings/address-suggestions", appearance = "default", inputRef, onBlur, error, savedResults, protectUnits, savedMatch }: Props) {
+export function AddressAutocomplete({ country: requestedCountry, allowListingUrl = false, id, value, disabled, onChange, onResolvingChange, onSelect, endpoint = "/api/listings/address-suggestions", appearance = "default", inputRef, onBlur, error, action, savedResults, protectUnits, savedMatch }: Props) {
   const accountCountry = useAgencyCountry();
   const country = requestedCountry ?? accountCountry;
   const compact = appearance === "calculator";
@@ -152,50 +153,56 @@ export function AddressAutocomplete({ country: requestedCountry, allowListingUrl
   }, [expanded, active, id]);
   return (
     <div className="relative min-w-0 flex-1">
-      <div className={compact ? cn("group du-input du-input-sm min-h-12 w-full gap-3 rounded-xl bg-base-content/[0.025] px-4 shadow-none transition-colors focus-within:bg-base-100 focus-within:outline-none focus-within:ring-4 motion-reduce:transition-none", error ? "du-input-error border-error focus-within:ring-error/10" : "border-base-300/80 hover:border-base-content/25 focus-within:border-primary focus-within:ring-primary/10") : undefined}>
-      {compact && <MapPin className="size-4.5 shrink-0 text-base-content/60 transition-colors group-focus-within:text-base-content" aria-hidden="true" />}
-      <AddressInput
-        ref={inputRef} aria-label={compact ? "Property address" : undefined} aria-invalid={Boolean(error)}
-        id={id} role="combobox" aria-autocomplete="list" aria-expanded={expanded}
-        aria-controls={expanded ? `${id}-suggestions` : undefined}
-        aria-activedescendant={expanded && active >= 0 ? `${id}-suggestion-${active}` : undefined}
-        aria-describedby={`${id}-status${error ? ` ${id}-error` : ""}`} value={value} disabled={disabled || resolving}
-        autoComplete="off" required minLength={5} maxLength={allowListingUrl ? 2000 : 300}
-        enterKeyHint={appraisal ? "search" : undefined}
-        placeholder={appraisal ? (country === "US" ? "e.g. 120 Main St, Apt 4" : "e.g. 7/19 Pine Street") : compact ? "Property address" : allowListingUrl ? country === "US" ? "Type an address or paste a Zillow link…" : "Type an address or paste a listing link…" : "Start typing a property address…"} className={compact ? "min-w-0 grow text-base" : appraisal ? "h-12 scroll-mt-20 border-base-content/50 pr-12 focus-visible:border-primary focus-visible:ring-primary/20" : "pr-10"}
-        onChange={(event) => search(event.target.value)}
-        onFocus={() => { focused.current = true; if (suggestions.length) setOpen(true); }}
-        onBlur={() => { focused.current = false; setOpen(false); onBlur?.(); }}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
-          if (event.key === "Escape") { cancel(); setOpen(false); setLoading(false); return; }
-          if ((event.key === "ArrowDown" || event.key === "ArrowUp") && suggestions.length) {
-            event.preventDefault();
-            setOpen(true);
-            setActive((current) => (current + (event.key === "ArrowDown" ? 1 : current === -1 ? 0 : -1) + suggestions.length) % suggestions.length);
-          }
-          if (event.key === "Enter" && expanded && (active >= 0 || compact)) {
-            event.preventDefault();
-            void select(suggestions[Math.max(0, active)]);
-          }
-        }}
-      />
-      {compact && (loading || resolving) && !disabled && <Loader2 aria-hidden className="size-4 shrink-0 motion-safe:animate-spin text-base-content/60" />}
+      {/* The submit button must not move between blur and click when suggestions close. */}
+      <div className={action ? "flex flex-col gap-2 sm:flex-row sm:items-start" : "contents"}>
+        <div className={action ? "relative min-w-0 flex-1" : "contents"}>
+          <div className={compact ? cn("group du-input du-input-sm min-h-12 w-full gap-3 rounded-xl bg-base-content/[0.025] px-4 shadow-none transition-colors focus-within:bg-base-100 focus-within:outline-none focus-within:ring-4 motion-reduce:transition-none", error ? "du-input-error border-error focus-within:ring-error/10" : "border-base-300/80 hover:border-base-content/25 focus-within:border-primary focus-within:ring-primary/10") : undefined}>
+            {compact && <MapPin className="size-4.5 shrink-0 text-base-content/60 transition-colors group-focus-within:text-base-content" aria-hidden="true" />}
+            <AddressInput
+              ref={inputRef} aria-label={compact ? "Property address" : undefined} aria-invalid={Boolean(error)}
+              id={id} role="combobox" aria-autocomplete="list" aria-expanded={expanded}
+              aria-controls={expanded ? `${id}-suggestions` : undefined}
+              aria-activedescendant={expanded && active >= 0 ? `${id}-suggestion-${active}` : undefined}
+              aria-describedby={`${id}-status${error ? ` ${id}-error` : ""}`} value={value} disabled={disabled || resolving}
+              autoComplete="off" required minLength={5} maxLength={allowListingUrl ? 2000 : 300}
+              enterKeyHint={appraisal ? "search" : undefined}
+              placeholder={appraisal ? (country === "US" ? "e.g. 120 Main St, Apt 4" : "e.g. 7/19 Pine Street") : compact ? "Property address" : allowListingUrl ? country === "US" ? "Type an address or paste a Zillow link…" : "Type an address or paste a listing link…" : "Start typing a property address…"} className={compact ? "min-w-0 grow text-base" : appraisal ? "h-12 scroll-mt-20 border-base-content/50 pr-12 focus-visible:border-primary focus-visible:ring-primary/20" : "pr-10"}
+              onChange={(event) => search(event.target.value)}
+              onFocus={() => { focused.current = true; if (suggestions.length) setOpen(true); }}
+              onBlur={() => { focused.current = false; setOpen(false); onBlur?.(); }}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === "Escape") { cancel(); setOpen(false); setLoading(false); return; }
+                if ((event.key === "ArrowDown" || event.key === "ArrowUp") && suggestions.length) {
+                  event.preventDefault();
+                  setOpen(true);
+                  setActive((current) => (current + (event.key === "ArrowDown" ? 1 : current === -1 ? 0 : -1) + suggestions.length) % suggestions.length);
+                }
+                if (event.key === "Enter" && expanded && (active >= 0 || compact)) {
+                  event.preventDefault();
+                  void select(suggestions[Math.max(0, active)]);
+                }
+              }}
+            />
+            {compact && (loading || resolving) && !disabled && <Loader2 aria-hidden className="size-4 shrink-0 motion-safe:animate-spin text-base-content/60" />}
+          </div>
+          {appraisal && value && !disabled && !resolving ? (
+            <button type="button" aria-label="Clear property search"
+              className="du-btn du-btn-sm du-btn-ghost du-btn-square absolute right-0.5 top-0.5 size-11"
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => { search(""); document.getElementById(id)?.focus(); }}>
+              <X aria-hidden="true" className="size-5" />
+            </button>
+          ) : !compact && (loading || resolving) && !disabled && (
+            <Loader2 aria-hidden="true" className="pointer-events-none absolute right-3 top-3 size-4 text-muted-foreground motion-safe:animate-spin" />
+          )}
+        </div>
+        {action}
       </div>
-      {appraisal && value && !disabled && !resolving ? (
-        <button type="button" aria-label="Clear property search"
-          className="du-btn du-btn-sm du-btn-ghost du-btn-square absolute right-0.5 top-0.5 size-11"
-          onMouseDown={event => event.preventDefault()}
-          onClick={() => { search(""); document.getElementById(id)?.focus(); }}>
-          <X aria-hidden="true" className="size-5" />
-        </button>
-      ) : !compact && (loading || resolving) && !disabled && (
-        <Loader2 aria-hidden="true" className="pointer-events-none absolute right-3 top-3 size-4 text-muted-foreground motion-safe:animate-spin" />
-      )}
       {appraisal && loading && !disabled && <p role="status" className="mt-2 text-sm text-base-content/75">Finding addresses…</p>}
       {savedResults}
       {expanded && (
-        <div className={cn(!savedResults && "absolute z-30", "mt-2 w-full overflow-hidden rounded-xl border shadow-lg", compact || appraisal ? "border-base-300 bg-base-100 text-base-content" : "bg-popover text-popover-foreground")}>
+        <div className={cn(!action && !savedResults && "absolute z-30", "mt-2 w-full overflow-hidden rounded-xl border shadow-lg", compact || appraisal ? "border-base-300 bg-base-100 text-base-content" : "bg-popover text-popover-foreground")}>
           <ul id={`${id}-suggestions`} role="listbox" aria-label="Address suggestions" className="max-h-72 overflow-y-auto p-1">
             {suggestions.map((suggestion, index) => (
               <li key={suggestion.placeId} id={`${id}-suggestion-${index}`} role="option" aria-selected={active === index}

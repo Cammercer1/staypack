@@ -13,6 +13,7 @@ import { confirmAppraisal } from "@/lib/appraisals/appraisalConfirmation";
 import { appraisalInputError, hasStaleAppraisal, resolveAppraisalInput } from "@/lib/appraisals/resolveAppraisalInput";
 import { hasSalesAppraisalComps } from "@/lib/sales-appraisal/generateSalesAppraisalForListing";
 import { hasLeaseAppraisalComps } from "@/lib/lease-appraisal/leaseAppraisalData";
+import type { ReviewedProperty } from "@/lib/listings/appraisalPhotos";
 import type { Listing } from "@/lib/types";
 
 export function NewStrAppraisalFlow({ initialListing, initialRecipient = generalRecipient, storageKey, kind, onDraftCreated }: {
@@ -27,7 +28,7 @@ export function NewStrAppraisalFlow({ initialListing, initialRecipient = general
   const [submitting, setSubmitting] = useState(false);
   const creating = navigating || submitting;
   const request = useRef<{ listingId: string; id: string } | null>(null);
-  async function create(listing: Listing, editFirst = false) {
+  async function create(listing: ReviewedProperty, editFirst = false) {
     const parsed = recipientSchema.safeParse(recipient);
     if (!parsed.success) {
       setClientErrors(Object.fromEntries(parsed.error.issues.map(issue => [String(issue.path[0]), issue.message])));
@@ -47,7 +48,7 @@ export function NewStrAppraisalFlow({ initialListing, initialRecipient = general
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...(kind ? { kind: product } : {}),
-          ...(product !== "str" && { photos: { cover: listing.hero_image_url, selected: listing.selected_image_urls ?? [] } }),
+          ...(product !== "str" && { photos: { cover: listing.hero_image_url, selected: listing.selected_image_urls ?? [], reviewToken: listing.photoReviewToken } }),
           listing_id: listing.id, request_id: request.current.id, recipient: parsed.data,
         }),
       }));

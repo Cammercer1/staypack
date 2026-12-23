@@ -56,6 +56,23 @@ for (const kind of ["sales", "rental"]) {
     await expect(button("Copy link")).toBeEnabled();
   });
 
+  test(`${kind} submits the address on the first tap with the suggestions still open`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openAppraisal(page, kind);
+    const input = page.getByRole("combobox", { name: /Property address/ });
+    await input.fill("78 Sample Street, Manly NSW 2095");
+    await expect(page.getByRole("option", { name: /78 Sample Street/ })).toBeVisible();
+    const find = page.getByRole("button", { name: "Find property" });
+    const bounds = (await find.boundingBox())!;
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await page.mouse.down();
+    expect((await find.boundingBox())!.y).toBeCloseTo(bounds.y);
+    await page.mouse.up();
+    await expect(page.getByRole("heading", { name: "Property details" })).toBeVisible();
+    await expect(page.getByAltText("Selected cover")).toBeVisible();
+    await fits(page);
+  });
+
   test(`${kind} mobile search and historical photo review`, async ({ page }) => {
     await page.setViewportSize({ width: sales ? 390 : 320, height: 740 });
     await openAppraisal(page, kind);

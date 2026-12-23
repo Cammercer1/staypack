@@ -16,6 +16,9 @@ it("acknowledges only after the job succeeds and retries transient errors", asyn
   expect(first.ack).not.toHaveBeenCalled();
   expect(first.retry).toHaveBeenCalledWith({ delaySeconds: 15 });
   expect(second.ack).toHaveBeenCalledOnce();
+  expect(mock.run).toHaveBeenCalledWith(expect.objectContaining({ allowQueueRetry: true }));
+  await consumeAppraisalJobs({ messages: [{ ...message(), attempts: 2 }] });
+  expect(mock.run).toHaveBeenLastCalledWith(expect.objectContaining({ allowQueueRetry: false }));
 });
 it("never runs jobs from another agency or outside the preview fixture", async () => {
   const item = message();

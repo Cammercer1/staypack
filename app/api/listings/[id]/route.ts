@@ -1,4 +1,4 @@
-import { detectFloorPlans } from "@/lib/listings/detectFloorPlans";
+import { reviewSavedAppraisalPhotos } from "@/lib/listings/savedAppraisalPhotos";
 import { managesOffice } from "@/lib/auth/permissions";
 import { countryName } from "@/lib/property-market";
 import { assertPropertyCountry } from "@/lib/property-market/agencyCountry";
@@ -29,7 +29,7 @@ export async function GET(
 
     const appraisal = new URL(request.url).searchParams.get("appraisal") === "1";
     return NextResponse.json({
-      listing: appraisal && listing.status === "active" ? await detectFloorPlans(listing) : listing,
+      listing: appraisal && listing.status === "active" ? await reviewSavedAppraisalPhotos(listing) : listing,
       str_report: reports?.find(isConfirmedStrReport) ?? null,
       reports: reports ?? [],
     });
