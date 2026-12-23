@@ -6,7 +6,6 @@ import { PropertyStartFlow } from "./PropertyStartFlow";
 import type { Listing } from "@/lib/types";
 const fixtures = createLintRegressionFixtures();
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
-vi.mock("@/components/listings/ListingThumbnail", () => ({ ListingThumbnail: () => <span>Photo</span> }));
 vi.mock("@/components/listings/NewListingFlow", () => ({ NewListingFlow: ({ initialQuery, onQueryChange, onSaved }: { initialQuery: string; onQueryChange: (query: string) => void; onSaved: (id: string) => void }) => <><input aria-label="Property address" value={initialQuery} onChange={event => onQueryChange(event.target.value)} /><button onClick={() => onSaved("existing")}>Use matched property</button></> }));
 vi.mock("./PropertySetup", () => ({ PropertySetup: ({ onDirtyChange, onUpdated }: { onDirtyChange: (dirty: boolean) => void; onUpdated: (listing: Listing) => void }) => <><button onClick={() => onDirtyChange(true)}>Edit property</button><button onClick={() => onDirtyChange(false)}>Save property</button><button onClick={() => onUpdated(fixtures.listing)}>Add required photos</button></> }));
 vi.mock("@/components/str-appraisals/useRemoteOptions", async importOriginal => ({ ...await importOriginal<object>(), useRemoteOptions: () => ({ loading: false, error: null, data: [{ id: "existing", property_address: "Saved property", hero_image_url: null }] }) }));
@@ -72,7 +71,7 @@ it("allows other creation flows to reopen saved documents without enforcing new-
   await waitFor(() => expect(proceed).toHaveBeenCalledWith(listing));
 });
 
-it.each(["sales", "lease"] as const)("shows available past photos on saved %s properties without using them as a cover", async kind => {
+it.each(["sales", "lease"] as const)("defaults the cover on saved %s properties and keeps changes private", async kind => {
   const listing = structuredClone(fixtures.listing);
   listing.hero_image_url = null;
   listing.selected_image_urls = [];
@@ -83,7 +82,15 @@ it.each(["sales", "lease"] as const)("shows available past photos on saved %s pr
   ] };
   const proceed = vi.fn();
   render(<PropertyStartFlow initialListing={listing} storageKey="saved" minimumPhotos={0} appraisalKind={kind} continueLabel="Continue" onContinue={proceed} />);
-  expect(screen.getByText("2 photos available. Choose a cover in Edit proposal.")).toBeTruthy();
+  expect(screen.getByText("2 photos selected")).toBeTruthy();
+  expect(screen.getByAltText("Selected cover").getAttribute("src")).toBe("https://example.com/1.jpg");
+  fireEvent.click(screen.getByText("Change photos"));
+  fireEvent.click(screen.getByRole("button", { name: "Make photo 2 the cover" }));
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(listing.hero_image_url).toBeNull();
+  expect(listing.selected_image_urls).toEqual([]);
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  await waitFor(() => expect(proceed).toHaveBeenCalledWith(expect.objectContaining({ hero_image_url: null, selected_image_urls: [] })));
+  await waitFor(() => expect(proceed).toHaveBeenCalledWith(expect.objectContaining({
+    hero_image_url: "https://example.com/2.jpg", selected_image_urls: ["https://example.com/1.jpg", "https://example.com/2.jpg"],
+  })));
 });

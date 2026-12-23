@@ -1,5 +1,6 @@
 "use client";
-import { groupListingPhotos } from "@/lib/listings/photoGroups";
+import { appraisalPhotoGallery, withAppraisalPhotoDefaults } from "@/lib/listings/appraisalPhotos";
+import { PropertyPhotoReview } from "@/components/listings/PropertyPhotoReview";
 import { streetOnly } from "@/lib/listings/addressSearch";
 import { useId, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -25,7 +26,9 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
 }) {
   const query = useSearchParams();
   const searchId = useId();
-  const [listing, setListing] = useState(initialListing);
+  const [property, setListing] = useState(initialListing);
+  const [review, setReview] = useState<Listing | null>(null);
+  const listing = review ?? (appraisalKind && property ? withAppraisalPhotoDefaults(property) : property);
   const [mode, setMode] = useState(query.get("mode") === "import" ? "import" : "existing");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
@@ -50,7 +53,7 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
     try {
       const result = await readPrivateResponse(await fetch(`/api/listings/${id}${appraisalKind ? "?appraisal=1" : ""}`, { cache: "no-store" }));
       if (result.listing.status === "archived") throw new Error("Choose an active property.");
-      setListing(result.listing); setEditing(false); updateLocation(result.listing.id);
+      setReview(null); setListing(result.listing); setEditing(false); updateLocation(result.listing.id);
       if (openReady && getMasterPhotoCount(result.listing) >= minimumPhotos) await onContinue(result.listing);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load this property. Try again."); }
     finally { pending.current = false; setLoading(false); }
@@ -63,8 +66,7 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
     finally { pending.current = false; setLoading(false); }
   }
   const photoCount = listing ? getMasterPhotoCount(listing) : 0;
-  const gallery = groupListingPhotos(appraisalKind && listing && !listing.hero_image_url
-    ? listing.scraped_listing_json?.propertyLookup?.media : undefined);
+  const gallery = appraisalKind && property ? appraisalPhotoGallery(property) : null;
   return <div className="space-y-5">
     {error && <p role="alert" className="du-alert du-alert-error">{error}</p>}
     {!listing && appraisalKind ? <fieldset className="min-w-0" disabled={disabled}>
@@ -73,6 +75,7 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
         onPropertyCreated={async property => {
           // Keep the saved property available for retry even if draft creation fails.
           setListing(property);
+          setReview(property);
           updateLocation(property.id);
           await proceed(property);
         }} />
@@ -96,24 +99,26 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
       </section>}
     </> : <>
       <fieldset disabled={disabled} className="min-w-0 space-y-4">
-        <PropertyContext previewUrl={gallery.latest[0]?.url} listing={appraisalKind === "lease" ? { ...listing, property_address: streetOnly(listing.property_address ?? "", listing.suburb) } : listing} editLabel={appraisalKind ? "Edit for this appraisal" : undefined}
-          onEdit={() => appraisalKind ? void proceed(listing, true) : setEditing(true)} />
-        {appraisalKind && <div className="space-y-1">
-          <p className="font-medium">{[listing.suburb, listing.state, listing.postcode].filter(Boolean).join(" ")}</p>
-          <p className="text-sm text-base-content/75">{listing.property_type || "Property type missing"} · {listing.bedrooms ?? "—"} bed · {listing.bathrooms ?? "—"} bath · {listing.car_spaces ?? "—"} car</p>
-          {gallery.latest.length > 0 && <p className="text-sm text-base-content/75">
-            {gallery.countLabel}{gallery.detail && " · " + gallery.detail}. Choose a cover in Edit proposal.
-          </p>}
-          <p className="text-sm text-base-content/70">Creates a private draft. Edits apply only to this appraisal.</p>
-        </div>}
+        {appraisalKind && gallery ? <>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl border border-base-300 bg-base-100 p-4">
+            <div className="min-w-0 space-y-1">
+              <h2 className="text-xl font-semibold wrap-anywhere">{streetOnly(listing.property_address ?? "", listing.suburb)}</h2>
+              <p>{[listing.suburb, listing.state, listing.postcode].filter(Boolean).join(" ")}</p>
+              <p className="text-sm text-base-content/80">{listing.property_type || "Property type missing"} · {listing.bedrooms ?? "—"} bed · {listing.bathrooms ?? "—"} bath · {listing.car_spaces ?? "—"} car</p>
+            </div>
+            <button type="button" onClick={() => void proceed(listing, true)} className="du-btn du-btn-sm du-btn-ghost min-h-11 px-1">Edit for this appraisal</button>
+          </div>
+          <PropertyPhotoReview appraisalKind={appraisalKind} draft={listing} gallery={gallery} onChange={setReview} savedProperty />
+          <p className="text-sm text-base-content/80">Changes apply only to this private appraisal.</p>
+        </> : <PropertyContext listing={listing} onEdit={() => setEditing(true)} />}
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
           {!appraisalKind && <p className="text-base-content/65">{photoCount} photo{photoCount === 1 ? "" : "s"} · {listing.bedrooms ?? "—"} bed · {listing.bathrooms ?? "—"} bath</p>}
-          <button type="button" disabled={dirty} className="du-btn du-btn-sm du-btn-ghost min-h-11" onClick={() => { setListing(null); setEditing(false); setError(""); updateLocation(null); }}>Change property</button>
+          <button type="button" disabled={dirty} className="du-btn du-btn-sm du-btn-ghost min-h-11" onClick={() => { setReview(null); setListing(null); setEditing(false); setError(""); updateLocation(null); }}>Change property</button>
         </div>
         {photoCount < minimumPhotos && <p role="status" className="du-alert">Add and save at least {minimumPhotos} property photo{minimumPhotos === 1 ? "" : "s"} below before preparing a new document.</p>}
         {(editing || photoCount < minimumPhotos) && <PropertySetup key={listing.id} listing={listing} onUpdated={setListing} onDirtyChange={setDirty} />}
       </fieldset>
-      <button type="button" disabled={disabled || dirty || (openReady && photoCount < minimumPhotos)} className="du-btn du-btn-sm du-btn-primary min-h-12" onClick={() => void proceed()}>{disabled ? "Opening…" : typeof continueLabel === "function" ? continueLabel(listing) : continueLabel}<ArrowRight className="size-4" aria-hidden="true" /></button>
+      <button type="button" disabled={disabled || dirty || (openReady && photoCount < minimumPhotos)} className={appraisalKind ? "du-btn du-btn-primary min-h-12 w-full sm:w-auto" : "du-btn du-btn-sm du-btn-primary min-h-12"} onClick={() => void proceed()}>{disabled ? "Opening…" : typeof continueLabel === "function" ? continueLabel(listing) : continueLabel}<ArrowRight className="size-4" aria-hidden="true" /></button>
     </>}
   </div>;
 }

@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ListingAgentsEditor } from "@/components/reports/ListingAgentsEditor";
 import type { NewListingValues } from "@/lib/listings/newListingDraft";
 import { groupListingPhotos } from "@/lib/listings/photoGroups";
+import { appraisalPhotoGallery } from "@/lib/listings/appraisalPhotos";
 import type { ListingAgentDraft } from "@/lib/reports/listingAgents";
 import type { AgentProfile, Listing } from "@/lib/types";
 
@@ -43,7 +44,7 @@ export function NewListingReview({
   }, [appraisalKind]);
 
   const source = draft.scraped_listing_json?.propertyLookup;
-  const gallery = groupListingPhotos(source?.media);
+  const gallery = appraisalKind ? appraisalPhotoGallery(draft) : groupListingPhotos(source?.media);
   const latest = gallery.latest[0];
   // The picker presents this same warning alongside the relevant photos.
   // Leave other warnings (and the original imported data) intact.
@@ -167,7 +168,7 @@ export function NewListingReview({
       </section>
       {appraisalKind && !latest && !selected && onImportUrl && source && source.source !== "url" && !source.media.length ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-base-300 bg-base-100 p-4 text-sm">
-          <p>No photos found by address. Try a current or sold listing link, or add photos later.</p>
+          <p>No photos found by address. Import a listing link or upload photos when you review the proposal.</p>
           <Button type="button" variant="outline" className="min-h-11" onClick={onImportUrl}>Import listing URL</Button>
         </div>
       ) : <PropertyPhotoReview appraisalKind={appraisalKind} gallery={gallery} draft={draft} onChange={onDraftChange} />}

@@ -149,6 +149,7 @@ const storedDraftSchema = z.object({
   query: z.string(),
   url: z.string(),
   draft: storedListing.nullable(),
+  photosReviewed: z.boolean().optional(),
   values: storedValues,
   agents: z
     .array(

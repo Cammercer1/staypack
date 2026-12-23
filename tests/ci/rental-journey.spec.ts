@@ -13,6 +13,43 @@ async function fits(page: Page) {
 
 for (const kind of ["sales", "rental"]) {
   const sales = kind === "sales";
+  test(`${kind} saved property opens with a cover and accepts a replacement upload`, async ({ page }) => {
+    await page.setViewportSize({ width: sales ? 320 : 390, height: 780 });
+    await openAppraisal(page, kind);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.getByRole("button", { name: /21 Sample Avenue/ }).click();
+    await expect(page.getByText("2 photos selected")).toBeVisible();
+    await expect(page.getByAltText("Selected cover")).toHaveAttribute("src", /property-exterior/);
+    await button(sales ? "Confirm & review sales" : "Confirm & review rent").click();
+    await button("Review proposal").click();
+    const cover = page.getByTestId("multi-page-proposal").locator('[aria-label="Property introduction"] img').first();
+    await expect(cover).toHaveAttribute("src", /property-exterior/);
+    await expect.poll(() => cover.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await button("Photos").click();
+    const dialog = page.getByRole("dialog", { name: "Proposal photos" });
+    await expect(dialog.getByRole("status", { name: "Selected proposal photos" })).toHaveText("2 of 25 photos selected");
+    await expect(button("Show older photos (1)")).toBeVisible();
+    await expect(dialog.getByRole("article")).toHaveCount(2);
+    await button("Show older photos (1)").click();
+    await expect(dialog.getByRole("article")).toHaveCount(3);
+    await button("Hide older photos").click();
+    await dialog.getByLabel("Choose photos to upload").setInputFiles("public/marketing/property-interior.webp");
+    await expect(dialog.getByText(/added to the property library/)).toBeVisible();
+    await expect(button("Photo 2 is the cover photo")).toBeVisible();
+    await button("Make photo 1 the cover").click();
+    await button("Save photos").click();
+    await expect(cover).toHaveAttribute("src", /property-interior.webp\?upload=1/);
+    await button("Photos").click();
+    await expect(dialog.getByRole("status", { name: "Selected proposal photos" })).toHaveText("3 of 25 photos selected");
+    await button("Cancel").click();
+    await fits(page);
+    const calls = page.getByTestId("mock-requests");
+    await expect(calls).not.toContainText("/proposal/publish");
+    await expect(calls).not.toContainText("/evidence/enrich");
+    await button("Publish proposal").click();
+    await expect(button("Copy link")).toBeEnabled();
+  });
+
   test(`${kind} mobile search and historical photo review`, async ({ page }) => {
     await page.setViewportSize({ width: sales ? 390 : 320, height: 740 });
     await openAppraisal(page, kind);
@@ -26,7 +63,9 @@ for (const kind of ["sales", "rental"]) {
     await input.press("ArrowDown");
     await input.press("Enter");
     await expect(page.getByRole("heading", { name: "Property details" })).toBeFocused();
-    const summary = page.locator("summary").filter({ hasText: "Choose cover" });
+    const summary = page.locator("summary").filter({ hasText: "Change photos" });
+    await expect(summary).toContainText("3 photos selected");
+    await expect(summary.getByAltText("Selected cover")).toHaveAttribute("src", /property-exterior/);
     await summary.click();
     const picker = page.getByRole("region", { name: "Property photos" });
     await expect(picker.getByRole("note")).toContainText(/Sale photos from 13 June? 2025/);
@@ -51,11 +90,11 @@ for (const kind of ["sales", "rental"]) {
     expect((await cover.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await cover.click();
     await expect(cover).toHaveAttribute("aria-pressed", "true");
-    await expect(picker.getByRole("status")).toHaveText("1 of 25 selected");
+    await expect(picker.getByRole("status")).toHaveText("3 of 25 selected");
     await fits(page);
     await picker.getByRole("button", { name: "Done" }).click();
     await expect(picker).toBeHidden();
-    await expect(page.locator("summary").filter({ hasText: "1 selected" })).toBeFocused();
+    await expect(page.locator("summary").filter({ hasText: "3 photos selected" })).toBeFocused();
     await page.getByText("Floor plans (2)", { exact: true }).click();
     await expect(page.getByRole("link", { name: /Floor plan 1.*13 June? 2025/ })).toBeVisible();
     const older = page.getByText("Older floor plans (1)");
@@ -181,6 +220,7 @@ for (const kind of ["sales", "rental"]) {
       await fits(page);
       await button("Review proposal").click();
       await expect(page.getByTestId("multi-page-proposal")).toBeVisible();
+      await expect(page.getByTestId("multi-page-proposal").locator('[aria-label="Property introduction"] img').first()).toHaveAttribute("src", /property-exterior/);
       await expect(button("Publish proposal")).toBeEnabled();
       if (!sales) await expect(calls).toContainText(/PUT .*\/proposal/);
       await expect(calls).not.toContainText("/proposal/publish");

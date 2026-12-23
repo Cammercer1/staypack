@@ -8,9 +8,9 @@ import { resolveAvailableTemplates } from "@/lib/templates/resolveAvailableTempl
 import { createStrAppraisal } from "@/lib/str-appraisals/service";
 import { recipientPayload, type RecipientValues } from "@/lib/str-appraisals/validation";
 import { detectFloorPlans } from "@/lib/listings/detectFloorPlans";
-import { captureAppraisalInputs } from "./workspaceInputs";
+import { initialAppraisalInputs } from "./workspaceInputs";
 import type { Agency, Listing } from "@/lib/types";
-import type { WorkspaceAppraisalKind } from "./workspaceTypes";
+import type { AppraisalPhotoChoice, WorkspaceAppraisalKind } from "./workspaceTypes";
 import { requireAppraisalAccess } from "./access";
 export { requireAppraisalAccess } from "./access";
 export { listWorkspaceAppraisals } from "./list";
@@ -21,7 +21,8 @@ export function requireEditableAppraisal(context: Awaited<ReturnType<typeof requ
   if (context.report.status === "archived" || context.listing.status === "archived") throw new ProposalError("Restore this appraisal and its property before editing.", 409);
   return context.appraisal.kind;
 }
-export async function createWorkspaceAppraisal({ supabase, agency, listing, requestId, recipient, kind }: {
+export async function createWorkspaceAppraisal({ supabase, agency, listing, requestId, recipient, kind, photos }: {
+  photos?: AppraisalPhotoChoice;
   supabase: SupabaseClient; agency: Agency; listing: Listing; requestId: string; recipient: RecipientValues; kind: WorkspaceAppraisalKind;
 }) {
   assertPropertyCountry(agency, listing);
@@ -32,7 +33,7 @@ export async function createWorkspaceAppraisal({ supabase, agency, listing, requ
     detectFloorPlans(listing),
   ]);
   const result = await supabase.rpc("create_appraisal", { p_agency_id: agency.id, p_listing_id: listing.id, p_report_id: requestId, p_kind: kind,
-    p_template_id: templates.defaultTemplateId, p_recipient: recipientPayload(recipient), p_inputs: captureAppraisalInputs(reviewed) });
+    p_template_id: templates.defaultTemplateId, p_recipient: recipientPayload(recipient), p_inputs: initialAppraisalInputs(reviewed, photos) });
   checkAppraisalError(result.error);
   return { id: requestId };
 }

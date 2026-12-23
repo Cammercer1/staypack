@@ -61,6 +61,15 @@ export function ProposalHero({ data, draft, fullViewport = false }: ProposalTemp
     { Icon: Users, value: data.appraisal ? null : data.property.guests, label: "guest" },
   ].filter(item => item.value !== null).map(({ Icon, value, label }) => <span key={label} className="inline-flex items-center gap-2"><Icon size={18} aria-hidden="true" /><span>{value} <span className="sr-only">{label}{value === 1 ? "" : "s"}</span></span></span>);
 
+  if (data.appraisal && draft.heroLayout === "overlay" && !data.property.heroImageUrl) {
+    return <section aria-label="Property introduction" className="my-6 border-y border-current/15 py-10 @min-[680px]/proposal:py-16">
+      <h1 tabIndex={-1} className="max-w-4xl text-balance font-[family-name:var(--proposal-heading)] text-[clamp(2.15rem,6cqi,5rem)] leading-[1.08] tracking-tight wrap-anywhere">{resolve(draft.content.title)}</h1>
+      {locality && <p className="mt-3 text-lg">{locality}</p>}
+      {features.length > 0 && <div className="mt-6 flex flex-wrap gap-5" aria-label="Property features">{features}</div>}
+      {subtitle && subtitle !== proposalAppraisalLabel(data.appraisal.kind) && <p className="mt-6 max-w-xl whitespace-pre-line text-(--proposal-muted)">{subtitle}</p>}
+    </section>;
+  }
+
   if (draft.heroLayout === "overlay") return <section aria-label="Property introduction" className={cn("du-hero relative isolate overflow-hidden bg-slate-950 text-white", fullViewport ? "min-h-dvh w-full" : "-mx-5 mb-10 min-h-[34rem] w-auto @min-[600px]/proposal:-mx-10 @min-[680px]/proposal:mb-16 @min-[680px]/proposal:min-h-[40rem] @min-[900px]/proposal:-mx-14")}>
     {data.property.heroImageUrl && <Image unoptimized loading="eager" fetchPriority="high" data-proposal-critical-image src={data.property.heroImageUrl} style={frameStyle} alt={data.property.address} fill sizes="100vw" className="object-cover" />}
     <div aria-hidden="true" className={cn("du-hero-overlay absolute inset-0 z-1 bg-transparent bg-linear-to-t", fullViewport ? "from-black/90 via-black/35 via-55% to-black/40" : "from-black/90 via-black/60 via-60% to-black/10")} />
@@ -106,7 +115,7 @@ export const DigitalProposal = memo(function DigitalProposal({ data, brand, draf
   const Hero = sections?.hero ?? (havenly ? HavenlyCover : ProposalHero);
   const Comparison = sections?.comparison ?? ProposalComparison;
   const coverOnly = page?.kind === "hero" && draft.heroLayout === "overlay" && !page.body && !showDisclaimer;
-  const immersiveCover = fullViewport && coverOnly;
+  const immersiveCover = fullViewport && coverOnly && (Hero !== ProposalHero || !data.appraisal || Boolean(data.property.heroImageUrl));
   const agencyActions = havenly || hasAgentContact(data.agents) ? [] : agencyContactActions(data.agency);
   return <PhotoFrames frames={draft.propertyImages?.frames}><article data-testid="digital-proposal" style={proposalBrandStyle(brand)} className={cn(havenly && havenlyStyles.page, havenly && draft.motion && havenlyStyles.motion, "@container/proposal min-w-0 bg-(--proposal-bg) font-[family-name:var(--proposal-body)] text-(--proposal-text)", fullViewport && "relative flex-1")}>
     <ProposalFonts brand={brand} />

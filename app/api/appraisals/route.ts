@@ -9,6 +9,6 @@ export async function GET(request: Request) {
 }
 export async function POST(request: Request) {
   try { const body = createAppraisalSchema.parse(await proposalRequest(request)); const { supabase, agency, listing } = await requireListingAccess(body.listing_id);
-    return privateJson({ report: await createWorkspaceAppraisal({ supabase, agency, listing, requestId: body.request_id, recipient: body.recipient, kind: body.kind }) }); }
+    return privateJson({ report: await createWorkspaceAppraisal({ supabase, agency, listing, requestId: body.request_id, recipient: body.recipient, kind: body.kind, photos: body.photos }) }); }
   catch (error) { return proposalApiError(error); }
 }

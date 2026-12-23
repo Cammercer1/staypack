@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NewListingReview } from "./NewListingReview";
+import { withAppraisalPhotoDefaults } from "@/lib/listings/appraisalPhotos";
 import { apartmentNumber, exactAddressCandidate, streetOnly } from "@/lib/listings/addressSearch";
 import { SavedAppraisalProperties, useSavedAppraisalProperties } from "./SavedAppraisalProperties";
 import { AddressAutocomplete } from "./AddressAutocomplete";
@@ -140,7 +141,8 @@ function CountryListingFlow({
         setQuery(restoredQuery);
         onQueryChange?.(restoredQuery);
         setUrl(saved.url);
-        setDraft(saved.draft);
+        setDraft(appraisalKind && saved.draft && !saved.photosReviewed
+          ? withAppraisalPhotoDefaults(saved.draft) : saved.draft);
         setAgents(includeAgents ? saved.agents : []);
         setRestored(!newSearch);
         reset(saved.values);
@@ -151,7 +153,7 @@ function CountryListingFlow({
     setReady(true);
     /* eslint-enable react-hooks/set-state-in-effect */
     return () => pending.current?.abort();
-  }, [storageKey, reset, includeAgents, incomingQuery, onQueryChange, rental]);
+  }, [storageKey, reset, includeAgents, incomingQuery, onQueryChange, rental, appraisalKind]);
 
   useEffect(() => {
     if (!ready || completed.current) return;
@@ -167,6 +169,7 @@ function CountryListingFlow({
             query,
             url,
             draft,
+            photosReviewed: Boolean(appraisalKind && draft),
             values,
             agents,
           }),
@@ -176,10 +179,10 @@ function CountryListingFlow({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setStorageFailed(true);
     }
-  }, [ready, storageKey, step, mode, query, url, draft, values, agents]);
+  }, [ready, storageKey, step, mode, query, url, draft, values, agents, appraisalKind]);
 
   function startDraft(listing: Listing) {
-    setDraft(listing);
+    setDraft(appraisalKind ? withAppraisalPhotoDefaults(listing, true) : listing);
     reset(valuesFromListing(listing));
     setAgents(includeAgents ? initialListingAgents(listing.scraped_listing_json?.agents) : []);
     setDuplicate(null);

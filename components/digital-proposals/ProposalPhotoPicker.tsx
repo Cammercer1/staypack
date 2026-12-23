@@ -1,12 +1,15 @@
 "use client";
 
 import { useId, useMemo, useRef, useState } from "react";
-import { Crop, Check, ImageIcon, Loader2, Star, X } from "lucide-react";
+import { Crop, Check, ImageIcon, Loader2, Star, Upload, X } from "lucide-react";
+import { IMAGE_UPLOAD_TYPES } from "@/lib/storage/uploadPolicy";
+import { photoDate } from "@/lib/listings/photoGroups";
+import type { ProposalWorkspace } from "@/lib/digital-proposals/workspace";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { UnsavedListingGuard } from "@/components/listings/UnsavedListingGuard";
 import type { ProposalPhotoSelection } from "@/lib/digital-proposals/photos";
 import { MAX_LANDING_IMAGES } from "@/lib/listings/collateralImageLimits";
-import type { PhotoReview } from "@/components/listings/usePhotoWatermarks";
+import { usePhotoWatermarks, type PhotoReview } from "@/components/listings/usePhotoWatermarks";
 import { photoFrameStyle, type PhotoFrame } from "@/lib/digital-proposals/photoFrames";
 import { PhotoFrameEditor, suggestedFrame } from "./PhotoFrameEditor";
 import { cn } from "@/lib/utils";
@@ -28,8 +31,10 @@ export type ProposalPhotoPickerProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   availablePhotos: string[];
+  photoHistory?: ProposalWorkspace["photoHistory"];
   value: ProposalPhotoSelection;
   onSave: (selection: ProposalPhotoSelection) => Promise<boolean>;
+  onUpload?: (files: File[]) => Promise<{ urls: string[]; error?: string }>;
   review?: PhotoReview;
   disabled?: boolean;
   error?: string;
@@ -37,21 +42,31 @@ export type ProposalPhotoPickerProps = {
 };
 
 /** Mount for each opening so Cancel discards this modal's unsaved choices. */
-export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value, onSave, review, disabled = false, error, coverPageIncluded = true }: ProposalPhotoPickerProps) {
+export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, photoHistory, value, onSave, onUpload, review: suppliedReview, disabled = false, error, coverPageIncluded = true }: ProposalPhotoPickerProps) {
   const [initial] = useState(() => initialSelection(value));
   const [selection, setSelection] = useState(initial);
   const [editing, setEditing] = useState<string | null>(null);
   const frames = selection.frames ?? [];
   const frameFor = (photo: string) => frames.find(frame => frame.imageUrl === photo);
-  const flagged = selection.gallery.filter(photo => review?.marks.has(photo) && !frameFor(photo));
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploads, setUploads] = useState<string[]>([]);
+  const [showOlder, setShowOlder] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const photoPanel = useRef<HTMLDivElement>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const pending = useRef(false);
   const helpId = useId();
   const limitId = useId();
-  const photos = useMemo(() => uniquePhotos([...availablePhotos, ...value.gallery, value.heroImageUrl]), [availablePhotos, value.gallery, value.heroImageUrl]);
-  const blocked = disabled || saving;
+  const options = useMemo(() => uniquePhotos([...uploads, ...availablePhotos, ...value.gallery, value.heroImageUrl]), [uploads, availablePhotos, value.gallery, value.heroImageUrl]);
+  const older = options.filter(url => photoHistory?.[url]?.older && !initial.gallery.includes(url));
+  const photos = options.filter(url => !older.includes(url));
+  if (showOlder) photos.push(...older);
+  const visibleReview = usePhotoWatermarks(open && onUpload ? [...selection.gallery, ...photos] : []);
+  const review = onUpload ? visibleReview : suppliedReview;
+  const flagged = selection.gallery.filter(photo => review?.marks.has(photo) && !frameFor(photo));
+  const blocked = disabled || saving || uploading;
   const full = selection.gallery.length >= MAX_PHOTOS;
   const dirty = !saved && (editing !== null || JSON.stringify(selection) !== JSON.stringify(initial));
   const valid = Boolean(selection.heroImageUrl) && selection.gallery.includes(selection.heroImageUrl) && selection.gallery.length <= MAX_PHOTOS;
@@ -77,6 +92,33 @@ export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value
     setSaveError(null);
   }
 
+  async function upload(files: File[]) {
+    if (!onUpload || blocked || pending.current || !files.length) return;
+    const remaining = MAX_PHOTOS - selection.gallery.length;
+    if (files.length > remaining) {
+      setSaveError(`Room for ${remaining} more. Choose fewer photos or deselect some first.`);
+      return;
+    }
+    pending.current = true;
+    setUploading(true);
+    setSaveError(null);
+    try {
+      const { urls, error } = await onUpload(files);
+      if (photoPanel.current) photoPanel.current.scrollTop = 0;
+      if (urls.length) {
+        setUploads(current => [...urls, ...current]);
+        setSelection(current => ({ ...current, heroImageUrl: current.heroImageUrl || urls[0],
+          gallery: uniquePhotos([...current.gallery, ...urls]) }));
+      }
+      if (error) setSaveError(error);
+    } catch (cause) {
+      setSaveError(cause instanceof Error ? cause.message : "Unable to upload photos. Try again.");
+    } finally {
+      pending.current = false;
+      setUploading(false);
+    }
+  }
+
   async function save() {
     if (blocked || pending.current || !valid) return;
     pending.current = true;
@@ -98,22 +140,40 @@ export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value
   }
 
   return <>
-    <UnsavedListingGuard dirty={open && dirty} description="Your photo changes aren’t saved. Stay to save, or discard them and leave." />
+    <UnsavedListingGuard dirty={open && (dirty || uploading)} description="Your photo changes aren’t saved. Stay to save, or discard them and leave." />
     <Dialog open={open} onOpenChange={next => { if (!pending.current) onOpenChange(next); }}>
-      <DialogContent data-theme="staypack-workspace" showCloseButton={false} aria-busy={saving} className="flex max-h-[90dvh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-2xl bg-base-100 p-0 text-base-content sm:max-w-3xl">
+      <DialogContent data-theme="staypack-workspace" showCloseButton={false} aria-busy={saving || uploading} className="flex max-h-[90dvh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-2xl bg-base-100 p-0 text-base-content sm:max-w-3xl">
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-base-300 p-5 sm:px-6">
           <div>
             <DialogTitle className="text-xl leading-tight">Proposal photos</DialogTitle>
-            <DialogDescription className="mt-2 text-sm text-base-content/70">The cover appears on the digital proposal’s cover page. Other photos appear only in template photo sections or supported PDF layouts.</DialogDescription>
+            <DialogDescription className={onUpload ? "sr-only" : "mt-2 text-sm text-base-content/80"}>{onUpload
+              ? "Choose a cover and photos for this proposal."
+              : "The cover appears on the digital proposal’s cover page. Other photos appear only in template photo sections or supported PDF layouts."}</DialogDescription>
           </div>
-          <DialogClose disabled={saving} aria-label="Cancel photo changes" className="du-btn du-btn-sm du-btn-ghost du-btn-circle size-11 shrink-0"><X className="size-4" aria-hidden="true" /></DialogClose>
+          <DialogClose disabled={saving || uploading} aria-label="Cancel photo changes" className="du-btn du-btn-sm du-btn-ghost du-btn-circle size-11 shrink-0"><X className="size-4" aria-hidden="true" /></DialogClose>
         </div>
-        <div className="min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6">
+        <div ref={photoPanel} className="min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6">
+          {onUpload && <div className="mb-4 flex flex-wrap items-center gap-2">
+            <input ref={fileInput} type="file" hidden multiple accept={IMAGE_UPLOAD_TYPES.join(",")} aria-label="Choose photos to upload"
+              onChange={event => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                void upload(files);
+              }} />
+            <button type="button" disabled={blocked || full} onClick={() => fileInput.current?.click()}
+              className="du-btn du-btn-sm du-btn-outline min-h-11 w-full sm:w-auto">
+              {uploading ? <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : <Upload className="size-4" aria-hidden="true" />}
+              {uploading ? "Uploading…" : "Upload photos"}
+            </button>
+            <p role="status" className="min-w-36 flex-1 text-sm text-base-content/80">{uploads.length
+              ? `${uploads.length} added to the property library. Save to apply your selection.`
+              : "Uploads stay in the property library even if you cancel."}</p>
+          </div>}
           {!coverPageIncluded && <p className="mb-4 rounded-lg bg-base-200 px-3 py-2 text-sm">Turn on the cover page in Edit pages to show your cover photo.</p>}
           {photos.length ? <>
             <div className="mb-4 space-y-2">
               <p role="status" aria-label="Selected proposal photos" className="text-sm font-medium">{selection.gallery.length} of {MAX_PHOTOS} photos selected</p>
-              <p id={helpId} className="text-xs leading-relaxed text-base-content/70">{selection.heroImageUrl ? "Choose another cover before removing the current one." : "Choose a cover to save your photos. Check that past photos still show the property accurately."}</p>
+              <p id={helpId} className="text-sm text-base-content/80">{selection.heroImageUrl ? "Choose another cover before removing the current one." : "Choose a cover to save your photos. Check that past photos still show the property accurately."}</p>
               {full && <p id={limitId} className="rounded-lg bg-base-200 px-3 py-2 text-sm">{MAX_PHOTOS}-photo limit reached. Deselect a photo before choosing another.</p>}
               {uniquePhotos(value.gallery).length > MAX_PHOTOS && <p className="text-sm text-base-content/70">Selection reduced to {MAX_PHOTOS} photos, keeping your cover. Review before saving.</p>}
             </div>
@@ -140,6 +200,7 @@ export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value
                 return <article key={photo} aria-label={`Photo ${index + 1}`} className={cn("du-card du-card-border min-w-0 overflow-hidden bg-base-100", cover && "border-primary")}>
                   <figure className="relative aspect-[4/3] overflow-hidden bg-base-200">
                     <PhotoThumbnail src={photo} index={index} frame={frame} />
+                    {photoHistory?.[photo] && <span className="absolute bottom-1 left-1 rounded-md bg-neutral px-2 py-1 text-xs text-neutral-content">{photoDate(photoHistory[photo].date)}</span>}
                     {(marked || frame) && <span className="absolute top-2 left-2 rounded-full bg-black/75 px-2 py-1 text-xs font-medium text-white">{frame ? "Framed" : "Check logo"}</span>}
                   </figure>
                   <div className="du-card-body gap-2 p-3">
@@ -161,16 +222,20 @@ export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, value
                 </article>;
               })}
             </div>
+            {older.length > 0 && <button type="button" aria-expanded={showOlder} onClick={() => setShowOlder(current => !current)}
+              className="du-btn du-btn-sm du-btn-ghost mt-3 min-h-11 w-full">
+              {showOlder ? "Hide older photos" : `Show older photos (${older.length})`}
+            </button>}
           </> : <div className="rounded-xl border border-dashed border-base-300 px-5 py-8 text-center">
             <ImageIcon className="mx-auto mb-3 size-7 text-base-content/60" aria-hidden="true" />
             <p className="font-medium">No property photos available</p>
-            <p className="mt-2 text-sm text-base-content/70">Add photos to the property, then reopen this picker.</p>
+            <p className="mt-2 text-sm text-base-content/80">{onUpload ? "Your first upload becomes the cover." : "Add photos to the property, then reopen this picker."}</p>
           </div>}
         </div>
         <div className="shrink-0 space-y-3 border-t border-base-300 p-4 sm:px-6">
-          {(error || saveError) && <p role="alert" className="du-alert du-alert-error du-alert-soft text-sm">{error || saveError}</p>}
+          {(error || saveError) && <p role="alert" className="du-alert du-alert-error text-sm">{error || saveError}</p>}
           <div className="flex flex-wrap justify-end gap-2">
-            <DialogClose disabled={saving} className="du-btn du-btn-sm du-btn-ghost min-h-11 flex-1 sm:flex-none">Cancel</DialogClose>
+            <DialogClose disabled={saving || uploading} className="du-btn du-btn-sm du-btn-ghost min-h-11 flex-1 sm:flex-none">Cancel</DialogClose>
             <button type="button" disabled={blocked || !valid} className="du-btn du-btn-sm du-btn-primary min-h-11 flex-1 sm:flex-none" onClick={() => void save()}>
               {saving && <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />}{saving ? "Saving photos…" : "Save photos"}
             </button>

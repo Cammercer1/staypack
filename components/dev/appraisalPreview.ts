@@ -1,8 +1,9 @@
 import { finalizeComparables } from "@/lib/appraisals/finalizeComparables";
 import { buildSalesAppraisalReport } from "@/lib/sales-appraisal/buildSalesAppraisalReport";
 import { mergeAppraisalResults, resolveAppraisalInput } from "@/lib/appraisals/resolveAppraisalInput";
-import { appraisalEvidenceSchema, appraisalPropertySchema, editAppraisalEvidence } from "@/lib/appraisals/workspaceInputs";
-import type { WorkspaceAppraisal } from "@/lib/appraisals/workspaceTypes";
+import { appraisalEvidenceSchema, appraisalPropertySchema, editAppraisalEvidence, initialAppraisalInputs } from "@/lib/appraisals/workspaceInputs";
+import { createAppraisalSchema, type WorkspaceAppraisal } from "@/lib/appraisals/workspaceTypes";
+import { availableProposalPhotos, proposalPhotoHistory } from "@/lib/digital-proposals/photos";
 import { defaultAssignment } from "@/lib/digital-proposals/assignment";
 import { currentProposalAgentId } from "@/lib/digital-proposals/agents";
 import { proposalFromAppraisalReport } from "@/lib/digital-proposals/data";
@@ -22,10 +23,15 @@ export function appraisalPreviewDraft(data: RegressionFixtures, id: string, list
 export function appraisalPreview(data: RegressionFixtures, kind: "lease" | "sales") {
   const photos = ["property-exterior", "property-interior", "proposal-property"].map(name =>
     new URL("/marketing/" + name + ".webp", window.location.origin).href);
-  const saved = { ...data.listing, property_address: "21 Sample Avenue", hero_image_url: photos[0], selected_image_urls: photos };
+  const saved: Listing = { ...data.listing, property_address: "21 Sample Avenue", hero_image_url: null, selected_image_urls: [], uploaded_image_urls: [] };
   const evidence = finalizeComparables(resolveAppraisalInput(data.listing), kind);
   evidence.salesComps = evidence.salesComps?.map((comp, i) => ({ ...comp, imageUrl: photos[i % photos.length] }));
   saved.scraped_listing_json = mergeAppraisalResults(saved, kind, evidence);
+  saved.scraped_listing_json.images = photos;
+  saved.scraped_listing_json.propertyLookup = { source: "domain", matchedAt: saved.updated_at, media: [
+    { url: photos[2], role: "photo", current: false, date: "2021-11-17" },
+    ...photos.slice(0, 2).map(url => ({ url, role: "photo" as const, current: false, date: "2026-09-11" })),
+  ] };
   const address = "78 Sample Street, Manly NSW 2095";
   const candidate = { source: "domain", address, streetAddress: "78 Sample Street", suburb: "Manly", state: "NSW", postcode: "2095" };
   const agency = { ...data.agency, name: "Sample Agency", default_disclaimer: "" };
@@ -34,7 +40,8 @@ export function appraisalPreview(data: RegressionFixtures, kind: "lease" | "sale
     id: crypto.randomUUID(), name, email: `${name.split(" ")[0].toLowerCase()}@example.test`, role: "Property manager", phone: "", photoUrl: "",
   }));
   const now = () => new Date().toISOString();
-  // Exercise the same historical gallery and explicit photo opt-in as a fresh address.
+  // The provider returns an unselected gallery for both entry paths.
+  const uploads: string[] = [];
   const plan = new URL("/collateral/refined-floor-plan-preview.png", window.location.origin).href;
   let listing: Listing = { ...saved, id: "new-" + kind, property_address: candidate.streetAddress, listing_url: null,
     listing_description: "", listing_title: "", hero_image_url: null, selected_image_urls: [],
@@ -55,7 +62,7 @@ export function appraisalPreview(data: RegressionFixtures, kind: "lease" | "sale
   const stale = () => Response.json({ error: "This draft has changed. Reload to try again." }, { status: 409 });
   return async (url: URL, method: string, body: Record<string, unknown>, form?: FormData) => {
     const path = url.pathname;
-    if (path === "/api/properties") return Response.json({ properties: [saved].filter(addressSearch(url.searchParams.get("q") ?? "").matches) });
+    if (path === "/api/properties") return Response.json({ properties: [{ ...saved, preview_image_url: photos[0] }].filter(addressSearch(url.searchParams.get("q") ?? "").matches) });
     if (path === "/api/listings/" + saved.id) return Response.json({ listing: saved });
     if (path === "/api/listings/address-suggestions") return Response.json(body.action === "select" ? { address } :
       { suggestions: [{ address, mainText: candidate.streetAddress, secondaryText: "Manly NSW 2095", placeId: "sample" }] });
@@ -66,8 +73,16 @@ export function appraisalPreview(data: RegressionFixtures, kind: "lease" | "sale
     }
     if (path === "/api/appraisals") {
       if (body.listing_id === saved.id) listing = saved;
+      listing = initialAppraisalInputs(listing, createAppraisalSchema.shape.photos.parse(body.photos)).listing;
       appraisal = appraisalPreviewDraft(data, String(body.request_id), listing, kind);
       return Response.json({ report: { id: appraisal.report_id } });
+    }
+    if (path === "/api/reports/upload-asset" && method === "POST") {
+      if (form?.get("report_id") !== appraisal.report_id || !(form.get("file") instanceof File)) return stale();
+      // Keep uploads local to this synthetic session. Never retain file bytes.
+      const url = photos[1] + "?upload=" + (uploads.length + 1);
+      uploads.push(url);
+      return Response.json({ url });
     }
     const root = "/api/appraisals/" + appraisal.report_id;
     if (!path.startsWith(root)) return null;
@@ -98,8 +113,9 @@ export function appraisalPreview(data: RegressionFixtures, kind: "lease" | "sale
       return Response.json({ appraisal, listing });
     }
     if (route === "/prepare") {
-      const report = kind === "sales" ? buildSalesAppraisalReport({ listing, agency, report: data.sales, parsed: resolveAppraisalInput(listing),
-        templateId: "classic-sales-appraisal", resolvedAgents: [], agencyAgents: [data.agent] }) : buildLeaseAppraisalReport({ listing, agency, report: data.lease, parsed: resolveAppraisalInput(listing),
+      const propertyImages = { hero_image_url: listing.hero_image_url ?? "", selected_image_urls: listing.selected_image_urls ?? [] };
+      const report = kind === "sales" ? buildSalesAppraisalReport({ listing, propertyImages, agency, report: data.sales, parsed: resolveAppraisalInput(listing),
+        templateId: "classic-sales-appraisal", resolvedAgents: [], agencyAgents: [data.agent] }) : buildLeaseAppraisalReport({ listing, propertyImages, agency, report: data.lease, parsed: resolveAppraisalInput(listing),
         templateId: "classic-lease-appraisal", resolvedAgents: [], agencyAgents: [data.agent] });
       listing = { ...listing, updated_at: now() };
       appraisal = { ...appraisal, updated_at: listing.updated_at, document_json: report, document_revision: appraisal.input_revision };
@@ -121,15 +137,16 @@ export function appraisalPreview(data: RegressionFixtures, kind: "lease" | "sale
       return Response.json({ draft, revision: ++revision });
     }
     if (route === "/proposal" && appraisal.document_json) {
-      return Response.json({ assignment, draft, revision, versions, sourceFingerprint: appraisal.updated_at, attachments, availableAgents,
+      const proposal = proposalFromAppraisalReport(appraisal.document_json, kind, appraisal.recipient_name, assignment.defaults.templateId);
+      return Response.json({ assignment, draft, revision, versions, sourceFingerprint: appraisal.updated_at + uploads.length, attachments, availableAgents,
         currentAgentId: currentProposalAgentId(availableAgents, "alex@example.test"),
-        data: proposalFromAppraisalReport(appraisal.document_json, kind, appraisal.recipient_name, assignment.defaults.templateId),
+        data: proposal, availablePhotos: [...availableProposalPhotos(listing, proposal, listing), ...uploads], photoHistory: proposalPhotoHistory(listing),
         needsEvidenceReview: appraisal.input_revision !== appraisal.document_revision });
     }
     if (route === "/proposal/publish") {
-      if (body.revision !== revision || body.sourceFingerprint !== appraisal.updated_at) return stale();
+      if (body.revision !== revision || body.sourceFingerprint !== appraisal.updated_at + uploads.length) return stale();
       versions.unshift({ id: crypto.randomUUID(), path: "/proposal/" + "a".repeat(64), draft_revision: revision,
-        source_fingerprint: appraisal.updated_at, pdf_status: "pending", created_at: now(), revoked_at: null });
+        source_fingerprint: appraisal.updated_at + uploads.length, pdf_status: "pending", created_at: now(), revoked_at: null });
       return Response.json({ version: versions[0] });
     }
     const version = versions.find(item => item.id === body.versionId);
