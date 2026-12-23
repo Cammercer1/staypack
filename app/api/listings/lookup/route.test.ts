@@ -90,6 +90,7 @@ it("previews address imports without creating a listing or agent", async () => {
   const result = await (
     await POST(request({ action: "select", candidate }))
   ).json();
+  expect(mocks.select).toHaveBeenCalledWith(candidate, { findSoldPhotos: expect.any(Function) });
   expect(result.draft.id).toBe("");
   expect(result.draft.property_address).toBe(candidate.streetAddress);
   expect(database.from).not.toHaveBeenCalled();

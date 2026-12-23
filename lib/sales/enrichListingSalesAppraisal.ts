@@ -22,6 +22,7 @@ import {
 } from "@/lib/comparables/discoveryPolicy";
 import {
   buildSaleDiscoverAttemptsForChannel,
+  MAX_SALE_PRIMARY_BATCH_URLS,
   type SaleDiscoverAttempt,
 } from "@/lib/sales/buildSaleDiscoverAttempts";
 import type { ReaSaleChannel } from "@/lib/sales/buildReaSaleSearchUrl";
@@ -65,7 +66,6 @@ export type EnrichSalesAppraisalOptions = {
 };
 
 const MIN_SOLD_COMPS_FOR_BAND = MIN_SALE_COMPS_FOR_BAND;
-const MAX_SALE_PRIMARY_BATCH_URLS = 3;
 
 function hasSaleDiscoverConfig() {
   return hasReaDataProviderConfig();

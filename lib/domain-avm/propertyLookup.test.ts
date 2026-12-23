@@ -353,3 +353,29 @@ it("keeps profile photos available but unselected when a live listing has no pho
   expect(draft.scraped_listing_json?.images).toContain("https://example.com/large.jpg");
   expect(draft.selected_image_urls).toEqual([]);
 });
+
+it("uses an independent historical gallery only if the linked sale has no verified photos", async () => {
+  const photo = { url: "https://i2.au.reastatic.net/home.jpg", current: false, role: "photo", date: "2025-06-13" };
+  const findSoldPhotos = vi.fn().mockResolvedValue([photo]);
+  vi.mocked(fetchDomainJson)
+    .mockResolvedValueOnce({ data: { propertyDetails: soldProfile } })
+    .mockRejectedValueOnce(new Error("unavailable"));
+  const draft = await lookupDomainProperty(candidate, { findSoldPhotos });
+  expect(findSoldPhotos).toHaveBeenCalledWith(expect.objectContaining({ address: candidate.streetAddress }));
+  expect(draft.scraped_listing_json?.propertyLookup?.media).toEqual([photo]);
+  expect(draft.scraped_listing_json?.images).toEqual([photo.url]);
+  expect(draft.scraped_listing_json?.agents).toEqual([]);
+  expect(draft).toMatchObject({ hero_image_url: null, selected_image_urls: [], display_price: null, listing_url: null });
+});
+
+it("skips independent discovery for active, profile and verified linked-sale photos", async () => {
+  const findSoldPhotos = vi.fn();
+  vi.mocked(fetchDomainJson)
+    .mockResolvedValueOnce({ data: { propertyDetails: { ...profile, media: [] } } })
+    .mockResolvedValueOnce({ data: { ...active, media: [] } })
+    .mockResolvedValueOnce({ data: { propertyDetails: { ...profile, listings: [] } } })
+    .mockResolvedValueOnce({ data: { propertyDetails: soldProfile } })
+    .mockResolvedValueOnce({ data: soldAd });
+  for (let i = 0; i < 3; i++) await lookupDomainProperty(candidate, { findSoldPhotos });
+  expect(findSoldPhotos).not.toHaveBeenCalled();
+});

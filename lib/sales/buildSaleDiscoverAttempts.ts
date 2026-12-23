@@ -8,6 +8,8 @@ import {
 import type { ParsedListing } from "@/lib/types";
 import { resolveSaleSubjectPropertyType } from "@/lib/sales/rankSaleCompsForSubject";
 
+export const MAX_SALE_PRIMARY_BATCH_URLS = 3;
+
 export type SaleDiscoverAttempt = {
   label: string;
   channel: ReaSaleChannel;

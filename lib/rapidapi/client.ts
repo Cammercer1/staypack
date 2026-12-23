@@ -354,8 +354,12 @@ export async function scrapeRapidApiReaSearchUrls({
   maxItems = getRapidApiReaMaxListings(),
   includeSurroundingSuburbs = false,
   datasetItemLimit,
+  cacheOnly,
+  signal,
 }: {
   searchUrls: string[];
+  cacheOnly?: boolean;
+  signal?: AbortSignal;
   maxItems?: number;
   includeSurroundingSuburbs?: boolean;
   datasetItemLimit?: number;
@@ -381,6 +385,7 @@ export async function scrapeRapidApiReaSearchUrls({
       );
 
   return loadComparableSearchThroughCache({
+    cacheOnly,
     request: {
       provider: "rapidapi_rea",
       actorId: getRapidApiReaHost(),
@@ -401,7 +406,7 @@ export async function scrapeRapidApiReaSearchUrls({
             includeSurroundingSuburbs,
           });
           const response =
-            await rapidApiFetchJson<RapidApiReaSearchResponse>(requestUrl);
+            await rapidApiFetchJson<RapidApiReaSearchResponse>(requestUrl, signal);
           return (response.searchResults ?? []).map((listing) =>
             rapidApiReaListingToRecord(listing, searchUrl),
           );
