@@ -14,7 +14,9 @@ function thumbnail(value: string) {
 
 const maxBytes = 192 * 1024;
 async function inspect(url: string, signal: AbortSignal) {
-  const response = await fetch(url, { redirect: "error", signal, headers: { Accept: "image/jpeg" } });
+  // Workers reject redirect: "error" before sending the request. Never follow
+  // redirects, and reject any 3xx via response.ok before reading the body.
+  const response = await fetch(url, { redirect: "manual", signal, headers: { Accept: "image/jpeg" } });
   if (!response.body) return;
   const reader = response.body.getReader();
   try {

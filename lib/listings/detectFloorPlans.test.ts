@@ -93,14 +93,16 @@ it("checks the middle of the gallery without selecting historical photos or resc
 });
 
 it("will not fetch unrecognised hosts, paths, credentials or redirects, or forward query strings", async () => {
-  const fetcher = vi.fn(async () => new Response(null, { status: 302, headers: { location: "https://example.org/" } }));
+  const fetcher = vi.fn(async () => new Response(jpeg("plan").body, {
+    status: 302, headers: { location: "https://example.org/", "content-type": "image/jpeg" },
+  }));
   vi.stubGlobal("fetch", fetcher);
   const listing = draft([plan + "?foo=1", plan.replace("i2.", "someone@i2."), plan.replace(".net/", ".net.other/"),
     plan.replace("https:", "http:"), plan.replace("image.jpg", "other.jpg"), "https://example.org/home.jpg"]);
   expect(await detectFloorPlans(listing)).toEqual(listing);
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(fetcher).toHaveBeenCalledWith("https://i3.au.reastatic.net/360x360-fit,format=jpeg/" + "a".repeat(64) + "/image.jpg",
-    expect.objectContaining({ redirect: "error", signal: expect.any(AbortSignal) }));
+    expect.objectContaining({ redirect: "manual", signal: expect.any(AbortSignal) }));
 });
 
 it("keeps originals on timeout, wrong content, corrupt or oversized data, and still checks the other images", async () => {
