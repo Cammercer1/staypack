@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ListingAgentsEditor } from "@/components/reports/ListingAgentsEditor";
 import type { NewListingValues } from "@/lib/listings/newListingDraft";
+import { setListingImageMetaEntry } from "@/lib/listings/listingImageMeta";
 import { groupListingPhotos } from "@/lib/listings/photoGroups";
 import type { LookupMedia } from "@/lib/listings/propertyLookupTypes";
 import type { ListingAgentDraft } from "@/lib/reports/listingAgents";
@@ -59,6 +60,19 @@ function PropertyPhotos({
       hero_image_url: hero && next.includes(hero) ? hero : (next[0] ?? null),
     });
   }
+  function restorePhoto(url: string) {
+    const scraped = draft.scraped_listing_json;
+    const lookup = scraped?.propertyLookup;
+    if (!scraped || !lookup) return;
+    const media = lookup.media.map((item): LookupMedia => item.url !== url ? item
+      : { ...item, role: "photo", planCheck: "photo" });
+    onChange({
+      ...draft,
+      listing_image_meta: setListingImageMetaEntry(draft.listing_image_meta, url, { role: "photo" }),
+      scraped_listing_json: { ...scraped, propertyLookup: { ...lookup, media } },
+    });
+  }
+
   function grid(items: LookupMedia[]) {
     return (
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -191,7 +205,7 @@ function PropertyPhotos({
       )}
       {plans.length > 0 && (
         <details>
-          <summary className="cursor-pointer text-sm font-medium">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
             Floor plans ({plans.length})
           </summary>
           <p className="my-3 text-sm text-muted-foreground">
@@ -200,24 +214,35 @@ function PropertyPhotos({
           </p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {plans.map((item, index) => (
-              <a
-                key={item.url}
-                href={item.url}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-xl border p-2"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={item.url}
-                  alt={`Floor plan ${index + 1}`}
-                  loading="lazy"
-                  className="aspect-[4/3] w-full object-contain"
-                />
-                <span className="text-xs text-muted-foreground">
-                  {item.current ? "Listing floor plan" : photoDate(item.date)}
-                </span>
-              </a>
+              <div key={item.url} className="min-w-0 rounded-xl border p-2">
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.url}
+                    alt={`Floor plan ${index + 1}`}
+                    loading="lazy"
+                    className="aspect-[4/3] w-full object-contain"
+                  />
+                  <span className="text-xs text-muted-foreground">
+                    {item.current ? "Listing floor plan" : photoDate(item.date)}
+                  </span>
+                </a>
+                {item.planCheck === "floor_plan" && (
+                  <button
+                    type="button"
+                    className="du-btn du-btn-sm du-btn-outline mt-2 h-auto min-h-11 w-full px-1 py-1 text-xs"
+                    aria-label={"Move to photos, floor plan " + (index + 1)}
+                    onClick={() => restorePhoto(item.url)}
+                  >
+                    Move to photos
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         </details>

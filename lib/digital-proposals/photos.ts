@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { appraisalPhotoFilter } from "@/lib/listings/appraisalPhotos";
 import { getListingImagePool } from "@/lib/listings/collateralImages";
 import { MAX_LANDING_IMAGES } from "@/lib/listings/collateralImageLimits";
 import type { Listing } from "@/lib/types";
@@ -26,12 +27,16 @@ export const proposalPhotoSelectionSchema = z.object({
 export type ProposalPhotoSelection = z.infer<typeof proposalPhotoSelectionSchema>;
 
 /** Preserve the report's saved images as choices alongside the current property library. */
-export function availableProposalPhotos(listing: Pick<Listing, "scraped_listing_json" | "uploaded_image_urls">, data: ProposalData): string[] {
+export function availableProposalPhotos(
+  listing: Pick<Listing, "scraped_listing_json" | "uploaded_image_urls">, data: ProposalData,
+  appraisal?: Pick<Listing, "scraped_listing_json" | "listing_image_meta">,
+): string[] {
   const plans = new Set(listing.scraped_listing_json?.propertyLookup?.media
     .filter(item => item.role === "floor_plan").map(item => item.url));
   const library = getListingImagePool(listing).filter(url => !plans.has(url));
+  const photo = appraisal && appraisalPhotoFilter(appraisal, listing.scraped_listing_json);
   return [...new Set([data.property.heroImageUrl, ...data.property.gallery, ...library])]
-    .filter(url => photoUrlSchema.safeParse(url).success);
+    .filter(url => photoUrlSchema.safeParse(url).success && (!photo || photo(url)));
 }
 
 /** Only the proposal draft changes; the property library and published versions stay untouched. */

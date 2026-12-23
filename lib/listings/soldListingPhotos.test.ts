@@ -59,12 +59,14 @@ it("uses the primary sales cache key and only 22A's gallery even if 22B sold mor
   expect(url.searchParams.get("cache_key")).toBe("eq." + key);
 });
 
-it("performs just one street search on a cold cache, filtering duplicates, plans and off-site images", async () => {
+it("performs just one street search on a cold cache, retaining labelled plans separately and filtering duplicates and off-site images", async () => {
   fetcher.mockResolvedValueOnce(Response.json({ searchResults: [nextDoor, {
     ...sale, images: [photo, photo + "?size=2", "https://i2.au.reastatic.net/floorplan.jpg",
       "https://i3.au.reastatic.net.other.example/image.jpg", "http://i2.au.reastatic.net/a.jpg", "bad"],
   }] }));
-  expect(await findSoldPhotos(subject)).toEqual(expected);
+  expect(await findSoldPhotos(subject)).toEqual([
+    ...expected, { ...expected[0], role: "floor_plan", url: "https://i2.au.reastatic.net/floorplan.jpg" },
+  ]);
   expect(fetcher).toHaveBeenCalledTimes(1);
   const [request, options] = fetcher.mock.calls[0];
   const url = new URL(String(request));

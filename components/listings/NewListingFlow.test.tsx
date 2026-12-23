@@ -463,3 +463,24 @@ it.each(["sales", "lease"] as const)("shows only the latest gallery up front and
   expect(await screen.findByRole("button", { name: /Select photo 1 from 3 Oct 2023/ })).toBeTruthy();
   expect(screen.getByAltText("Selected cover").getAttribute("src")).toBe(photo + "/0");
 });
+
+it.each(["sales", "lease"] as const)("allows correction of an automatically detected plan in %s without selecting it", async kind => {
+  const old = structuredClone(draft);
+  old.hero_image_url = null;
+  old.selected_image_urls = [];
+  old.scraped_listing_json!.propertyLookup = { source: "domain", matchedAt: "2026-12-22", media: [
+    { role: "photo", current: false, url: photo, date: "2026-07-08" },
+    { role: "floor_plan", current: false, url: "https://example.com/2.jpg", date: "2026-07-08", planCheck: "floor_plan" },
+    { role: "floor_plan", current: false, url: "https://example.com/3.jpg", date: "2025-01-02" },
+  ] };
+  request.mockResolvedValueOnce(reply({ candidates: [candidate] })).mockResolvedValueOnce(reply({ draft: old }));
+  render(<NewListingFlow appraisalKind={kind} includeAgents={false} initialQuery={candidate.address} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Find property" }));
+  fireEvent.click(await screen.findByText("Choose cover"));
+  fireEvent.click(screen.getByText("Floor plans (2)"));
+  fireEvent.click(screen.getByRole("button", { name: /Move to photos/ }));
+  expect(screen.getByText("Floor plans (1)")).toBeTruthy();
+  expect(screen.getByText("2 photos available")).toBeTruthy();
+  expect(screen.getByText(/0 of 25 selected/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Move to photos/ })).toBeNull();
+});
