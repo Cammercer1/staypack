@@ -363,7 +363,7 @@ it("keeps a URL import readable and its technical source collapsed", async () =>
   expect(screen.queryByText(/Imported from realestate/)).toBeNull();
 });
 
-it("opens a unique sales match and previews past photos without selecting them", async () => {
+it("opens a unique sales match with a historical cover ready", async () => {
   const old = structuredClone(draft);
   old.hero_image_url = null;
   old.selected_image_urls = [];
@@ -374,13 +374,12 @@ it("opens a unique sales match and previews past photos without selecting them",
   request.mockResolvedValueOnce(reply({ candidates: [neighbour, building, candidate] })).mockResolvedValueOnce(reply({ draft: old }));
   render(<NewListingFlow appraisalKind="sales" includeAgents={false} initialQuery={candidate.address} />);
   fireEvent.click(await screen.findByRole("button", { name: "Find property" }));
-  expect(await screen.findByText("1 photo available")).toBeTruthy();
-  expect(screen.getByAltText("Available photo").getAttribute("src")).toBe(photo);
-  expect(screen.getByText(/0 of 25 selected/)).toBeTruthy();
-  expect(JSON.parse(request.mock.calls[1][1].body).candidate).toEqual(candidate);
-  fireEvent.click(screen.getByText("Choose cover"));
-  fireEvent.click(screen.getByRole("button", { name: "Select latest photos" }));
+  expect(await screen.findByText("1 photo selected")).toBeTruthy();
   expect(screen.getByAltText("Selected cover").getAttribute("src")).toBe(photo);
+  expect(screen.getByText(/1 of 25 selected/)).toBeTruthy();
+  expect(JSON.parse(request.mock.calls[1][1].body).candidate).toEqual(candidate);
+  fireEvent.click(screen.getByText("Change photos"));
+  expect(screen.getByRole("button", { name: "Make photo 1 the cover" }).getAttribute("aria-pressed")).toBe("true");
 });
 it("offers a listing import for an empty profile without saving anything", async () => {
   const empty = structuredClone(draft);
@@ -413,7 +412,7 @@ it("waits for the historical gallery to open before downloading images for water
   request.mockResolvedValueOnce(reply({ candidates: [candidate] })).mockResolvedValueOnce(reply({ draft: old }));
   render(<NewListingFlow appraisalKind="sales" includeAgents={false} initialQuery={candidate.address} />);
   fireEvent.click(await screen.findByRole("button", { name: "Find property" }));
-  const openGallery = await screen.findByText("Choose cover");
+  const openGallery = await screen.findByText("Change photos");
   expect(request).toHaveBeenCalledTimes(2);
   fireEvent.click(openGallery);
   await waitFor(() => expect(request).toHaveBeenCalledTimes(5));
@@ -452,12 +451,13 @@ it.each(["sales", "lease"] as const)("shows only the latest gallery up front and
   request.mockResolvedValueOnce(reply({ candidates: [candidate] })).mockResolvedValueOnce(reply({ draft: old }));
   render(<NewListingFlow appraisalKind={kind} includeAgents={false} initialQuery={candidate.address} />);
   fireEvent.click(await screen.findByRole("button", { name: "Find property" }));
-  expect(await screen.findByText("16 images available")).toBeTruthy();
-  expect(screen.getByText("July 2026 sale · 1 older photo")).toBeTruthy();
-  expect(screen.getByAltText("Available photo").getAttribute("src")).toBe(photo + "/0");
-  fireEvent.click(screen.getByText("Choose cover"));
-  expect(screen.getAllByRole("button", { name: /^Select photo / })).toHaveLength(16);
-  fireEvent.click(screen.getByRole("button", { name: "Select latest photos" }));
+  expect(await screen.findByText("5 photos selected")).toBeTruthy();
+  expect(screen.getByText(/Cover · 28 July? 2026/)).toBeTruthy();
+  expect(screen.getByAltText("Selected cover").getAttribute("src")).toBe(photo + "/0");
+  fireEvent.click(screen.getByText("Change photos"));
+  expect(screen.getAllByRole("button", { name: /^Select photo / })).toHaveLength(11);
+  expect(screen.getAllByRole("button", { name: /^Deselect photo / })).toHaveLength(5);
+  fireEvent.click(screen.getByRole("button", { name: "Select all 16" }));
   expect(screen.getByText(/16 of 25 selected/)).toBeTruthy();
   fireEvent.click(screen.getByText("Older photos (1)"));
   expect(await screen.findByRole("button", { name: /Select photo 1 from 3 Oct 2023/ })).toBeTruthy();
@@ -474,25 +474,47 @@ it.each(["sales", "lease"] as const)("reviews historical photos once and sets a 
   ];
   old.scraped_listing_json!.propertyLookup = { source: "domain", matchedAt: "2026-12-22", media: [
     { url: photo, role: "photo", current: false, date: "2025-06-13", fromSale: true },
-    { url: photo + "?2", role: "photo", current: false, date: "2025-06-13", fromSale: true },
+    { url: photo + "/2", role: "photo", current: false, date: "2025-06-13", fromSale: true },
   ] };
   request.mockResolvedValueOnce(reply({ candidates: [candidate] })).mockResolvedValueOnce(reply({ draft: old }));
   render(<NewListingFlow appraisalKind={kind} includeAgents={false} initialQuery={candidate.address} />);
   fireEvent.click(await screen.findByRole("button", { name: "Find property" }));
-  const trigger = (await screen.findByText("Choose cover")).closest("summary")!;
+  const trigger = (await screen.findByText("Change photos")).closest("summary")!;
   expect(screen.getByText("Check the bedroom count.")).toBeTruthy();
   expect(screen.queryByText(/Historical photos are dated/)).toBeNull();
   fireEvent.click(trigger);
   expect(screen.getByRole("note").textContent).toMatch(/Sale photos from 13 June? 2025/);
   expect(screen.getByRole("note").classList.contains("du-alert-soft")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
   fireEvent.click(screen.getByRole("button", { name: "Make photo 2 the cover" }));
   expect(screen.getByText("1 of 25 selected")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Select latest photos" }));
+  fireEvent.click(screen.getByRole("button", { name: "Select all 2" }));
   expect(screen.getByText("2 of 25 selected")).toBeTruthy();
-  expect(screen.getByAltText("Selected cover").getAttribute("src")).toBe(photo + "?2");
+  expect(screen.getByAltText("Selected cover").getAttribute("src")).toBe(photo + "/2");
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(trigger.closest("details")?.open).toBe(false);
   expect(document.activeElement).toBe(trigger);
+});
+
+it.each(["sales", "lease"] as const)("replaces a failed %s cover only from the selected set", async kind => {
+  const old = structuredClone(draft);
+  old.hero_image_url = null;
+  old.selected_image_urls = [];
+  old.scraped_listing_json!.propertyLookup = { source: "domain", matchedAt: "2026-12-22", media: [
+    { role: "photo", current: false, date: "2025-01-02", url: photo + "/older" },
+    { role: "photo", current: false, date: "2026-09-01", url: photo },
+    { role: "floor_plan", current: false, date: "2026-09-01", url: photo + "/plan" },
+    { role: "photo", current: false, date: "2026-09-01", url: photo + "/2" },
+  ] };
+  request.mockResolvedValueOnce(reply({ candidates: [candidate] })).mockResolvedValueOnce(reply({ draft: old }));
+  render(<NewListingFlow appraisalKind={kind} includeAgents={false} initialQuery={candidate.address} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Find property" }));
+  fireEvent.error(await screen.findByAltText("Selected cover"));
+  expect(screen.getByAltText("Selected cover").getAttribute("src")).toBe(photo + "/2");
+  expect(screen.getByText("1 photo selected")).toBeTruthy();
+  fireEvent.error(screen.getByAltText("Selected cover"));
+  expect(screen.getByText("No photos selected")).toBeTruthy();
+  expect(screen.queryByAltText("Selected cover")).toBeNull();
 });
 
 it.each(["sales", "lease"] as const)("allows correction of an automatically detected plan in %s without selecting it", async kind => {
@@ -507,11 +529,11 @@ it.each(["sales", "lease"] as const)("allows correction of an automatically dete
   request.mockResolvedValueOnce(reply({ candidates: [candidate] })).mockResolvedValueOnce(reply({ draft: old }));
   render(<NewListingFlow appraisalKind={kind} includeAgents={false} initialQuery={candidate.address} />);
   fireEvent.click(await screen.findByRole("button", { name: "Find property" }));
-  fireEvent.click(await screen.findByText("Choose cover"));
+  fireEvent.click(await screen.findByText("Change photos"));
   fireEvent.click(screen.getByText("Floor plans (2)"));
   fireEvent.click(screen.getByRole("button", { name: /Move to photos/ }));
   expect(screen.getByText("Floor plans (1)")).toBeTruthy();
-  expect(screen.getByText("2 photos available")).toBeTruthy();
-  expect(screen.getByText(/0 of 25 selected/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Make photo 2 the cover" }).getAttribute("aria-pressed")).toBe("false");
+  expect(screen.getByText(/1 of 25 selected/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Move to photos/ })).toBeNull();
 });

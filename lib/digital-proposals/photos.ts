@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { appraisalPhotoFilter } from "@/lib/listings/appraisalPhotos";
+import { appraisalPhotoFilter, appraisalPhotoGallery } from "@/lib/listings/appraisalPhotos";
+import { normalizeReaImageUrl } from "@/lib/scraping/rea/normalizeReaImageUrl";
 import { getListingImagePool } from "@/lib/listings/collateralImages";
 import { MAX_LANDING_IMAGES } from "@/lib/listings/collateralImageLimits";
 import type { Listing } from "@/lib/types";
@@ -26,6 +27,19 @@ export const proposalPhotoSelectionSchema = z.object({
 });
 export type ProposalPhotoSelection = z.infer<typeof proposalPhotoSelectionSchema>;
 
+/** Private editor context only. Dates belong to individual campaigns and must
+ * not be inferred from when the address was looked up. */
+export function proposalPhotoHistory(listing: Pick<Listing, "scraped_listing_json" | "listing_image_meta">) {
+  const { latest, older } = appraisalPhotoGallery(listing);
+  const history: Record<string, { date?: string; older: boolean }> = {};
+  for (const group of [latest, older]) {
+    for (const item of group) {
+      if (!item.current) history[normalizeReaImageUrl(item.url)] = { date: item.date, older: group === older };
+    }
+  }
+  return history;
+}
+
 /** Preserve the report's saved images as choices alongside the current property library. */
 export function availableProposalPhotos(
   listing: Pick<Listing, "scraped_listing_json" | "uploaded_image_urls">, data: ProposalData,
@@ -35,7 +49,10 @@ export function availableProposalPhotos(
     .filter(item => item.role === "floor_plan").map(item => item.url));
   const library = getListingImagePool(listing).filter(url => !plans.has(url));
   const photo = appraisal && appraisalPhotoFilter(appraisal, listing.scraped_listing_json);
-  return [...new Set([data.property.heroImageUrl, ...data.property.gallery, ...library])]
+  const lookup = appraisal?.scraped_listing_json?.propertyLookup?.media
+    .filter(item => item.role === "photo").map(item => item.url) ?? [];
+  const options = [data.property.heroImageUrl, ...data.property.gallery, ...lookup, ...library];
+  return [...new Set(appraisal ? options.map(normalizeReaImageUrl) : options)]
     .filter(url => photoUrlSchema.safeParse(url).success && (!photo || photo(url)));
 }
 

@@ -1,5 +1,14 @@
 import type { LookupMedia } from "./propertyLookupTypes";
 
+export function photoDate(date?: string) {
+  const timestamp = date ? Date.parse(date) : NaN;
+  return Number.isFinite(timestamp)
+    ? new Date(timestamp).toLocaleDateString("en-AU", {
+        day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+      })
+    : "Date unknown";
+}
+
 /** Prefer a current listing, then the newest date. Tied or undated
  * drawings may be additional sheets, not older versions. */
 export function groupFloorPlans(media: LookupMedia[] = []) {

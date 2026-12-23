@@ -1,4 +1,5 @@
 import "server-only";
+import { withAppraisalDocumentPhotos } from "@/lib/listings/appraisalPhotos";
 import { createHash, randomBytes } from "node:crypto";
 import { calculatorPropertyReviewRequired } from "@/lib/str-calculator/propertyReviewRequired";
 import { z } from "zod";
@@ -13,7 +14,7 @@ import { resolveProposalBrand } from "./brand";
 import { applyAssignment, assignmentSchema, defaultAssignment } from "./assignment";
 import { EMPTY_FORECAST_GUIDANCE, needsProposalNextSteps, proposalPagesForData, validateProposalDraft, proposalDraftSchema } from "./template";
 import { attachmentSchema, proposalSnapshotSchema, type ProposalWorkspace, type ProposalShareLink } from "./workspace";
-import { availableProposalPhotos, withProposalPhotos, type ProposalPhotoSelection } from "./photos";
+import { availableProposalPhotos, proposalPhotoHistory, withProposalPhotos, type ProposalPhotoSelection } from "./photos";
 
 import { ProposalError } from "./errors";
 export { ProposalError } from "./errors";
@@ -46,7 +47,9 @@ export async function proposalContext(reportId: string, request?: Request) {
   const assignment = assigned.data ? assignmentSchema.parse(assigned.data) : defaultAssignment(context.agency, context.appraisal.kind);
   const kind = context.appraisal.kind;
   if (kind !== "str" && !context.appraisal.document_json) throw new ProposalError("Review the evidence and prepare this proposal before continuing.", 409);
-  const document = kind === "str" ? reportForProposal({ ...context, agencyAgents, editable: true }) : context.appraisal.document_json!;
+  const document = kind === "str" ? reportForProposal({ ...context, agencyAgents, editable: true })
+    : context.appraisal.inputs_json?.photosCleared ? context.appraisal.document_json!
+    : withAppraisalDocumentPhotos(context.appraisal.document_json!, context.workingListing);
   const recipient = context.appraisal.recipient_mode === "named" ? context.appraisal.recipient_name : null;
   const data = kind === "str" ? proposalFromReport(document, recipient) : proposalFromAppraisalReport(document, kind, recipient, assignment.defaults.templateId);
   const pdfReport = buildProposalPdfReport(document, data.recipient?.displayName);
@@ -122,6 +125,7 @@ export async function loadProposalWorkspace(context: Context): Promise<ProposalW
     currentAgentId: linked ?? currentProposalAgentId(context.availableAgents, context.user?.email),
     defaultAgentId: linked,
     sourceFingerprint: context.sourceFingerprint, assignment: context.assignment, data: context.data, availableAgents: context.availableAgents, availablePhotos: context.availablePhotos, needsEvidenceReview: context.needsEvidenceReview,
+    ...(context.appraisal.kind !== "str" && { photoHistory: proposalPhotoHistory(context.workingListing) }),
   };
 }
 async function selectedAttachments(context: Context, ids: string[]) {

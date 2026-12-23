@@ -9,12 +9,14 @@ export function ListingThumbnail({
   address,
   className,
   eager = false,
+  onUnavailable,
   emptyLabel = "No property photo",
 }: {
   src: string | null;
   address: string;
   className?: string;
   eager?: boolean;
+  onUnavailable?: (src: string) => void;
   emptyLabel?: string;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -35,7 +37,7 @@ export function ListingThumbnail({
           height={120}
           loading={eager ? "eager" : "lazy"}
           className="h-full w-full object-cover"
-          onError={() => setFailedSrc(src)}
+          onError={() => { setFailedSrc(src); onUnavailable?.(src); }}
         />
       ) : (
         <House className="size-7" aria-label={emptyLabel} />

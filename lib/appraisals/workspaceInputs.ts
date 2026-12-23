@@ -4,14 +4,31 @@ import { applyLeaseAppraisalCompSelection } from "@/lib/lease-appraisal/leaseApp
 import { applySalesAppraisalCompSelection, applySalesAppraisalAgentReviewConfirmation } from "@/lib/sales-appraisal/salesAppraisalData";
 import { validPriceBand } from "@/lib/listings/pricing";
 import type { Listing } from "@/lib/types";
-import type { AppraisalInputs, WorkspaceAppraisal } from "./workspaceTypes";
+import type { AppraisalInputs, AppraisalPhotoChoice, WorkspaceAppraisal } from "./workspaceTypes";
+import { appraisalPhotoGallery, withAppraisalPhotoDefaults } from "@/lib/listings/appraisalPhotos";
+import { ProposalError } from "@/lib/digital-proposals/errors";
 
 export function captureAppraisalInputs(listing: Listing): AppraisalInputs {
   return { version: 1, listing: structuredClone(listing) };
 }
+/** Only apply the agent's choices to the private copy. The server reloads and
+ * classifies the property before accepting any URLs from the browser. */
+export function initialAppraisalInputs(listing: Listing, photos?: AppraisalPhotoChoice): AppraisalInputs {
+  if (!photos) return captureAppraisalInputs(withAppraisalPhotoDefaults(listing));
+  const { latest, older, additional } = appraisalPhotoGallery(listing);
+  const available = new Set([...latest, ...older, ...additional].map(item => item.url));
+  if (photos.selected.some(url => !available.has(url)) || (photos.cover && !available.has(photos.cover))) {
+    throw new ProposalError("The available property photos changed. Reopen the property and review the photos.", 409);
+  }
+  const inputs = captureAppraisalInputs({ ...listing, hero_image_url: photos.cover, selected_image_urls: photos.selected });
+  if (!photos.selected.length && available.size) inputs.photosCleared = true;
+  return inputs;
+}
 /** A private working copy; IDs, tenancy and archive state always come from the real property. */
 export function appraisalListing(listing: Listing, appraisal: WorkspaceAppraisal): Listing {
-  const saved = appraisal.inputs_json?.listing ?? listing;
+  const source = appraisal.inputs_json?.listing ?? listing;
+  const saved = appraisal.kind !== "str" && !source.hero_image_url && !appraisal.inputs_json?.photosCleared
+    ? withAppraisalPhotoDefaults(source) : source;
   return { ...saved, id: listing.id, agency_id: listing.agency_id, status: listing.status, updated_at: appraisal.updated_at };
 }
 export const appraisalPropertySchema = z.object({

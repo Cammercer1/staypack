@@ -45,7 +45,11 @@ export function NewStrAppraisalFlow({ initialListing, initialRecipient = general
       }
       const result = await readPrivateResponse(await fetch(kind ? "/api/appraisals" : "/api/str/appraisals", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...(kind ? { kind: product } : {}), listing_id: listing.id, request_id: request.current.id, recipient: parsed.data }),
+        body: JSON.stringify({
+          ...(kind ? { kind: product } : {}),
+          ...(product !== "str" && { photos: { cover: listing.hero_image_url, selected: listing.selected_image_urls ?? [] } }),
+          listing_id: listing.id, request_id: request.current.id, recipient: parsed.data,
+        }),
       }));
       try { sessionStorage.removeItem(requestKey); } catch { /* No stored draft to clear. */ }
       if (product !== "str" && !editFirst && !appraisalInputError(listing) && listing.property_type) {

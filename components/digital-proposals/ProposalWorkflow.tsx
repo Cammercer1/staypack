@@ -3,7 +3,9 @@ import { useAppraisalRoutes } from "@/components/appraisals/AppraisalRoutes";
 import { AppraisalStepPanel, AppraisalStepTabs } from "@/components/appraisals/AppraisalStepTabs";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, Eye, LayoutList, Paperclip, Pencil, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, Eye, Images, LayoutList, Paperclip, Pencil, X } from "lucide-react";
+import { uploadProposalPhotos } from "./uploadProposalPhotos";
+import { photoDate } from "@/lib/listings/photoGroups";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { UnsavedListingGuard } from "@/components/listings/UnsavedListingGuard";
 import { applyAssignment, assignmentBrand } from "@/lib/digital-proposals/assignment";
@@ -46,8 +48,6 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
   const [customising, setCustomising] = useState(false);
   const [message, setMessage] = useState("");
   const [saveError, setSaveError] = useState("");
-  const photoReview = usePhotoWatermarks(loadedSourceKey === sourceKey
-    ? workspace?.availablePhotos ?? workspace?.data?.property.gallery ?? [] : []);
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
   const [photoPreviewRevision, setPhotoPreviewRevision] = useState(0);
   const [uploading, setUploading] = useState(false);
@@ -64,6 +64,13 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
   const loaded = useRef(false);
   const form = useForm<ProposalDraft>({ defaultValues: DEFAULT_PROPOSAL_DRAFT });
   const draft = useWatch({ control: form.control }) as ProposalDraft;
+  // A property can have dozens of historical photos. Only download the
+  // proposal selection here. The open picker checks its own visible sets.
+  const reviewedProperty = draft.propertyImages ?? workspace?.data?.property;
+  const photoReview = usePhotoWatermarks(loadedSourceKey !== sourceKey ? []
+    : workspace?.data?.appraisal && reviewedProperty
+      ? photoPickerOpen ? [] : [reviewedProperty.heroImageUrl, ...reviewedProperty.gallery]
+      : workspace?.availablePhotos ?? workspace?.data?.property.gallery ?? []);
   const { reset, getValues } = form;
   const saver = useMemo(() => createProposalDraftSaver({
     readDraft: getValues,
@@ -192,6 +199,28 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
   }
   useImperativeHandle(ref, () => ({ savePendingEdits: async () => (await save()) !== null }));
   const updateWorkspace = (change: Partial<ProposalWorkspace>) => setWorkspace(current => current && ({ ...current, ...change }));
+  async function uploadPhotos(files: File[]) {
+    if (!workspace?.data?.appraisal) throw new Error("Reopen this proposal before uploading photos.");
+    setUploading(true);
+    try {
+      const result = await uploadProposalPhotos(reportId, files);
+      if (!result.urls.length) return result;
+      // The library is part of the server's publication fingerprint. Refresh
+      // it without resetting pending form edits or accepting a different draft.
+      const fresh = await proposalFetch<ProposalWorkspace>(`${paths.api}/proposal`).catch(() => null);
+      if (!fresh || result.urls.some(url => !fresh.availablePhotos?.includes(url))) {
+        throw new Error("Photos uploaded. Reload to see them in the property library.");
+      }
+      if (fresh.revision !== workspace.revision || fresh.needsEvidenceReview !== workspace.needsEvidenceReview ||
+          JSON.stringify(fresh.data) !== JSON.stringify(workspace.data) ||
+          JSON.stringify(fresh.assignment) !== JSON.stringify(workspace.assignment) ||
+          JSON.stringify(fresh.availableAgents) !== JSON.stringify(workspace.availableAgents)) {
+        throw new Error("Photos uploaded, but the proposal changed. Reload before using them.");
+      }
+      updateWorkspace({ availablePhotos: fresh.availablePhotos, sourceFingerprint: fresh.sourceFingerprint });
+      return result;
+    } finally { setUploading(false); }
+  }
   // A customer edit changes the publication fingerprint. Do not expose sharing
   // controls for the previous customer while the new workspace is loading.
   if (!workspace?.assignment || !workspace.data || !loaded.current || loadedSourceKey !== sourceKey) return <div role="status" className="p-6">{loadError?.key === sourceKey ? loadError.message : "Loading your proposal…"}</div>;
@@ -202,6 +231,8 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
   const missingAgent = previewData.agents.length !== agentIds.length;
   const photoSelection = { frames: draft.propertyImages?.frames, heroImageUrl: previewData.property.heroImageUrl, gallery: [...new Set([...previewData.property.gallery, previewData.property.heroImageUrl].filter(Boolean))] };
   const flagged = photoSelection.gallery.filter(url => photoReview.marks.has(url) && !photoSelection.frames?.some(frame => frame.imageUrl === url));
+  const coverHistory = workspace.photoHistory?.[photoSelection.heroImageUrl];
+  const pastPhotos = photoSelection.gallery.some(url => workspace.photoHistory?.[url]);
   const pages = proposalPagesForData(draft.pages, previewData);
   const forecastOmitted = draft.pages.some(page => page.enabled && page.kind === "forecast" && !pages.includes(page));
   const missingYieldValue = !previewData.appraisal && draft.templateId === "editorial-base" && (previewData.property.estimatedValue ?? 0) <= 0;
@@ -240,6 +271,10 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-xl font-semibold">{stage === "proposal" ? "Check your proposal" : "Get link or PDF"}</h2>
       {stage === "proposal" && <div className="flex flex-wrap gap-2">
+        {combinedPreview && previewData.appraisal && <button type="button" disabled={busy || sharing || disabled || savingDraft}
+          className="du-btn du-btn-sm min-h-11" onClick={editPhotos}>
+          <Images size={16} aria-hidden="true" />{photoSelection.heroImageUrl ? "Photos" : "Add photos"}
+        </button>}
         {!reviewAndShare && <button type="button" className="du-btn du-btn-sm du-btn-primary h-auto min-h-12 w-full whitespace-normal py-3 sm:w-auto" disabled={busy || savingDraft || disabled} onClick={onContinue}>Continue to get link or PDF<ArrowRight size={16} className="shrink-0" aria-hidden="true" /></button>}
         <button type="button" disabled={busy || sharing || disabled || savingDraft} className="du-btn du-btn-sm min-h-11" onClick={() => { setShareTab("share"); setSection(section === "preview" ? "content" : "preview"); }}>{combinedPreview ? <Pencil size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}{reviewAndShare ? (combinedPreview ? "Edit proposal" : "Review & share") : section === "preview" ? "Close preview" : "Preview proposal"}</button>
       </div>}
@@ -252,8 +287,18 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
       <button type="button" className="du-btn du-btn-sm min-h-11 flex-auto px-2" disabled={sharingDisabled} onClick={() => jumpToSharing("share")}><span>Share <span className="max-[360px]:sr-only">proposal</span></span><ArrowDown size={15} aria-hidden="true" /></button>
       <button type="button" className="du-btn du-btn-sm min-h-11 flex-auto px-2" disabled={sharingDisabled} onClick={() => jumpToSharing("documents")}>Links &amp; documents<ArrowDown size={15} aria-hidden="true" /></button>
     </div>}
-    {photoPickerOpen && <ProposalPhotoPicker open review={photoReview} onOpenChange={setPhotoPickerOpen} availablePhotos={workspace.availablePhotos ?? photoSelection.gallery} value={photoSelection} onSave={savePhotos} error={saveError} coverPageIncluded={draft.pages.some(page => page.kind === "hero" && page.enabled)} disabled={busy || sharing || disabled} />}
-    {flagged.length > 0 && <div className="du-alert du-alert-warning du-alert-soft flex flex-wrap items-center gap-3">
+    {combinedPreview && !showingDocuments && previewData.appraisal && (pastPhotos || !photoSelection.heroImageUrl) && (
+      <p className="text-sm text-base-content/80">
+        {!photoSelection.heroImageUrl ? "No cover selected. Add photos to personalise the proposal."
+          : (coverHistory?.date ? "Cover from " + photoDate(coverHistory.date) + ". " : "") + "Check historical photos before sharing."}
+      </p>
+    )}
+    {photoPickerOpen && <ProposalPhotoPicker open review={photoReview} onOpenChange={setPhotoPickerOpen}
+      availablePhotos={workspace.availablePhotos ?? photoSelection.gallery} photoHistory={workspace.photoHistory}
+      value={photoSelection} onSave={savePhotos} onUpload={previewData.appraisal ? uploadPhotos : undefined}
+      error={saveError} coverPageIncluded={draft.pages.some(page => page.kind === "hero" && page.enabled)}
+      disabled={busy || sharing || savingDraft || disabled} />}
+    {flagged.length > 0 && <div className="du-alert du-alert-warning flex flex-wrap items-center gap-3">
       <p className="min-w-40 flex-1">Possible watermark on {flagged.length} selected {flagged.length === 1 ? "photo" : "photos"}. Check the images before sharing.</p>
       <button type="button" className="du-btn du-btn-sm min-h-11" disabled={busy || sharing || disabled} onClick={editPhotos}>Review photos</button>
     </div>}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ProposalPhotoPicker, type ProposalPhotoPickerProps } from "./ProposalPhotoPicker";
 
 const photos = ["https://example.com/front.jpg", "https://example.com/living.jpg", "https://example.com/bed.jpg"];
@@ -11,7 +11,50 @@ function renderPicker(overrides: Partial<ProposalPhotoPickerProps> = {}) {
 }
 const checkbox = (index: number) => screen.getByRole("checkbox", { name: `Select photo ${index}` }) as HTMLInputElement;
 const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
-afterEach(cleanup);
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it("defers watermark requests for historical campaigns until they are opened", async () => {
+  const older = "https://example.com/previous-sale.jpg";
+  renderPicker({ availablePhotos: [...photos, older], photoHistory: { [older]: { older: true } },
+    onUpload: vi.fn() });
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+  expect(JSON.stringify(vi.mocked(fetch).mock.calls)).not.toContain("previous-sale");
+  fireEvent.click(button("Show older photos (1)"));
+  await waitFor(() => expect(JSON.stringify(vi.mocked(fetch).mock.calls)).toContain("previous-sale"));
+});
+
+it("uses the first upload as the cover when no images exist and keeps failed uploads retryable", async () => {
+  const onUpload = vi.fn().mockResolvedValueOnce({ urls: [], error: "Try a smaller photo." }).mockResolvedValueOnce({ urls: photos });
+  const { props } = renderPicker({ availablePhotos: [], value: { heroImageUrl: "", gallery: [] }, onUpload });
+  const input = screen.getByLabelText("Choose photos to upload");
+  const add = () => fireEvent.change(input, { target: { files: [new File(["image"], "new.jpg")] } });
+  add();
+  expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Try a smaller photo.");
+  add();
+  await screen.findByRole("button", { name: "Photo 1 is the cover photo" });
+  expect(props.onSave).not.toHaveBeenCalled();
+  fireEvent.click(button("Save photos"));
+  await waitFor(() => expect(props.onSave).toHaveBeenCalledWith({ heroImageUrl: photos[0], gallery: photos }));
+});
+
+it("keeps the existing cover during uploads and separates older library images", async () => {
+  const uploaded = "https://example.com/new.jpg";
+  const { props } = renderPicker({ photoHistory: { [photos[2]]: { date: "2021-01-01", older: true } },
+    onUpload: async () => ({ urls: [uploaded] }) });
+  expect(screen.queryByRole("button", { name: "Make photo 3 the cover" })).toBeNull();
+  fireEvent.click(button("Show older photos (1)"));
+  expect(button("Make photo 3 the cover")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Choose photos to upload"), { target: { files: [new File(["image"], "new.jpg")] } });
+  await screen.findByRole("button", { name: "Photo 2 is the cover photo" });
+  fireEvent.click(button("Save photos"));
+  await waitFor(() => expect(props.onSave).toHaveBeenCalledWith({ heroImageUrl: photos[0], gallery: [...value.gallery, uploaded] }));
+});
 
 it("keeps the cover included and saves local choices only after explicit Save", async () => {
   const { props } = renderPicker();

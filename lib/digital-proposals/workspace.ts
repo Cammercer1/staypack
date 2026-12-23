@@ -27,6 +27,7 @@ export type ProposalWorkspace = {
   /** Explicit membership preference only. Never infer a default from a shared inbox. */
   defaultAgentId?: string;
   availablePhotos?: string[];
+  photoHistory?: Record<string, { date?: string; older: boolean }>;
   needsEvidenceReview?: boolean;
 };
 export const shareTokenSchema = z.string().regex(/^[a-f0-9]{64}$/);
