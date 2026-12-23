@@ -1,3 +1,4 @@
+import { suburbInsights } from "@/lib/appraisals/suburbInsights";
 import { resolveSalesAppraisalCopyDisclaimers } from "./salesAppraisalDisclaimer";
 import { marketForCountry } from "@/lib/property-market";
 import { preserveDocumentLink } from "@/lib/documents/documentLink";
@@ -91,6 +92,7 @@ export function buildSalesAppraisalReport({
   return {
     ...preserveDocumentLink(report.final_report_json ?? { assets: { qr_code_url: report.qr_code_url ?? "" } }),
     market: marketForCountry(listing.country),
+    suburb_insights: suburbInsights(parsed),
     version: "sales_appraisal_v1",
     template_id: templateId,
     generated_at: new Date().toISOString(),

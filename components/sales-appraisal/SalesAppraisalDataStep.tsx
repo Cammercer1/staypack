@@ -11,6 +11,8 @@ import { UsComparableDetails, UsComparableSearchSummary } from "@/components/app
 import { avmPriceSuggestion, validPriceBand } from "@/lib/listings/pricing";
 import { formatEvidenceDate as formatSoldDate } from "@/lib/appraisals/formatEvidenceDate";
 
+import { SuburbSnapshot } from "@/components/appraisals/SuburbSnapshot";
+import { suburbInsights } from "@/lib/appraisals/suburbInsights";
 import { resolveAppraisalInput, appraisalInputError, hasStaleAppraisal } from "@/lib/appraisals/resolveAppraisalInput";
 
 import { useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
@@ -475,6 +477,7 @@ export function SalesAppraisalDataStep({
               <p className="leading-relaxed text-base-content/65">Refreshing comparables keeps your saved figures.</p>
               <p className="leading-relaxed text-base-content/65">{priceEdited.current ? "The sale price guide uses your entered figures." : appraisalGuideCopy("sales", listing, parsed).description} {appraisalEndpoint ? "Changing comparable sales keeps your figures." : "Selecting comparables changes the evidence included, not your guide."}</p>
               {estimate && <p className="rounded-xl bg-base-200/60 px-3 py-2.5 text-xs leading-relaxed text-base-content/65">Starting estimate {estimate.display}{estimate.date ? ` · ${formatSoldDate(estimate.date)}` : ""}{estimate.confidence ? ` · ${estimate.confidence} confidence` : ""}</p>}
+              <SuburbSnapshot view="editor" kind="sales" insights={suburbInsights(parsed)} />
               {hasPriceOverride && <button type="button" className="du-btn du-btn-sm min-h-11 h-auto w-full py-2 text-wrap sm:w-auto" disabled={loading || refreshingComps} onClick={resetPrice}>Use latest suggested appraisal</button>}
             </div>
 

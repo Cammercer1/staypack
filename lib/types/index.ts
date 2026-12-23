@@ -153,7 +153,7 @@ export type ParsedListing = {
   rentalComps?: (import("@/lib/rental/types").RentalComp & {
     provider?: "rea" | "domain_avm" | "zillow";
   })[];
-  /** PropRadar suburb medians / demographics for lease appraisal. */
+  /** Legacy suburb snapshot retained for saved lease appraisals. */
   ltrSuburbMarket?: LtrSuburbMarketJson;
   /** Async rental comp enrichment status for lease appraisal UI polling. */
   leaseAppraisalEnrichment?: LeaseAppraisalEnrichmentStatus;
@@ -675,6 +675,7 @@ export type FinalReportJson = import("@/lib/documents/documentLink").DocumentLin
     pdf_url: string;
   };
   str_enrichment?: StrEnrichmentJson | null;
+  suburb_insights?: import("@/lib/appraisals/suburbInsights").SuburbInsights;
   ltr_enrichment?: LtrEnrichmentJson | null;
   sales_enrichment?: SalesEnrichmentJson | null;
 };

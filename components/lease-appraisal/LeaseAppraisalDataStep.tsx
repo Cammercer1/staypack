@@ -11,6 +11,8 @@ import { UsComparableDetails, UsComparableSearchSummary } from "@/components/app
 import { avmPriceSuggestion, validPriceBand } from "@/lib/listings/pricing";
 import { appraisalGuideCopy, rentalGuideComparison } from "@/lib/copy/appraisalGuideCopy";
 
+import { SuburbSnapshot } from "@/components/appraisals/SuburbSnapshot";
+import { suburbInsights } from "@/lib/appraisals/suburbInsights";
 import { resolveAppraisalInput, appraisalInputError, hasStaleAppraisal } from "@/lib/appraisals/resolveAppraisalInput";
 
 import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
@@ -515,6 +517,7 @@ export function LeaseAppraisalDataStep({
               <h3 className="text-lg font-semibold">{hasPriceOverride || priceChanged ? "Your" : "StayPack"} {rentPeriod.toLowerCase()} rent</h3>
               <p className="leading-relaxed text-base-content/70">{priceChanged ? "The rental guide uses your entered figures." : guideCopy.description} {appraisalEndpoint ? "Changing rentals keeps your figures." : "Selecting comparables changes the evidence included, not your guide."}</p>
               {estimate && <p className="rounded-xl bg-base-200/60 px-3 py-2.5 text-xs leading-relaxed text-base-content/75">
+              <SuburbSnapshot view="editor" kind="lease" insights={suburbInsights(parsed)} />
                 Starting estimate {estimate.display}{estimateDate && <time dateTime={estimate.date}> · {estimateDate}</time>}{estimate.confidence && " · " + estimate.confidence + " confidence"}
                 {advisory && !estimateError && <span className="block font-medium">Check against recent local rentals before relying on this estimate.</span>}
               </p>}

@@ -1,3 +1,4 @@
+import { SuburbSnapshot } from "@/components/appraisals/SuburbSnapshot";
 import { getReportBrandColours } from "@/lib/reports/brandColours";
 import { ClassicPageHeader } from "@/lib/reports/templates/classic/ClassicPageHeader";
 import { ClassicAgentFooter } from "@/lib/reports/templates/classic/ClassicAgentFooter";
@@ -63,6 +64,7 @@ export function HavenSalesAppraisalPageTwo({ report }: Props) {
         </div>
 
         <div className="mt-auto shrink-0 space-y-4 pt-4">
+          <SuburbSnapshot view="print" kind="sales" insights={report.suburb_insights} />
           <ClassicAgentFooter report={report} compact />
         </div>
       </div>

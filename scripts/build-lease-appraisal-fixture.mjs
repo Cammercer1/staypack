@@ -1,5 +1,5 @@
 /**
- * Build lease appraisal fixture: REA property scrape + PropRadar suburb + AI copy.
+ * Build lease appraisal fixture: REA property scrape + Domain estimates + AI copy.
  *
  * Usage:
  *   npx tsx scripts/build-lease-appraisal-fixture.mjs \
@@ -107,7 +107,6 @@ async function main() {
   const { enrichListingRentalAppraisal } = await import(
     "../lib/rental/enrichListingRentalAppraisal.ts"
   );
-  const { enrichLtrSuburbMarket } = await import("../lib/propradar/enrichLtrSuburbMarket.ts");
   const { formatWeeklyRentRange } = await import("../lib/rental/computeRentBand.ts");
 
   let parsed = (await extractListingFromUrl(url)).listing;
@@ -168,9 +167,6 @@ async function main() {
       ...(rentSearchUrl ? { searchUrl: rentSearchUrl } : {}),
     });
   }
-
-  const suburbResult = await enrichLtrSuburbMarket(parsed);
-  parsed = suburbResult.listing;
 
   const now = new Date().toISOString();
   const listing = {

@@ -6,8 +6,8 @@ This pipeline powers **investor-facing lease appraisals** (“what can I lease t
 
 1. **Property details** — REA listing URL via RapidAPI `/details/byurl`, with Apify and Bright Data fallbacks (`tryReaImport` in `extractListingFromUrl`).
 2. **Rent band + comps** — REA rent SERP via RapidAPI `/search/byurl`, with Apify fallback (`enrichListingRentalAppraisal`).
-3. **Suburb context** — PropRadar `GET /v1/suburbs/{state}/{suburb}?postcode=` (`enrichLtrSuburbMarket`): vacancy, population, renters %, gross yield for house vs unit segment.
-3. **Report PDF** — `buildLeaseAppraisalReport` → `haven-properties-lease-appraisal` template (Landmark-inspired layout under `lib/reports/templates/haven-properties/`). Managed delivery: `generateHeadlessLeaseAppraisal`.
+3. **Suburb context** — Australian sales and rental appraisals reuse the matched Domain profile’s median sold price, median advertised weekly rent and days on market where available. These optional figures are display context only. The rent floor uses bedroom-matched rental adverts. No separate suburb request is made.
+4. **Report PDF** — `buildLeaseAppraisalReport` → `haven-properties-lease-appraisal` template (Landmark-inspired layout under `lib/reports/templates/haven-properties/`). Managed delivery: `generateHeadlessLeaseAppraisal`.
 
 Collateral `rental_brochure` templates are unchanged.
 
@@ -40,9 +40,6 @@ APIFY_API_KEY=
 APIFY_REA_ACTOR_ID=qBUaDtdr6kYSBZE8J
 APIFY_REA_MAX_LISTINGS=50
 APIFY_REA_TIMEOUT_MS=120000
-
-# PropRadar suburb medians / vacancy / yield (lease appraisal suburb context)
-PROP_RADAR_API_KEY=
 ```
 
 ## API
@@ -124,9 +121,7 @@ Example (3 bed house, Randwick):
 | `lib/rental/buildReaRentSearchUrl.ts` | SERP URL builder |
 | `lib/rental/parseReaRentDiscover.ts` | Record → comp |
 | `lib/rental/computeRentBand.ts` | Median / band / format |
-| `lib/rental/enrichListingRentalAppraisal.ts` | REA discover + PropRadar suburb orchestrator |
-| `lib/propradar/client.ts` | Suburb statistics API |
-| `lib/propradar/enrichLtrSuburbMarket.ts` | Attach `ltrSuburbMarket` to parsed listing |
+| `lib/rental/enrichListingRentalAppraisal.ts` | REA discovery and Domain profile enrichment |
 | `lib/lease-appraisal/buildLeaseAppraisalReport.ts` | `FinalReportJson` + `ltr_enrichment` |
 | `lib/reports/templates/haven-properties/HavenPropertiesLeaseAppraisalTemplate.tsx` | 2-page investor PDF layout |
 | `lib/delivery/lease/generateHeadlessLeaseAppraisal.ts` | Managed delivery PDF |

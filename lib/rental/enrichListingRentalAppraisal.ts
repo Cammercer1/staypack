@@ -31,7 +31,6 @@ import {
   type RentBandTier,
 } from "@/lib/rental/computeRentBand";
 import { detectPremiumRentSubject } from "@/lib/rental/detectPremiumRentSubject";
-import { enrichLtrSuburbMarket } from "@/lib/propradar/enrichLtrSuburbMarket";
 import { parseListingPremiumSignals } from "@/lib/rental/parseListingPremiumSignals";
 import { parseApifyReaListings } from "@/lib/rental/parseApifyReaListings";
 import {
@@ -303,10 +302,15 @@ export async function enrichListingRentalAppraisal(
   options?: EnrichRentalAppraisalOptions,
 ): Promise<ParsedListing> {
   if (marketForCountry(listing.country).country === "US") return (await import("@/lib/us-property/enrich")).enrichUsAppraisal(listing, "lease");
-  const warnings = [...listing.warnings];
+  const warnings = listing.warnings.filter(
+    warning => !warning.startsWith("PropRadar suburb stats skipped") &&
+      !warning.startsWith("Suburb context from PropRadar ("),
+  );
   const premiumSignals = parseListingPremiumSignals(listing);
   let listingWithSignals: ParsedListing = {
     ...listing,
+    // A fresh appraisal must not inherit a retired provider’s suburb snapshot.
+    ltrSuburbMarket: undefined,
     landAreaSqm: premiumSignals.landAreaSqm ?? listing.landAreaSqm,
   };
 
@@ -314,14 +318,14 @@ export async function enrichListingRentalAppraisal(
     warnings.push(
       "Rental appraisal skipped: no REA comparable-search provider is configured.",
     );
-    return finishRentalAppraisalEnrichment({ ...listingWithSignals, warnings });
+    return { ...listingWithSignals, warnings };
   }
 
   if (!hasMinimumFields(listingWithSignals)) {
     warnings.push(
       "Rental appraisal skipped: suburb, state, postcode, and bedrooms are required.",
     );
-    return finishRentalAppraisalEnrichment({ ...listingWithSignals, warnings });
+    return { ...listingWithSignals, warnings };
   }
 
   try {
@@ -329,16 +333,14 @@ export async function enrichListingRentalAppraisal(
     const domainListingPromise = domainResultPromise.then(
       (result) => result.listing,
     );
-    const suburbResultPromise = enrichLtrSuburbMarket(listingWithSignals);
     const discoveryPromise = discoverRentalComps(
       listingWithSignals,
       premiumSignals,
       options,
       domainListingPromise,
     );
-    const [domainResult, suburbResult, discoveryResult] = await Promise.all([
+    const [domainResult, discoveryResult] = await Promise.all([
       domainResultPromise,
-      suburbResultPromise,
       discoveryPromise,
     ]);
     listingWithSignals = domainResult.listing;
@@ -354,13 +356,8 @@ export async function enrichListingRentalAppraisal(
       );
     }
 
-    const withSuburb: ParsedListing = {
-      ...suburbResult.listing,
-      domainAvm: listingWithSignals.domainAvm,
-    };
-
-    const subjectPropertyType = resolveRentSubjectPropertyType(withSuburb);
-    const trustedDomainRent = appraisalAnchor(withSuburb, "lease");
+    const subjectPropertyType = resolveRentSubjectPropertyType(listingWithSignals);
+    const trustedDomainRent = appraisalAnchor(listingWithSignals, "lease");
 
     const {
       comps: discoveredComps,
@@ -371,30 +368,30 @@ export async function enrichListingRentalAppraisal(
     } = discoveryResult;
 
     const comps = capComparablePool(
-      orderRentalCompsForListing(discoveredComps, withSuburb),
+      orderRentalCompsForListing(discoveredComps, listingWithSignals),
     );
 
     if (!discovery.targetMet) {
       pushUniqueWarning(
         warnings,
-        `Rental appraisal candidate pool below target (${discovery.poolCount}/${discovery.targetCount} total, ${discovery.sameSuburbCount}/${discovery.targetSameSuburbCount} in ${withSuburb.suburb}).`,
+        `Rental appraisal candidate pool below target (${discovery.poolCount}/${discovery.targetCount} total, ${discovery.sameSuburbCount}/${discovery.targetSameSuburbCount} in ${listingWithSignals.suburb}).`,
       );
     }
 
     if (comps.length < MIN_RENT_COMPS_FOR_BAND) {
       const selectedCompListingIds = fillLeaseAppraisalCompSelection({
-        ...withSuburb,
+        ...listingWithSignals,
         rentalComps: comps,
       });
       pushUniqueWarning(
         warnings,
         `Rental appraisal: only ${comps.length} rent listings returned from REA (need at least ${MIN_RENT_COMPS_FOR_BAND}).`,
       );
-      return finishRentalAppraisalEnrichment({
-        ...withSuburb,
+      return {
+        ...listingWithSignals,
         rentalComps: comps,
         rentalAppraisal: {
-          ...withSuburb.rentalAppraisal,
+          ...listingWithSignals.rentalAppraisal,
           compCount: comps.length,
           featuredCompCount: selectedCompListingIds.length,
           searchUrl,
@@ -402,7 +399,7 @@ export async function enrichListingRentalAppraisal(
           selectedCompListingIds,
         },
         warnings,
-      });
+      };
     }
 
     const tierSetting = options?.rentAppraisalConfig?.tier ?? "auto";
@@ -416,18 +413,18 @@ export async function enrichListingRentalAppraisal(
     const premiumResult = detectPremiumRentSubject({
       tier: tierOverride,
       tierSetting,
-      subjectBedrooms: withSuburb.bedrooms ?? undefined,
-      subjectBathrooms: withSuburb.bathrooms ?? undefined,
+      subjectBedrooms: listingWithSignals.bedrooms ?? undefined,
+      subjectBathrooms: listingWithSignals.bathrooms ?? undefined,
       subjectPropertyType,
       signals: premiumSignals,
     });
 
     const rentBandOptions = {
       subjectPropertyType,
-      preferSuburb: withSuburb.suburb,
-      subjectBedrooms: withSuburb.bedrooms ?? undefined,
-      subjectBathrooms: withSuburb.bathrooms ?? undefined,
-      subjectCarSpaces: withSuburb.carSpaces ?? undefined,
+      preferSuburb: listingWithSignals.suburb,
+      subjectBedrooms: listingWithSignals.bedrooms ?? undefined,
+      subjectBathrooms: listingWithSignals.bathrooms ?? undefined,
+      subjectCarSpaces: listingWithSignals.carSpaces ?? undefined,
       targetWeeklyRent: trustedDomainRent?.value,
       tier: tierOverride,
       tierSetting,
@@ -438,7 +435,7 @@ export async function enrichListingRentalAppraisal(
 
     const estimationComps = filterRentalCompsAroundDomainAvm(
       filterRentalCompsForSubjectType(comps, subjectPropertyType),
-      trustedDomainRent ? withSuburb.domainAvm : undefined,
+      trustedDomainRent ? listingWithSignals.domainAvm : undefined,
     );
 
     let band = computeRentBandFromComps(estimationComps, rentBandOptions);
@@ -446,14 +443,14 @@ export async function enrichListingRentalAppraisal(
     if (!band) {
       warnings.push("Rental appraisal: could not compute a rent band from REA listings.");
       const selectedCompListingIds = fillLeaseAppraisalCompSelection({
-        ...withSuburb,
+        ...listingWithSignals,
         rentalComps: comps,
       });
-      return finishRentalAppraisalEnrichment({
-        ...withSuburb,
+      return {
+        ...listingWithSignals,
         rentalComps: comps,
         rentalAppraisal: {
-          ...withSuburb.rentalAppraisal,
+          ...listingWithSignals.rentalAppraisal,
           compCount: comps.length,
           featuredCompCount: selectedCompListingIds.length,
           searchUrl,
@@ -461,10 +458,10 @@ export async function enrichListingRentalAppraisal(
           selectedCompListingIds,
         },
         warnings,
-      });
+      };
     }
 
-    const bedrooms = withSuburb.bedrooms!;
+    const bedrooms = listingWithSignals.bedrooms!;
     const reaBedMedian = computeReaBedroomRentMedian(estimationComps, bedrooms);
     const reaBedP75 = computeReaBedroomRentPercentile(
       estimationComps,
@@ -474,8 +471,6 @@ export async function enrichListingRentalAppraisal(
     const rentFloor = resolveSuburbRentFloor({
       reaBedMedian,
       reaBedP75,
-      suburbMarket: withSuburb.ltrSuburbMarket,
-      bedrooms,
       premium: premiumResult.premium,
     });
 
@@ -499,10 +494,9 @@ export async function enrichListingRentalAppraisal(
           selectedCompListingIds: null,
         }
       : await positionLeaseAppraisal({
-          subject: subjectFromParsedListing(withSuburb, premiumResult.premium),
+          subject: subjectFromParsedListing(listingWithSignals, premiumResult.premium),
           band,
           comps: estimationComps,
-          suburbMarket: withSuburb.ltrSuburbMarket,
           previous: listing.rentalAppraisal,
         });
 
@@ -520,10 +514,10 @@ export async function enrichListingRentalAppraisal(
       }
     }
 
-    const domainRent = withSuburb.domainAvm?.rentalEstimate;
+    const domainRent = listingWithSignals.domainAvm?.rentalEstimate;
     if (domainRent) {
       if (trustedDomainRent) {
-        band = anchorRentBandToDomainAvm(band, withSuburb.domainAvm);
+        band = anchorRentBandToDomainAvm(band, listingWithSignals.domainAvm);
         pushUniqueWarning(
           warnings,
           `Rental appraisal anchored to the exact-address Domain estimate (${domainRent.confidence} confidence, $${domainRent.weeklyRent}/wk).`,
@@ -537,7 +531,7 @@ export async function enrichListingRentalAppraisal(
     }
 
     const compSelectionBase = {
-      ...withSuburb,
+      ...listingWithSignals,
       rentalComps: comps,
     };
     // The displayed evidence should favour nearby, matching properties rather
@@ -590,10 +584,10 @@ export async function enrichListingRentalAppraisal(
       `Rental appraisal from ${trustedDomainRent ? "Domain AVM evidence plus " : ""}${provider === "rapidapi" ? "RapidAPI" : "Apify"} REA rent comps (n=${band.compCount}, median $${band.weeklyMidpoint}/wk).`,
     );
 
-    const enriched = await finishRentalAppraisalEnrichment({
-      ...withSuburb,
-      purpose: withSuburb.purpose ?? "lease",
-      displayPrice: withSuburb.displayPrice ?? displayPrice,
+    return {
+      ...listingWithSignals,
+      purpose: listingWithSignals.purpose ?? "lease",
+      displayPrice: listingWithSignals.displayPrice ?? displayPrice,
       rentalAppraisal: {
         weeklyMin: band.weeklyMin,
         weeklyMax: band.weeklyMax,
@@ -618,22 +612,11 @@ export async function enrichListingRentalAppraisal(
       },
       rentalComps: comps,
       warnings,
-    });
-    return enriched;
+    };
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Rental appraisal failed.";
     warnings.push(`Rental appraisal failed: ${message}`);
-    return finishRentalAppraisalEnrichment({ ...listingWithSignals, warnings });
+    return { ...listingWithSignals, warnings };
   }
-}
-
-async function finishRentalAppraisalEnrichment(
-  listing: ParsedListing,
-): Promise<ParsedListing> {
-  if (listing.ltrSuburbMarket) {
-    return listing;
-  }
-  const { listing: withSuburb } = await enrichLtrSuburbMarket(listing);
-  return withSuburb;
 }

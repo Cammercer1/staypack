@@ -1,3 +1,4 @@
+import { SuburbSnapshot } from "@/components/appraisals/SuburbSnapshot";
 import { getReportBrandColours } from "@/lib/reports/brandColours";
 import { ClassicPageHeader } from "@/lib/reports/templates/classic/ClassicPageHeader";
 import { ClassicAgentFooter } from "@/lib/reports/templates/classic/ClassicAgentFooter";
@@ -65,7 +66,9 @@ export function HavenLeaseAppraisalPageTwo({ report }: Props) {
         </div>
 
         <div className="mt-auto shrink-0 space-y-4 pt-4">
-          {suburbMarket ? (
+          {report.suburb_insights ? (
+            <SuburbSnapshot view="print" kind="lease" insights={report.suburb_insights} />
+          ) : suburbMarket ? (
             <section className="pt-4">
               <HavenLeaseAppraisalSuburbMarket
                 market={suburbMarket}

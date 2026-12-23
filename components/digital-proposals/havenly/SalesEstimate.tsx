@@ -1,3 +1,4 @@
+import { SuburbSnapshot } from "@/components/appraisals/SuburbSnapshot";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
@@ -90,5 +91,6 @@ export function SalesEstimate({ data, appraisal, title, brand, showEvidence, mot
       {photos.length > 0 && <PropertyGallery label="Property photos" index={index} select={setIndex} photos={photos} />}
       {showEvidence && <SaleComparison appraisal={appraisal} money={money} />}
     </div>
+    <SuburbSnapshot view="proposal" kind="sales" insights={appraisal.suburbInsights} />
   </section>;
 }

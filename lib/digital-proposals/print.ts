@@ -1,3 +1,4 @@
+import { suburbDisplay } from "@/lib/appraisals/suburbInsights";
 import { selectedPhotoStyle } from "@/lib/digital-proposals/photoFrames";
 import { coverStreet, proposalAppraisalLabel } from "@/lib/digital-proposals/presentation";
 import { formatCurrency, formatDistanceMeters } from "@/lib/reports/formatters";
@@ -60,6 +61,10 @@ export function proposalPrintHtml(snapshot: ProposalSnapshot) {
     if (page.kind === "comparison" && appraisal) {
       const range = sales ? saleEstimate(sales, money) ?? "Contact your agent" : appraisal.minimum !== null && appraisal.maximum !== null ? `${appraisalMoney(appraisal.minimum)} – ${appraisalMoney(appraisal.maximum)}` : appraisalMoney(appraisal.midpoint);
       content = `<h1>${text(draft.content.comparisonTitle)}</h1><div class="figures"><div><span>${lease ? `Estimated ${period === "month" ? "monthly" : "weekly"} rental range` : "Estimated selling range"}</span><strong>${range}${lease ? ` per ${period}` : ""}</strong></div></div><p class="note">${lease ? "An estimate of gross rent before management fees and property costs. Achievable rent depends on property condition and market demand." : "An appraisal estimate based on the reviewed comparable evidence. The eventual selling price will depend on buyer demand, presentation and the sales process."}</p>${appraisal.summary ? `<p class="body">${escape(appraisal.summary)}</p>` : ""}${appraisal.highlights.length ? `<ul>${appraisal.highlights.map(item => `<li>${escape(item)}</li>`).join("")}</ul>` : ""}${appraisal.methodology ? `<p class="note body">${escape(appraisal.methodology)}</p>` : ""}`;
+      if (appraisal.suburbInsights) {
+        const { title, source, metrics } = suburbDisplay(appraisal.suburbInsights, appraisal.kind);
+        if (metrics.length) content += `<p class="note"><strong>${escape(title)}</strong> · ${escape(source)}</p><div class="figures">${metrics.map(({ label, value }) => `<div><span>${escape(label)}</span><strong>${escape(value)}</strong></div>`).join("")}</div>`;
+      }
     }
     if (sales && page.kind === "comparison") {
       const view = data.property.gallery.find(url => url && url !== data.property.heroImageUrl);

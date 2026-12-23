@@ -1,3 +1,4 @@
+import { suburbInsights } from "@/lib/appraisals/suburbInsights";
 import { resolveAppraisalInput } from "@/lib/appraisals/resolveAppraisalInput";
 import { salesEnrichmentFromParsed } from "@/lib/sales-appraisal/salesEnrichmentFromParsed";
 import { formatSalePriceRange } from "@/lib/sales/computeSalePriceBand";
@@ -36,6 +37,7 @@ export function mergeSalesAppraisalPreviewFromListing(
 
   return {
     ...report,
+    suburb_insights: suburbInsights(parsed),
     property: {
       ...report.property,
       display_price: priceRangeLabel || report.property.display_price,
