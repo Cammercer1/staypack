@@ -1,5 +1,17 @@
 import type { LookupMedia } from "./propertyLookupTypes";
 
+/** Prefer a current listing, then the newest date. Tied or undated
+ * drawings may be additional sheets, not older versions. */
+export function groupFloorPlans(media: LookupMedia[] = []) {
+  const plans = media.filter(item => item.role === "floor_plan").sort((a, b) =>
+    Number(b.current) - Number(a.current) || (b.date ?? "").localeCompare(a.date ?? ""),
+  );
+  const [first, ...remaining] = plans;
+  const allOlder = remaining.every(item => !item.current && item.date &&
+    (first.current || (first.date && item.date < first.date)));
+  return { first, remaining, allOlder };
+}
+
 /** Keep the preview, count and bulk selection on the same campaign. */
 export function groupListingPhotos(media: LookupMedia[] = []) {
   const unique = new Map<string, LookupMedia>();

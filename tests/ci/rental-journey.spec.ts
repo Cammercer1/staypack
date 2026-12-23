@@ -13,6 +13,59 @@ async function fits(page: Page) {
 
 for (const kind of ["sales", "rental"]) {
   const sales = kind === "sales";
+  test(`${kind} mobile search and historical photo review`, async ({ page }) => {
+    await page.setViewportSize({ width: sales ? 390 : 320, height: 740 });
+    await openAppraisal(page, kind);
+    const input = page.getByRole("combobox", { name: /Property address/ });
+    await input.fill("Wrong address");
+    await page.getByRole("button", { name: "Clear property search" }).click();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("");
+    await input.fill("78 Sample Street, Manly NSW 2095");
+    await page.getByRole("option", { name: /78 Sample Street/ }).waitFor();
+    await input.press("ArrowDown");
+    await input.press("Enter");
+    await expect(page.getByRole("heading", { name: "Property details" })).toBeFocused();
+    const summary = page.locator("summary").filter({ hasText: "Choose cover" });
+    await summary.click();
+    const picker = page.getByRole("region", { name: "Property photos" });
+    await expect(picker.getByRole("note")).toContainText(/Sale photos from 13 June? 2025/);
+    const spacing = (await picker.boundingBox())!.y - await summary.evaluate(el => el.getBoundingClientRect().bottom);
+    expect(spacing).toBeGreaterThanOrEqual(16);
+    const contrast = await picker.getByRole("note").evaluate(el => {
+      // Read the rendered sRGB values so a pale warning on a soft background fails.
+      const style = getComputedStyle(el);
+      const luminance = (rgb: string) => {
+        const [r, g, b] = rgb.match(/[\d.]+/g)!.map(value => {
+          const c = Number(value) / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const fg = luminance(style.color);
+      const bg = luminance(style.backgroundColor);
+      return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+    });
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
+    const cover = picker.getByRole("button", { name: "Make photo 2 the cover" });
+    expect((await cover.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await cover.click();
+    await expect(cover).toHaveAttribute("aria-pressed", "true");
+    await expect(picker.getByRole("status")).toHaveText("1 of 25 selected");
+    await fits(page);
+    await picker.getByRole("button", { name: "Done" }).click();
+    await expect(picker).toBeHidden();
+    await expect(page.locator("summary").filter({ hasText: "1 selected" })).toBeFocused();
+    await page.getByText("Floor plans (2)", { exact: true }).click();
+    await expect(page.getByRole("link", { name: /Floor plan 1.*13 June? 2025/ })).toBeVisible();
+    const older = page.getByText("Older floor plans (1)");
+    await expect(older).toBeVisible();
+    await expect(page.getByAltText("Floor plan 2")).toBeHidden();
+    await older.click();
+    await expect(page.getByAltText("Floor plan 2")).toBeVisible();
+    await fits(page);
+  });
+
   test(`${kind} evidence review preserves the entered guide`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 780 });
     await openAppraisal(page, kind);

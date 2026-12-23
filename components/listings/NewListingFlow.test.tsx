@@ -464,6 +464,37 @@ it.each(["sales", "lease"] as const)("shows only the latest gallery up front and
   expect(screen.getByAltText("Selected cover").getAttribute("src")).toBe(photo + "/0");
 });
 
+it.each(["sales", "lease"] as const)("reviews historical photos once and sets a cover directly for %s", async kind => {
+  const old = structuredClone(draft);
+  old.hero_image_url = null;
+  old.selected_image_urls = [];
+  old.scraped_listing_json!.warnings = [
+    "Historical photos are dated 2025-06-13. Review them before use.",
+    "Check the bedroom count.",
+  ];
+  old.scraped_listing_json!.propertyLookup = { source: "domain", matchedAt: "2026-12-22", media: [
+    { url: photo, role: "photo", current: false, date: "2025-06-13", fromSale: true },
+    { url: photo + "?2", role: "photo", current: false, date: "2025-06-13", fromSale: true },
+  ] };
+  request.mockResolvedValueOnce(reply({ candidates: [candidate] })).mockResolvedValueOnce(reply({ draft: old }));
+  render(<NewListingFlow appraisalKind={kind} includeAgents={false} initialQuery={candidate.address} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Find property" }));
+  const trigger = (await screen.findByText("Choose cover")).closest("summary")!;
+  expect(screen.getByText("Check the bedroom count.")).toBeTruthy();
+  expect(screen.queryByText(/Historical photos are dated/)).toBeNull();
+  fireEvent.click(trigger);
+  expect(screen.getByRole("note").textContent).toMatch(/Sale photos from 13 June? 2025/);
+  expect(screen.getByRole("note").classList.contains("du-alert-soft")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Make photo 2 the cover" }));
+  expect(screen.getByText("1 of 25 selected")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Select latest photos" }));
+  expect(screen.getByText("2 of 25 selected")).toBeTruthy();
+  expect(screen.getByAltText("Selected cover").getAttribute("src")).toBe(photo + "?2");
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(trigger.closest("details")?.open).toBe(false);
+  expect(document.activeElement).toBe(trigger);
+});
+
 it.each(["sales", "lease"] as const)("allows correction of an automatically detected plan in %s without selecting it", async kind => {
   const old = structuredClone(draft);
   old.hero_image_url = null;

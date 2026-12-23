@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, ArrowRight, Loader2, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, MapPin, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -120,6 +120,9 @@ function CountryListingFlow({
   const showSaved = Boolean(appraisalKind && onSaved && ready && step === "find" && mode === "address" && !pastedUrl && !candidates.length && !busy && !duplicate);
   const savedProperties = useSavedAppraisalProperties(query, showSaved, protectUnits);
   const savedMatch = rental && savedProperties.match;
+  const savedResults = showSaved && onSaved
+    ? <SavedAppraisalProperties query={query} options={savedProperties} disabled={addressResolving} onSelect={onSaved} />
+    : undefined;
   const matchingUnits = requestedUnit ? candidates.filter(c => apartmentNumber(c.streetAddress) === requestedUnit) : candidates;
   const otherUnits = requestedUnit ? candidates.filter(c => apartmentNumber(c.streetAddress) !== requestedUnit) : [];
   const needsUnit = protectUnits && !requestedUnit && candidates.some(c => apartmentNumber(c.streetAddress));
@@ -429,16 +432,32 @@ function CountryListingFlow({
         </p>
       )}
       {step === "find" ? (
-        <section className="space-y-5 rounded-2xl border bg-card p-5 sm:p-7">
-          <div>
-            <h2 className="text-xl font-semibold">{appraisalKind ? "Which property?" : "Start with an address"}</h2>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {rental ? "Start with a saved property, a new address or a listing link." : appraisalKind ? "Search saved properties or look up a new address. You can also paste a listing link." : includeAgents
-                ? "We’ll look for property details, photos and any active listing agents. You can review everything before creating the listing."
-                : "We’ll look for property details and photos. You can review everything before saving the property."}
-            </p>
-          </div>
-          {!rental && <div
+        <section className={appraisalKind ? "space-y-4 rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-6" : "space-y-5 rounded-2xl border bg-card p-5 sm:p-7"}>
+          {appraisalKind ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
+              <h2 className="text-lg font-semibold min-[360px]:text-xl">Which property?</h2>
+              <Link href="/settings/agency" className="inline-flex min-h-11 items-center gap-1 rounded-lg text-sm text-base-content/80 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+                <MapPin className="hidden size-4 min-[360px]:block" aria-hidden="true" />
+                <span className="sr-only">Agency country, </span>{countryName(country)}
+              </Link>
+            </div>
+          ) : (
+            <div>
+              <h2 className="text-xl font-semibold">Start with an address</h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {includeAgents
+                  ? "We’ll look for property details, photos and any active listing agents. You can review everything before creating the listing."
+                  : "We’ll look for property details and photos. You can review everything before saving the property."}
+              </p>
+            </div>
+          )}
+          {appraisalKind && mode === "url" && (
+            <button type="button" className="du-btn du-btn-sm du-btn-ghost min-h-11" disabled={busy}
+              onClick={() => { setMode("address"); setError(null); setMessage(null); }}>
+              <ArrowLeft className="size-4" aria-hidden="true" />Find by address
+            </button>
+          )}
+          {!appraisalKind && <div
             className="inline-flex gap-1 rounded-xl bg-muted p-1"
             aria-label="Property source"
           >
@@ -483,7 +502,7 @@ function CountryListingFlow({
               <Button
                 type="button"
                 variant="link"
-                className="h-auto px-0 pt-2"
+                className="h-auto min-h-11 px-0 pt-2"
                 disabled={busy}
                 onClick={() => {
                   setError(null);
@@ -515,9 +534,9 @@ function CountryListingFlow({
               );
             }}
           >
-            <p className="mb-4 text-sm text-muted-foreground">Searching {countryName(country)} · <Link href="/settings/agency" className="underline underline-offset-4">Agency country</Link></p>
+            {!appraisalKind && <p className="mb-4 text-sm text-muted-foreground">Searching {countryName(country)} · <Link href="/settings/agency" className="underline underline-offset-4">Agency country</Link></p>}
             <Label htmlFor="new-property-search">
-              {rental ? "Property address or listing link" : mode === "address" ? "Property address" : "Listing URL"}
+              {mode === "url" ? "Listing URL" : appraisalKind ? "Property address or listing link" : "Property address"}
             </Label>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
               {mode === "address" ? (
@@ -526,9 +545,8 @@ function CountryListingFlow({
                   country={country}
                   protectUnits={protectUnits}
                   savedMatch={Boolean(savedMatch)}
-                  savedResults={showSaved && onSaved
-                    ? <SavedAppraisalProperties query={query} options={savedProperties} disabled={addressResolving} onSelect={onSaved} />
-                    : undefined}
+                  appearance={appraisalKind ? "appraisal" : "default"}
+                  savedResults={query.trim() ? savedResults : undefined}
                   allowListingUrl
                   id="new-property-search"
                   value={query}
@@ -563,11 +581,11 @@ function CountryListingFlow({
                 placeholder="Paste a property listing URL"
               />
               )}
-              <Button type="submit" disabled={busy || addressResolving}>
+              <Button type="submit" className={appraisalKind ? "min-h-12 gap-2 rounded-xl" : undefined} disabled={busy || addressResolving}>
                 {busy ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
                 ) : (
-                  <Search className="mr-2 h-4 w-4" />
+                  <Search className="size-4" aria-hidden="true" />
                 )}
                 {busy
                   ? "Looking up…"
@@ -577,7 +595,13 @@ function CountryListingFlow({
                     : "Import listing"}
               </Button>
             </div>
-            {!rental || (!pastedUrl && !savedMatch && !candidates.length) ? <p className="text-xs text-muted-foreground">
+            {appraisalKind ? (!pastedUrl && !savedMatch && !candidates.length && !busy && (
+              <p className="text-sm leading-5 text-base-content/75">
+                {mode === "url" ? "Paste the full listing link to review the property."
+                  : country === "US" ? "Include the apartment number or paste a Zillow link."
+                  : "Include the unit number, if any."}
+              </p>
+            )) : <p className="text-xs text-muted-foreground">
               {mode === "address"
                 ? country === "US"
                   ? "Paste a Zillow home link, or enter the street address, apartment number, city, state and ZIP code."
@@ -585,8 +609,9 @@ function CountryListingFlow({
                   ? "Paste the full Australian property listing link. You’ll review the imported details next."
                   : "Include the unit number, then select an address to find the property."
                 : "Paste the full property listing link. You’ll review the imported details next."}
-            </p> : null}
+            </p>}
           </form>
+          {!query.trim() && savedResults}
           {notices}
           {mode === "address" && candidates.length > 0 && (
             <div className="space-y-2">
@@ -616,11 +641,11 @@ function CountryListingFlow({
               </Dialog>
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-4 border-t pt-4">
+          <div className="flex flex-wrap items-center gap-4 border-t border-base-300 pt-2">
             <Button
               type="button"
               variant="link"
-              className="px-0"
+              className="min-h-11 px-0"
               onClick={manualEntry}
             >
               Enter details manually
@@ -630,6 +655,7 @@ function CountryListingFlow({
                 type="button"
                 variant="ghost"
                 size="sm"
+                className="min-h-11"
                 onClick={() => {
                   pending.current?.abort();
                   setBusy(false);
@@ -647,6 +673,7 @@ function CountryListingFlow({
               <Button
                 variant="ghost"
                 size="sm"
+                className="min-h-11 px-1"
                 disabled={form.formState.isSubmitting}
                 onClick={() => {
                   setStep("find");
@@ -690,12 +717,13 @@ function CountryListingFlow({
                 />
               </fieldset>
               {notices}
-              <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border bg-card p-5 sm:flex-row sm:items-center">
+              <div className={appraisalKind ? "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" : "flex flex-col items-start justify-between gap-4 rounded-2xl border bg-card p-5 sm:flex-row sm:items-center"}>
                 <p className="max-w-lg text-sm text-muted-foreground">
-                  {appraisalKind ? `Save this property to your agency library and start a private ${appraisalKind === "sales" ? "sales" : "rental"} appraisal. Nothing is published.` : onSaved ? "Save the property details and continue." : "Create the property record, then choose an appraisal or marketing document. You can add photos and update details at any time."}
+                  {appraisalKind ? "Saves the property to your agency library and starts a private draft. Nothing is published." : onSaved ? "Save the property details and continue." : "Create the property record, then choose an appraisal or marketing document. You can add photos and update details at any time."}
                 </p>
                 <Button
                   type="submit"
+                  className={appraisalKind ? "min-h-12 rounded-xl" : undefined}
                   disabled={form.formState.isSubmitting || saved}
                 >
                   {form.formState.isSubmitting ? (
