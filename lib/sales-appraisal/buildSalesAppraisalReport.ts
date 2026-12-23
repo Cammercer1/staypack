@@ -11,11 +11,7 @@ import {
   resolveReportAgents,
   type ReportAgent,
 } from "@/lib/reports/resolveReportAgents";
-import { resolveCollateralImageSelection } from "@/lib/listings/collateralImages";
-import {
-  normalizeReaImageUrl,
-  normalizeReaImageUrls,
-} from "@/lib/scraping/rea/normalizeReaImageUrl";
+import { appraisalPhotos } from "@/lib/listings/appraisalPhotos";
 import {
   deriveSalesAppraisalCopy,
   type SalesAppraisalCopy,
@@ -64,15 +60,7 @@ export function buildSalesAppraisalReport({
       agentProfile,
       agencyAgents,
     });
-  const images = resolveCollateralImageSelection(listing, "sales_appraisal");
-  const parsedImages = normalizeReaImageUrls(parsed.images ?? []);
-  const heroFromSelection = images.hero_image_url
-    ? normalizeReaImageUrl(images.hero_image_url)
-    : null;
-  const selectedFromListing =
-    images.selected_image_urls.length > 0
-      ? normalizeReaImageUrls(images.selected_image_urls)
-      : parsedImages;
+  const photos = appraisalPhotos(listing, parsed, "sales_appraisal", propertyImages);
   const salesEnrichment = salesEnrichmentFromParsed(parsed);
   const priceMin = parsed.salesAppraisal?.priceMin ?? null;
   const priceMax = parsed.salesAppraisal?.priceMax ?? null;
@@ -146,12 +134,7 @@ export function buildSalesAppraisalReport({
         listing.accommodates,
       ),
       listing_url: listing.listing_url ?? "",
-      hero_image_url:
-        propertyImages?.hero_image_url ??
-        heroFromSelection ??
-        parsedImages[0] ??
-        "",
-      selected_image_urls: propertyImages?.selected_image_urls ?? selectedFromListing,
+      ...photos,
       display_price: priceRangeLabel,
       land_area_sqm: reportableSaleLandArea(propertyType, parsed.landAreaSqm),
       floor_area_sqm: parsed.floorAreaSqm ?? null,

@@ -24,6 +24,7 @@ export const lookupMediaSchema = z.object({
   role: z.enum(["photo", "floor_plan"]),
   date: z.string().optional(),
   fromSale: z.boolean().optional(),
+  planCheck: z.enum(["photo", "floor_plan"]).optional(),
   current: z.boolean(),
 });
 export type LookupMedia = z.infer<typeof lookupMediaSchema>;

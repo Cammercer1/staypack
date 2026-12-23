@@ -48,7 +48,7 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
     if (pending.current) return;
     pending.current = true; setLoading(true); setError("");
     try {
-      const result = await readPrivateResponse(await fetch(`/api/listings/${id}`, { cache: "no-store" }));
+      const result = await readPrivateResponse(await fetch(`/api/listings/${id}${appraisalKind ? "?appraisal=1" : ""}`, { cache: "no-store" }));
       if (result.listing.status === "archived") throw new Error("Choose an active property.");
       setListing(result.listing); setEditing(false); updateLocation(result.listing.id);
       if (openReady && getMasterPhotoCount(result.listing) >= minimumPhotos) await onContinue(result.listing);

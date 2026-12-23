@@ -18,6 +18,7 @@ import {
   propertyCandidateSchema,
   type PropertyCandidate,
 } from "@/lib/listings/propertyLookupTypes";
+import { detectFloorPlans } from "@/lib/listings/detectFloorPlans";
 import { findSoldPhotos } from "@/lib/listings/soldListingPhotos";
 import { findExistingProperty } from "@/lib/listings/findExistingProperty";
 import { createEmptyListingDraft } from "@/lib/listings/emptyListingDraft";
@@ -161,7 +162,7 @@ export async function POST(request: Request) {
     assertPropertyCountry(agency, draft);
     const duplicate = await findExistingProperty(supabase, agency.id, draft);
     // A preview only: no listing, scrape job or agent directory entry is created here.
-    return NextResponse.json({ draft, duplicate });
+    return NextResponse.json({ draft: duplicate ? draft : await detectFloorPlans(draft), duplicate });
   } catch (error) {
     unstable_rethrow(error);
     return NextResponse.json(

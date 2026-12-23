@@ -1,3 +1,4 @@
+import { detectFloorPlans } from "@/lib/listings/detectFloorPlans";
 import { managesOffice } from "@/lib/auth/permissions";
 import { countryName } from "@/lib/property-market";
 import { assertPropertyCountry } from "@/lib/property-market/agencyCountry";
@@ -8,7 +9,7 @@ import { updateListingSchema } from "@/lib/validation/schemas";
 import { isConfirmedStrReport } from "@/lib/str-appraisals/classification";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
@@ -26,8 +27,9 @@ export async function GET(
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
+    const appraisal = new URL(request.url).searchParams.get("appraisal") === "1";
     return NextResponse.json({
-      listing,
+      listing: appraisal && listing.status === "active" ? await detectFloorPlans(listing) : listing,
       str_report: reports?.find(isConfirmedStrReport) ?? null,
       reports: reports ?? [],
     });

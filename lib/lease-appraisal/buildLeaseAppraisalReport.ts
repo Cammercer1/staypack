@@ -8,11 +8,7 @@ import {
   resolveReportAgents,
   type ReportAgent,
 } from "@/lib/reports/resolveReportAgents";
-import { resolveCollateralImageSelection } from "@/lib/listings/collateralImages";
-import {
-  normalizeReaImageUrl,
-  normalizeReaImageUrls,
-} from "@/lib/scraping/rea/normalizeReaImageUrl";
+import { appraisalPhotos } from "@/lib/listings/appraisalPhotos";
 import {
   deriveLeaseAppraisalCopy,
   type LeaseAppraisalCopy,
@@ -62,15 +58,7 @@ export function buildLeaseAppraisalReport({
       agentProfile,
       agencyAgents,
     });
-  const images = resolveCollateralImageSelection(listing, "str_report");
-  const parsedImages = normalizeReaImageUrls(parsed.images ?? []);
-  const heroFromSelection = images.hero_image_url
-    ? normalizeReaImageUrl(images.hero_image_url)
-    : null;
-  const selectedFromListing =
-    images.selected_image_urls.length > 0
-      ? normalizeReaImageUrls(images.selected_image_urls)
-      : parsedImages;
+  const photos = appraisalPhotos(listing, parsed, "str_report", propertyImages);
   const ltrEnrichment = ltrEnrichmentFromParsed(parsed);
   const weeklyMin = parsed.rentalAppraisal?.weeklyMin ?? null;
   const weeklyMax = parsed.rentalAppraisal?.weeklyMax ?? null;
@@ -148,12 +136,7 @@ export function buildLeaseAppraisalReport({
         listing.accommodates,
       ),
       listing_url: listing.listing_url ?? "",
-      hero_image_url:
-        propertyImages?.hero_image_url ??
-        heroFromSelection ??
-        parsedImages[0] ??
-        "",
-      selected_image_urls: propertyImages?.selected_image_urls ?? selectedFromListing,
+      ...photos,
       display_price: rentRangeLabel,
     },
     str: {

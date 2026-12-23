@@ -12,11 +12,11 @@ import { isFloorPlanUrlHeuristic } from "./listingImageMeta";
 import { propertyIdentity, sameProperty } from "./propertyIdentity";
 import type { LookupMedia } from "./propertyLookupTypes";
 
-function isListingPhoto(value: string) {
+function isListingImage(value: string) {
   try {
     const url = new URL(value);
     return url.protocol === "https:" && !url.username && !url.password && !url.port &&
-      url.hostname.endsWith(".reastatic.net") && !isFloorPlanUrlHeuristic(value);
+      url.hostname.endsWith(".reastatic.net");
   } catch {
     return false;
   }
@@ -43,8 +43,9 @@ function matchingPhotos(subject: ParsedListing, records: ApifyReaListingRecord[]
   if (subject.bathrooms != null && sale.bathrooms !== subject.bathrooms) return [];
 
   return dedupeImageUrls(normalizeReaImageUrls(sale.images ?? []))
-    .filter(isListingPhoto)
-    .map(url => ({ url, role: "photo", current: false, fromSale: true, date: sale.soldDate! }));
+    .filter(isListingImage)
+    .map(url => ({ url, role: isFloorPlanUrlHeuristic(url) ? "floor_plan" : "photo",
+      current: false, fromSale: true, date: sale.soldDate! }));
 }
 
 /** Called only after an authenticated address selection with missing or stale historical photos. */

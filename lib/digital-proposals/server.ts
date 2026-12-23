@@ -51,7 +51,7 @@ export async function proposalContext(reportId: string, request?: Request) {
   const data = kind === "str" ? proposalFromReport(document, recipient) : proposalFromAppraisalReport(document, kind, recipient, assignment.defaults.templateId);
   const pdfReport = buildProposalPdfReport(document, data.recipient?.displayName);
   const availableAgents = proposalAgentOptions(agencyAgents, context.agency.id);
-  const availablePhotos = availableProposalPhotos(context.listing, data);
+  const availablePhotos = availableProposalPhotos(context.listing, data, kind === "str" ? undefined : context.workingListing);
   const needsEvidenceReview = kind !== "str" && context.appraisal.document_revision !== context.appraisal.input_revision;
   const sourceFingerprint = createHash("sha256").update(JSON.stringify({ data, assignment, availableAgents, availablePhotos, pdfReport, ...(kind !== "str" ? { inputRevision: context.appraisal.input_revision, documentRevision: context.appraisal.document_revision } : {}) })).digest("hex");
   return { ...context, data, sourceFingerprint, assignment, availableAgents, availablePhotos, pdfReport, needsEvidenceReview };
