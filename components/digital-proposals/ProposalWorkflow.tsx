@@ -295,7 +295,7 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
     )}
     {photoPickerOpen && <ProposalPhotoPicker open review={photoReview} onOpenChange={setPhotoPickerOpen}
       availablePhotos={workspace.availablePhotos ?? photoSelection.gallery} photoHistory={workspace.photoHistory}
-      value={photoSelection} onSave={savePhotos} onUpload={previewData.appraisal ? uploadPhotos : undefined}
+      value={photoSelection} onSave={savePhotos} coverFirst={Boolean(previewData.appraisal)} onUpload={previewData.appraisal ? uploadPhotos : undefined}
       error={saveError} coverPageIncluded={draft.pages.some(page => page.kind === "hero" && page.enabled)}
       disabled={busy || sharing || savingDraft || disabled} />}
     {flagged.length > 0 && <div className="du-alert du-alert-warning flex flex-wrap items-center gap-3">

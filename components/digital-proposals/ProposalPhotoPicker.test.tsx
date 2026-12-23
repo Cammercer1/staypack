@@ -43,17 +43,36 @@ it("uses the first upload as the cover when no images exist and keeps failed upl
   await waitFor(() => expect(props.onSave).toHaveBeenCalledWith({ heroImageUrl: photos[0], gallery: photos }));
 });
 
-it("keeps the existing cover during uploads and separates older library images", async () => {
+it("keeps the existing cover first during uploads and separates older library images", async () => {
   const uploaded = "https://example.com/new.jpg";
-  const { props } = renderPicker({ photoHistory: { [photos[2]]: { date: "2021-01-01", older: true } },
+  const { props } = renderPicker({ coverFirst: true, photoHistory: { [photos[2]]: { date: "2021-01-01", older: true } },
     onUpload: async () => ({ urls: [uploaded] }) });
   expect(screen.queryByRole("button", { name: "Make photo 3 the cover" })).toBeNull();
   fireEvent.click(button("Show older photos (1)"));
   expect(button("Make photo 3 the cover")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Choose photos to upload"), { target: { files: [new File(["image"], "new.jpg")] } });
-  await screen.findByRole("button", { name: "Photo 2 is the cover photo" });
+  await waitFor(() => expect(screen.getByAltText("Property photo 2").getAttribute("src")).toBe(uploaded));
+  expect(button("Photo 1 is the cover photo")).toBeTruthy();
   fireEvent.click(button("Save photos"));
   await waitFor(() => expect(props.onSave).toHaveBeenCalledWith({ heroImageUrl: photos[0], gallery: [...value.gallery, uploaded] }));
+});
+
+it("pins a saved upload and a newly chosen historical cover without reordering the saved gallery or frames", async () => {
+  const uploaded = "https://example.com/new.jpg";
+  const gallery = [photos[1], photos[0], uploaded];
+  const frames = [{ imageUrl: uploaded, edge: "top" as const, trim: 10, focus: 45 }];
+  const { props } = renderPicker({ coverFirst: true, availablePhotos: [...photos, uploaded],
+    photoHistory: { [photos[2]]: { older: true, date: "2020-03-05" } },
+    value: { gallery, frames, heroImageUrl: uploaded } });
+  expect(screen.getByAltText("Property photo 1").getAttribute("src")).toBe(uploaded);
+  expect(checkbox(1).disabled).toBe(true);
+  expect(screen.getAllByRole("article")).toHaveLength(3);
+  fireEvent.click(button("Show older photos (1)"));
+  fireEvent.click(button("Make photo 4 the cover"));
+  expect(screen.getByAltText("Property photo 1").getAttribute("src")).toBe(photos[2]);
+  expect(screen.getAllByRole("article")).toHaveLength(4);
+  fireEvent.click(button("Save photos"));
+  await waitFor(() => expect(props.onSave).toHaveBeenCalledWith({ heroImageUrl: photos[2], gallery: [...gallery, photos[2]], frames }));
 });
 
 it("keeps the cover included and saves local choices only after explicit Save", async () => {

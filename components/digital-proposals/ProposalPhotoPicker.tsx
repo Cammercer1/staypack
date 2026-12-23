@@ -35,6 +35,7 @@ export type ProposalPhotoPickerProps = {
   value: ProposalPhotoSelection;
   onSave: (selection: ProposalPhotoSelection) => Promise<boolean>;
   onUpload?: (files: File[]) => Promise<{ urls: string[]; error?: string }>;
+  coverFirst?: boolean;
   review?: PhotoReview;
   disabled?: boolean;
   error?: string;
@@ -42,7 +43,7 @@ export type ProposalPhotoPickerProps = {
 };
 
 /** Mount for each opening so Cancel discards this modal's unsaved choices. */
-export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, photoHistory, value, onSave, onUpload, review: suppliedReview, disabled = false, error, coverPageIncluded = true }: ProposalPhotoPickerProps) {
+export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, photoHistory, value, onSave, onUpload, coverFirst = false, review: suppliedReview, disabled = false, error, coverPageIncluded = true }: ProposalPhotoPickerProps) {
   const [initial] = useState(() => initialSelection(value));
   const [selection, setSelection] = useState(initial);
   const [editing, setEditing] = useState<string | null>(null);
@@ -59,8 +60,10 @@ export function ProposalPhotoPicker({ open, onOpenChange, availablePhotos, photo
   const pending = useRef(false);
   const helpId = useId();
   const limitId = useId();
-  const options = useMemo(() => uniquePhotos([...uploads, ...availablePhotos, ...value.gallery, value.heroImageUrl]), [uploads, availablePhotos, value.gallery, value.heroImageUrl]);
-  const older = options.filter(url => photoHistory?.[url]?.older && !initial.gallery.includes(url));
+  // The picker order is independent of the gallery order in the proposal and PDF.
+  const pinned = coverFirst ? selection.heroImageUrl : "";
+  const options = useMemo(() => uniquePhotos([pinned, ...uploads, ...availablePhotos, ...value.gallery, value.heroImageUrl]), [pinned, uploads, availablePhotos, value.gallery, value.heroImageUrl]);
+  const older = options.filter(url => url !== pinned && photoHistory?.[url]?.older && !initial.gallery.includes(url));
   const photos = options.filter(url => !older.includes(url));
   if (showOlder) photos.push(...older);
   const visibleReview = usePhotoWatermarks(open && onUpload ? [...selection.gallery, ...photos] : []);

@@ -26,6 +26,8 @@ export type StrAppraisal = {
 };
 
 export type StrAppraisalRow = StrAppraisal & {
+  /** The private appraisal's cover. An explicit null means the agent cleared it. */
+  cover_image_url?: string | null;
   proposal_status?: string; proposal_opens?: number; last_opened?: string | null;
   report: {
     id: string;
