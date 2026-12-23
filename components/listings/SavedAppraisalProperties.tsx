@@ -6,10 +6,10 @@ import type { Listing } from "@/lib/types";
 import { apartmentNumber, exactSavedAddress, streetOnly } from "@/lib/listings/addressSearch";
 import { ListingThumbnail } from "./ListingThumbnail";
 
-type Match = Pick<Listing, "id" | "property_address" | "suburb" | "state" | "postcode" | "hero_image_url">;
+type Match = Pick<Listing, "id" | "property_address" | "suburb" | "state" | "postcode" | "hero_image_url"> & { preview_image_url?: string };
 
 export function useSavedAppraisalProperties(query: string, enabled: boolean, protectUnits: boolean) {
-  const options = useRemoteOptions<Match>('/api/properties?q=' + encodeURIComponent(query.trim()), "properties", enabled);
+  const options = useRemoteOptions<Match>('/api/properties?preview=1&q=' + encodeURIComponent(query.trim()), "properties", enabled);
   const unit = protectUnits && apartmentNumber(query);
   const data = unit ? options.data.filter(row => apartmentNumber(row.property_address ?? "") === unit) : options.data;
   const exact = data.filter(row => exactSavedAddress(query, row));
@@ -29,7 +29,7 @@ export function SavedAppraisalProperties({ query, disabled, onSelect, options }:
     <ul className="max-h-60 divide-y overflow-y-auto">
       {options.data.slice(0, query.trim() ? 20 : 3).map(property => <li key={property.id}>
         <button type="button" disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={() => void onSelect(property.id)} className="flex min-h-16 w-full items-center gap-3 rounded-lg p-2 text-left text-sm hover:bg-muted">
-          <ListingThumbnail src={property.hero_image_url} address={property.property_address || "Property"} className="size-12 shrink-0" />
+          <ListingThumbnail emptyLabel="No cover photo" src={property.hero_image_url || property.preview_image_url || null} address={property.property_address || "Property"} className="size-12 shrink-0" />
           <span className="min-w-0 flex-1 break-words"><span className="block font-medium">{streetOnly(property.property_address ?? "", property.suburb)}</span>
             <span className="text-muted-foreground">{[property.suburb, property.state, property.postcode].filter(Boolean).join(" ")}</span>
           </span>
