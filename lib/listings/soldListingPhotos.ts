@@ -44,10 +44,10 @@ function matchingPhotos(subject: ParsedListing, records: ApifyReaListingRecord[]
 
   return dedupeImageUrls(normalizeReaImageUrls(sale.images ?? []))
     .filter(isListingPhoto)
-    .map(url => ({ url, role: "photo", current: false, date: sale.soldDate! }));
+    .map(url => ({ url, role: "photo", current: false, fromSale: true, date: sale.soldDate! }));
 }
 
-/** Called only after an authenticated address selection with no usable profile photos. */
+/** Called only after an authenticated address selection with missing or stale historical photos. */
 export async function findSoldPhotos(subject: ParsedListing): Promise<LookupMedia[]> {
   const { address, suburb, state, postcode } = propertyIdentity({ ...subject, property_address: subject.address });
   const street = address.match(/^(?:[a-z]?\d+[a-z]?\/)?\d+[a-z]?(?:-\d+[a-z]?)?\s+(.+)$/)?.[1];

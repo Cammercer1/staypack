@@ -1,4 +1,5 @@
 "use client";
+import { groupListingPhotos } from "@/lib/listings/photoGroups";
 import { streetOnly } from "@/lib/listings/addressSearch";
 import { useId, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -62,9 +63,8 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
     finally { pending.current = false; setLoading(false); }
   }
   const photoCount = listing ? getMasterPhotoCount(listing) : 0;
-  const previewPhotos = appraisalKind && listing && !listing.hero_image_url
-    ? listing.scraped_listing_json?.propertyLookup?.media.filter(item => item.role === "photo") ?? [] : [];
-  const available = new Set(previewPhotos.map(item => item.url)).size;
+  const gallery = groupListingPhotos(appraisalKind && listing && !listing.hero_image_url
+    ? listing.scraped_listing_json?.propertyLookup?.media : undefined);
   return <div className="space-y-5">
     {error && <p role="alert" className="du-alert du-alert-error">{error}</p>}
     {!listing && appraisalKind ? <fieldset className="min-w-0" disabled={disabled}>
@@ -96,13 +96,13 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
       </section>}
     </> : <>
       <fieldset disabled={disabled} className="min-w-0 space-y-4">
-        <PropertyContext previewUrl={previewPhotos[0]?.url} listing={appraisalKind === "lease" ? { ...listing, property_address: streetOnly(listing.property_address ?? "", listing.suburb) } : listing} editLabel={appraisalKind ? "Edit for this appraisal" : undefined}
+        <PropertyContext previewUrl={gallery.latest[0]?.url} listing={appraisalKind === "lease" ? { ...listing, property_address: streetOnly(listing.property_address ?? "", listing.suburb) } : listing} editLabel={appraisalKind ? "Edit for this appraisal" : undefined}
           onEdit={() => appraisalKind ? void proceed(listing, true) : setEditing(true)} />
         {appraisalKind && <div className="space-y-1">
           <p className="font-medium">{[listing.suburb, listing.state, listing.postcode].filter(Boolean).join(" ")}</p>
           <p className="text-sm text-base-content/75">{listing.property_type || "Property type missing"} · {listing.bedrooms ?? "—"} bed · {listing.bathrooms ?? "—"} bath · {listing.car_spaces ?? "—"} car</p>
-          {available > 0 && <p className="text-sm text-base-content/75">
-            {available} {available === 1 ? "photo" : "photos"} available. Choose a cover in Edit proposal.
+          {gallery.latest.length > 0 && <p className="text-sm text-base-content/75">
+            {gallery.countLabel}{gallery.detail && " · " + gallery.detail}. Choose a cover in Edit proposal.
           </p>}
           <p className="text-sm text-base-content/70">Creates a private draft. Edits apply only to this appraisal.</p>
         </div>}

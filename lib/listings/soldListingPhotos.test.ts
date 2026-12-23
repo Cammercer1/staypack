@@ -20,7 +20,7 @@ const nextDoor = {
   address: { ...sale.address, street: "22B Cowper Street" },
   images: ["https://i3.au.reastatic.net/other.jpg"],
 };
-const expected = [{ url: photo, date: sale.sold_date, role: "photo", current: false }];
+const expected = [{ url: photo, date: sale.sold_date, fromSale: true, role: "photo", current: false }];
 const fetcher = vi.fn<typeof fetch>();
 
 beforeEach(() => {
