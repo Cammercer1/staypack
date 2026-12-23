@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ListingAgentsEditor } from "@/components/reports/ListingAgentsEditor";
 import type { NewListingValues } from "@/lib/listings/newListingDraft";
+import { groupListingPhotos } from "@/lib/listings/photoGroups";
 import type { LookupMedia } from "@/lib/listings/propertyLookupTypes";
 import type { ListingAgentDraft } from "@/lib/reports/listingAgents";
 import type { AgentProfile, Listing } from "@/lib/types";
@@ -32,24 +33,23 @@ function PropertyPhotos({
   appraisalKind,
   draft,
   onChange,
+  gallery,
   scanPhotos = true,
 }: {
+  gallery: ReturnType<typeof groupListingPhotos>;
   scanPhotos?: boolean;
   appraisalKind?: "lease" | "sales";
   draft: Listing;
   onChange: (draft: Listing) => void;
 }) {
   const media = draft.scraped_listing_json?.propertyLookup?.media ?? [];
-  const photos = media.filter((item) => item.role === "photo");
-  const { marks } = usePhotoWatermarks(scanPhotos ? photos.map(item => item.url) : []);
+  const { latest, older, date, historical } = gallery;
+  const [olderOpen, setOlderOpen] = useState(false);
   const plans = media.filter((item) => item.role === "floor_plan");
   const selected = draft.selected_image_urls ?? [];
-  const dates = [...new Set(photos.map((item) => item.date ?? ""))]
-    .sort()
-    .reverse();
-  const latest = photos.filter((item) => (item.date ?? "") === dates[0]);
-  const older = photos.filter((item) => (item.date ?? "") !== dates[0]);
-  const historical = photos.length > 0 && !photos.some((item) => item.current);
+  const { marks } = usePhotoWatermarks(scanPhotos ? [
+    ...latest.map(item => item.url), ...(olderOpen ? older.map(item => item.url) : []), ...selected,
+  ] : []);
 
   function select(urls: string[], hero = draft.hero_image_url) {
     const next = [...new Set(urls)].slice(0, 25);
@@ -155,8 +155,8 @@ function PropertyPhotos({
       {historical && (
         <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
           <p>
-            These are historical photos
-            {dates[0] ? `, most recently dated ${photoDate(dates[0])}` : ""}.
+            {latest[0]?.fromSale && date ? "Images from the sale on " + photoDate(date) :
+              "These are historical photos" + (date ? `, most recently dated ${photoDate(date)}` : "")}.
             Check that they still represent the property before using them.
           </p>
           {latest.length > 0 && (
@@ -171,7 +171,7 @@ function PropertyPhotos({
           )}
         </div>
       )}
-      {photos.length ? (
+      {latest.length ? (
         grid(latest)
       ) : (
         <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
@@ -181,11 +181,12 @@ function PropertyPhotos({
         </div>
       )}
       {older.length > 0 && (
-        <details className="space-y-3">
-          <summary className="cursor-pointer text-sm font-medium">
+        <details className="space-y-3" onToggle={event => setOlderOpen(event.currentTarget.open)}>
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+            <ChevronDown aria-hidden="true" className={cn("size-4", olderOpen && "rotate-180")} />
             Older photos ({older.length})
           </summary>
-          <div className="pt-3">{grid(older)}</div>
+          {olderOpen && <div className="pt-3">{grid(older)}</div>}
         </details>
       )}
       {plans.length > 0 && (
@@ -252,9 +253,8 @@ export function NewListingReview({
 }) {
   const [photosOpen, setPhotosOpen] = useState(false);
   const source = draft.scraped_listing_json?.propertyLookup;
-  const photos = source?.media.filter(item => item.role === "photo") ?? [];
-  const latest = photos.reduce<LookupMedia | undefined>((best, photo) =>
-    !best || (photo.date ?? "") > (best.date ?? "") ? photo : best, undefined);
+  const gallery = groupListingPhotos(source?.media);
+  const latest = gallery.latest[0];
   const preview = draft.hero_image_url || latest?.url;
   const selected = draft.selected_image_urls?.length ?? 0;
   const purpose = draft.listing_purpose;
@@ -368,7 +368,7 @@ export function NewListingReview({
           </div>
         </details>
       </section>
-      {appraisalKind && !photos.length && !selected && onImportUrl && source && source.source !== "url" && !source.media.length ? (
+      {appraisalKind && !latest && !selected && onImportUrl && source && source.source !== "url" && !source.media.length ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4 text-sm">
           <p>No photos found by address. Try a current or sold listing link, or add photos later.</p>
           <Button type="button" variant="outline" className="min-h-11" onClick={onImportUrl}>Import listing URL</Button>
@@ -380,11 +380,10 @@ export function NewListingReview({
         <summary className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-medium">
           {preview && <ListingThumbnail className="h-14 w-14 rounded-lg sm:w-20" address={draft.hero_image_url ? "Selected cover" : "Available photo"} src={preview} />}
           <span className="min-w-0">
-            {photos.length ? photos.length + (photos.length === 1 ? " photo available" : " photos available") : selected ? "Review photos" : "No property photos found"}
-            <span className="block font-normal text-muted-foreground">
-              {selected ? selected + " selected · Review photos" : latest
-                ? latest.current ? "Choose a cover (optional)" : "Review past listing photos and choose a cover"
-                : "You can add photos later"}
+            {latest ? gallery.countLabel : selected ? "Review photos" : "No property photos found"}
+            {gallery.detail && <span className="block text-xs font-normal text-muted-foreground">{gallery.detail}</span>}
+            <span className="block font-normal">
+              {selected ? selected + " selected · Review photos" : latest ? "Choose cover" : "You can add photos later"}
             </span>
           </span>
           <ChevronDown aria-hidden="true" className="ml-auto size-4 shrink-0 group-open/photos:rotate-180" />
@@ -393,9 +392,10 @@ export function NewListingReview({
           appraisalKind={appraisalKind}
           draft={draft}
           onChange={onDraftChange}
+          gallery={gallery}
           scanPhotos={photosOpen || selected > 0 || Boolean(latest?.current)}
         />
-      </details> : <PropertyPhotos draft={draft} onChange={onDraftChange} />}
+      </details> : <PropertyPhotos gallery={gallery} draft={draft} onChange={onDraftChange} />}
       {includeAgents && <ListingAgentsEditor
         agents={agents}
         agencyAgents={agencyAgents}

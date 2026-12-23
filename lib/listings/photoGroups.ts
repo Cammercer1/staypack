@@ -1,0 +1,34 @@
+import type { LookupMedia } from "./propertyLookupTypes";
+
+/** Keep the preview, count and bulk selection on the same campaign. */
+export function groupListingPhotos(media: LookupMedia[] = []) {
+  const unique = new Map<string, LookupMedia>();
+  for (const item of media) {
+    if (item.role !== "photo") continue;
+    const previous = unique.get(item.url);
+    if (!previous || (item.current && !previous.current) ||
+        (item.current === previous.current && (item.date ?? "") > (previous.date ?? ""))) {
+      unique.set(item.url, item);
+    }
+  }
+  const photos = [...unique.values()];
+  const historical = photos.length > 0 && !photos.some(item => item.current);
+  const date = historical ? photos.map(item => item.date ?? "").sort().at(-1) : undefined;
+  const latest: LookupMedia[] = [];
+  const older: LookupMedia[] = [];
+  for (const item of photos) {
+    const preferred = historical ? (item.date ?? "") === date : item.current;
+    (preferred ? latest : older).push(item);
+  }
+  const month = date && Number.isFinite(Date.parse(date))
+    ? new Date(date).toLocaleDateString("en-AU", { month: "long", year: "numeric", timeZone: "UTC" })
+    : "";
+  const sale = latest[0]?.fromSale;
+  const name = sale ? "image" : "photo";
+  const countLabel = latest.length + " " + name + (latest.length === 1 ? "" : "s") + " available";
+  const detail = [
+    sale && month ? month + " sale" : month,
+    older.length ? older.length + (older.length === 1 ? " older photo" : " older photos") : "",
+  ].filter(Boolean).join(" · ");
+  return { latest, older, date, historical, countLabel, detail };
+}

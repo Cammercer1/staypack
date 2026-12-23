@@ -378,7 +378,7 @@ it("opens a unique sales match and previews past photos without selecting them",
   expect(screen.getByAltText("Available photo").getAttribute("src")).toBe(photo);
   expect(screen.getByText(/0 of 25 selected/)).toBeTruthy();
   expect(JSON.parse(request.mock.calls[1][1].body).candidate).toEqual(candidate);
-  fireEvent.click(screen.getByText(/Review past listing photos/));
+  fireEvent.click(screen.getByText("Choose cover"));
   fireEvent.click(screen.getByRole("button", { name: "Select latest photos" }));
   expect(screen.getByAltText("Selected cover").getAttribute("src")).toBe(photo);
 });
@@ -413,9 +413,53 @@ it("waits for the historical gallery to open before downloading images for water
   request.mockResolvedValueOnce(reply({ candidates: [candidate] })).mockResolvedValueOnce(reply({ draft: old }));
   render(<NewListingFlow appraisalKind="sales" includeAgents={false} initialQuery={candidate.address} />);
   fireEvent.click(await screen.findByRole("button", { name: "Find property" }));
-  const openGallery = await screen.findByText(/Review past listing photos/);
+  const openGallery = await screen.findByText("Choose cover");
   expect(request).toHaveBeenCalledTimes(2);
   fireEvent.click(openGallery);
   await waitFor(() => expect(request).toHaveBeenCalledTimes(5));
   expect(request.mock.calls[2][0]).toContain("/api/collateral/export-image");
+});
+
+it.each(["sales", "lease"] as const)("keeps the correct unit in %s autocomplete and rejects a reversed resolution", async kind => {
+  const suggestions = ["19/7", "7/19"].map(unit => ({
+    address: unit + " Pine Street, Randwick NSW 2031", placeId: unit,
+    mainText: unit + " Pine Street", secondaryText: "Randwick NSW 2031",
+  }));
+  request.mockResolvedValueOnce(reply({ suggestions })).mockResolvedValueOnce(reply({ address: suggestions[0].address }));
+  render(<NewListingFlow appraisalKind={kind} includeAgents={false} />);
+  const input = await screen.findByRole("combobox");
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: suggestions[1].address } });
+  const match = await screen.findByRole("option", { name: /7\/19 Pine/ });
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+  fireEvent.click(match);
+  expect(await screen.findByText(/changed the unit/)).toBeTruthy();
+  expect(input).toHaveProperty("value", suggestions[1].address);
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+it.each(["sales", "lease"] as const)("shows only the latest gallery up front and lets %s users review older photos", async kind => {
+  const old = structuredClone(draft);
+  old.hero_image_url = null;
+  old.selected_image_urls = [];
+  old.scraped_listing_json!.propertyLookup = { source: "domain", matchedAt: "2026-12-22", media: [
+    { role: "photo", current: false, date: "2023-10-03", url: "https://example.com/older.jpg" },
+    { role: "floor_plan", current: false, date: "2026-12-01", url: "https://example.com/plan.jpg" },
+    ...Array.from({ length: 16 }, (_, n) => ({
+      role: "photo" as const, current: false, date: "2026-07-28", fromSale: true, url: photo + "/" + n,
+    })),
+  ] };
+  request.mockResolvedValueOnce(reply({ candidates: [candidate] })).mockResolvedValueOnce(reply({ draft: old }));
+  render(<NewListingFlow appraisalKind={kind} includeAgents={false} initialQuery={candidate.address} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Find property" }));
+  expect(await screen.findByText("16 images available")).toBeTruthy();
+  expect(screen.getByText("July 2026 sale · 1 older photo")).toBeTruthy();
+  expect(screen.getByAltText("Available photo").getAttribute("src")).toBe(photo + "/0");
+  fireEvent.click(screen.getByText("Choose cover"));
+  expect(screen.getAllByRole("button", { name: /^Select photo / })).toHaveLength(16);
+  fireEvent.click(screen.getByRole("button", { name: "Select latest photos" }));
+  expect(screen.getByText(/16 of 25 selected/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Older photos (1)"));
+  expect(await screen.findByRole("button", { name: /Select photo 1 from 3 Oct 2023/ })).toBeTruthy();
+  expect(screen.getByAltText("Selected cover").getAttribute("src")).toBe(photo + "/0");
 });

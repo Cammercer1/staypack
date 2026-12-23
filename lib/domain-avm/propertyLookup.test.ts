@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("./client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./client")>()),
   fetchDomainJson: vi.fn(),
@@ -106,7 +106,12 @@ const candidate = {
   state: "NSW",
   postcode: "2026",
 };
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-23T00:00:00Z"));
+});
+afterEach(() => vi.useRealTimers());
 it("uses current listing media, copy and agent portraits, keeping unknown parking blank", () => {
   const result = normalizePropertyLookup(profile, candidate.slug, active);
   expect(result).toMatchObject({
@@ -330,7 +335,7 @@ it("recovers only photos from a linked, verified sale when the profile has none"
   vi.mocked(fetchDomainJson).mockResolvedValueOnce({ data: { propertyDetails: soldProfile } }).mockResolvedValueOnce({ data: soldAd });
   const draft = await lookupDomainProperty(candidate);
   expect(draft.scraped_listing_json?.propertyLookup?.media).toEqual([
-    { role: "photo", current: false, date: "2025-06-13", url: "https://example.com/current.jpg" },
+    { role: "photo", current: false, fromSale: true, date: "2025-06-13", url: "https://example.com/current.jpg" },
   ]);
   expect(draft).toMatchObject({ hero_image_url: null, selected_image_urls: [], display_price: null, listing_url: null });
   expect(draft.scraped_listing_json?.agents).toEqual([]);
@@ -368,14 +373,66 @@ it("uses an independent historical gallery only if the linked sale has no verifi
   expect(draft).toMatchObject({ hero_image_url: null, selected_image_urls: [], display_price: null, listing_url: null });
 });
 
-it("skips independent discovery for active, profile and verified linked-sale photos", async () => {
+it("skips independent discovery for active listings, recent profiles and recent linked sales", async () => {
   const findSoldPhotos = vi.fn();
   vi.mocked(fetchDomainJson)
     .mockResolvedValueOnce({ data: { propertyDetails: { ...profile, media: [] } } })
     .mockResolvedValueOnce({ data: { ...active, media: [] } })
-    .mockResolvedValueOnce({ data: { propertyDetails: { ...profile, listings: [] } } })
+    .mockResolvedValueOnce({ data: { propertyDetails: { ...profile, listings: [],
+      media: [...profile.media, { ...profile.media[0], date: "2025-12-24" }],
+    } } })
     .mockResolvedValueOnce({ data: { propertyDetails: soldProfile } })
-    .mockResolvedValueOnce({ data: soldAd });
+    .mockResolvedValueOnce({ data: { ...soldAd, sold_date: "2026-07-01" } });
   for (let i = 0; i < 3; i++) await lookupDomainProperty(candidate, { findSoldPhotos });
   expect(findSoldPhotos).not.toHaveBeenCalled();
+});
+
+const recovered = {
+  url: "https://i2.au.reastatic.net/new.jpg", role: "photo" as const, current: false, fromSale: true, date: "2026-07-08",
+};
+it.each(["2023-10-03", "2025-09-21", "2025-12-23", undefined, "unknown", "2027-01-01"])(
+  "adds a newer exact sale to a stale or undated profile (%s) without changing the appraisal", async date => {
+    const propertyDetails = { ...profile, listings: [], media: [
+      { ...profile.media[0], date }, { ...profile.media[1], date: "2026-12-01" },
+    ] };
+    vi.mocked(fetchDomainJson).mockResolvedValueOnce({ data: { propertyDetails } });
+    const findSoldPhotos = vi.fn().mockResolvedValue([recovered]);
+    const draft = await lookupDomainProperty(candidate, { findSoldPhotos });
+    expect(findSoldPhotos).toHaveBeenCalledTimes(1);
+    expect(draft).toMatchObject({
+      hero_image_url: null, selected_image_urls: [], display_price: null, listing_url: null,
+      bedrooms: 2, bathrooms: 1, car_spaces: 1,
+    });
+    expect(draft.scraped_listing_json?.propertyLookup?.media).toMatchObject([
+      recovered, { url: "https://example.com/large.jpg", role: "photo" }, { role: "floor_plan" },
+    ]);
+    expect(draft.scraped_listing_json?.domainAvm).toEqual(normalizePropertyLookup(propertyDetails, candidate.slug).scraped_listing_json?.domainAvm);
+    expect(createListingSchema.safeParse(newListingPayload(draft, valuesFromListing(draft), [])).success).toBe(true);
+  },
+);
+
+it.each(["2025-09-20", "2025-09-21", "2026-01-18", "2026-02-31", "2027-01-01", "timeout"])(
+  "retains the original gallery when the sale date is too close, older or unavailable (%s)", async date => {
+    const propertyDetails = { ...profile, listings: [], media: [{ ...profile.media[0], date: "2025-09-21" }] };
+    vi.mocked(fetchDomainJson).mockResolvedValueOnce({ data: { propertyDetails } });
+    const findSoldPhotos = date === "timeout" ? vi.fn().mockRejectedValue(new Error("timeout"))
+      : vi.fn().mockResolvedValue([{ ...recovered, date }]);
+    const draft = await lookupDomainProperty(candidate, { findSoldPhotos });
+    expect(draft.scraped_listing_json?.images).toEqual(["https://example.com/large.jpg"]);
+  },
+);
+
+it("keeps only one copy of an existing image reused in a more recent sale", async () => {
+  vi.mocked(fetchDomainJson).mockResolvedValueOnce({ data: { propertyDetails: { ...profile, listings: [] } } });
+  const findSoldPhotos = vi.fn().mockResolvedValue([{ ...recovered, url: "https://example.com/large.jpg?size=2" }]);
+  const draft = await lookupDomainProperty(candidate, { findSoldPhotos });
+  expect(draft.scraped_listing_json?.images).toEqual(["https://example.com/large.jpg?size=2", "https://example.com/plan.jpg"]);
+});
+
+it("preserves an explicitly classified floor plan if the sale includes it as an unlabelled image", () => {
+  const draft = normalizePropertyLookup(profile, candidate.slug, undefined, [
+    recovered, { ...recovered, url: "https://example.com/plan.jpg" },
+  ]);
+  const plans = draft.scraped_listing_json?.propertyLookup?.media.filter(item => item.url.endsWith("plan.jpg"));
+  expect(plans).toEqual([expect.objectContaining({ role: "floor_plan" })]);
 });

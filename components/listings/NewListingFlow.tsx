@@ -115,7 +115,7 @@ function CountryListingFlow({
   const { reset } = form;
   const pastedUrl = mode === "address" ? pastedListingUrl(query) : null;
   const rental = appraisalKind === "lease";
-  const protectUnits = rental && country === "AU";
+  const protectUnits = Boolean(appraisalKind) && country === "AU";
   const requestedUnit = protectUnits && apartmentNumber(query);
   const showSaved = Boolean(appraisalKind && onSaved && ready && step === "find" && mode === "address" && !pastedUrl && !candidates.length && !busy && !duplicate);
   const savedProperties = useSavedAppraisalProperties(query, showSaved, protectUnits);

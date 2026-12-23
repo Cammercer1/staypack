@@ -6,6 +6,7 @@ import {
 import { createEmptyListingDraft } from "@/lib/listings/emptyListingDraft";
 import { buildScrapedListingFields } from "@/lib/listings/buildScrapedListingFields";
 import { getMetaKeyForUrl } from "@/lib/listings/listingImageMeta";
+import { soldCompCutoff } from "@/lib/sales/saleCompFreshness";
 import { sameProperty } from "@/lib/listings/propertyIdentity";
 import { isProfileRangeAliasCandidate, selectProfileCandidate } from "./profileAddress";
 import { normalizeAdvertisedPrice } from "@/lib/listings/pricing";
@@ -80,6 +81,18 @@ export async function searchDomainProperties(
     .slice(0, 8);
 }
 
+function mediaDate(value: unknown) {
+  const day = string(value)?.slice(0, 10);
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+  const timestamp = Date.parse(day);
+  if (timestamp <= Date.now() && new Date(timestamp).toISOString().startsWith(day)) return day;
+}
+
+function latestPhotoDate(media: LookupMedia[]) {
+  return media.filter(item => item.role === "photo" && item.date)
+    .map(item => item.date!).sort().at(-1);
+}
+
 function profileMedia(profile: Obj): LookupMedia[] {
   return array(profile.media)
     .map(object)
@@ -97,7 +110,7 @@ function profileMedia(profile: Obj): LookupMedia[] {
             item.type === "floorplan"
               ? ("floor_plan" as const)
               : ("photo" as const),
-          date: string(item.date)?.slice(0, 10),
+          date: mediaDate(item.date),
           current: false,
         },
       ];
@@ -228,14 +241,23 @@ export function normalizePropertyLookup(
       httpUrl(live?.seoUrl) ??
       `https://www.domain.com.au/${slug}-${current.id}`)
     : null;
-  const history = [...profileMedia(profile), ...pastPhotos];
+  let history = profileMedia(profile);
+  if (pastPhotos.length) {
+    // Recovered campaigns are newest first. Keep an existing plan classified
+    // as a plan even if its URL was also returned as unlabelled sale media.
+    const seen = new Set(history.filter(item => item.role === "floor_plan").map(item => getMetaKeyForUrl(item.url)));
+    const recovered = pastPhotos.filter(item => {
+      const key = getMetaKeyForUrl(item.url);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    const originals = history.filter(item => item.role === "floor_plan" || !seen.has(getMetaKeyForUrl(item.url)));
+    history = [...recovered, ...originals];
+  }
   const activeMedia = current ? listingMedia(current) : [];
   const media = activeMedia.some(m => m.role === "photo") ? activeMedia : [...activeMedia, ...history];
-  const selectedDate = media
-    .filter((m) => m.role === "photo" && m.date)
-    .map((m) => m.date!)
-    .sort()
-    .at(-1);
+  const selectedDate = latestPhotoDate(media);
   // Historical images need explicit selection; active listing photos are ready to review.
   const selected = current
     ? activeMedia
@@ -423,9 +445,9 @@ export async function lookupDomainProperty(
         const address = liveAddress(ad);
         if (Number(ad.id) === sold.listingId && string(ad.lifecycle_status)?.toLowerCase() === "sold" &&
             address.suburb && address.state && address.postcode && sameProperty(requestedAddress, address)) {
-          const date = string(ad.sold_date)?.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+          const date = mediaDate(ad.sold_date);
           for (const item of listingMedia(ad)) {
-            if (item.role === "photo") pastPhotos.push({ ...item, current: false, date });
+            if (item.role === "photo") pastPhotos.push({ ...item, current: false, fromSale: true, date });
           }
         }
       } catch {
@@ -435,10 +457,17 @@ export async function lookupDomainProperty(
   }
   let draft = normalizePropertyLookup(profile, candidate.slug, details, pastPhotos);
   const subject = draft.scraped_listing_json;
-  if (findSoldPhotos && !live.length && subject && sameProperty(requestedAddress, draft) &&
-      !subject.propertyLookup?.media.some(item => item.role === "photo")) {
-    const photos = await findSoldPhotos(subject);
-    if (photos.length) draft = normalizePropertyLookup(profile, candidate.slug, details, photos);
+  if (findSoldPhotos && !live.length && subject && sameProperty(requestedAddress, draft)) {
+    const latest = latestPhotoDate(subject.propertyLookup?.media ?? []);
+    // Keep fresh profiles fast. A sale can close months after the photos were
+    // listed, so a slightly later sale date alone doesn't prove a new campaign.
+    if (!latest || latest <= soldCompCutoff(new Date(), 12).toISOString().slice(0, 10)) {
+      const photos = await findSoldPhotos(subject).catch(() => []);
+      const sold = mediaDate(photos[0]?.date);
+      if (sold && (!latest || Date.parse(sold) - Date.parse(latest) >= 120 * 86_400_000)) {
+        draft = normalizePropertyLookup(profile, candidate.slug, details, [...photos, ...pastPhotos]);
+      }
+    }
   }
   if (!sameProperty(profileAddress, requestedAddress)) {
     // Keep the verified listing alias; original profile data retains its canonical address.
