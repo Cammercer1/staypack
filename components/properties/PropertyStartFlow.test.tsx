@@ -71,3 +71,19 @@ it("allows other creation flows to reopen saved documents without enforcing new-
   fireEvent.click(screen.getByRole("button", { name: "Continue to brochure" }));
   await waitFor(() => expect(proceed).toHaveBeenCalledWith(listing));
 });
+
+it.each(["sales", "lease"] as const)("shows available past photos on saved %s properties without using them as a cover", async kind => {
+  const listing = structuredClone(fixtures.listing);
+  listing.hero_image_url = null;
+  listing.selected_image_urls = [];
+  listing.scraped_listing_json!.propertyLookup = { matchedAt: "2026-12-22", source: "domain", media: [
+    { role: "floor_plan", current: false, url: "https://example.com/plan.jpg" },
+    { role: "photo", current: false, url: "https://example.com/1.jpg" },
+    { role: "photo", current: false, url: "https://example.com/2.jpg" },
+  ] };
+  const proceed = vi.fn();
+  render(<PropertyStartFlow initialListing={listing} storageKey="saved" minimumPhotos={0} appraisalKind={kind} continueLabel="Continue" onContinue={proceed} />);
+  expect(screen.getByText("2 photos available. Choose a cover in Edit proposal.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(proceed).toHaveBeenCalledWith(expect.objectContaining({ hero_image_url: null, selected_image_urls: [] })));
+});
