@@ -5,6 +5,7 @@ import { ListingThumbnail } from "./ListingThumbnail";
 import { usePhotoWatermarks } from "@/components/listings/usePhotoWatermarks";
 import { isPropertyProviderDiagnostic } from "@/lib/listings/userFacingPropertyMessages";
 
+import { useState } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { Check, ChevronDown, ImageIcon, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,14 +32,16 @@ function PropertyPhotos({
   appraisalKind,
   draft,
   onChange,
+  scanPhotos = true,
 }: {
+  scanPhotos?: boolean;
   appraisalKind?: "lease" | "sales";
   draft: Listing;
   onChange: (draft: Listing) => void;
 }) {
   const media = draft.scraped_listing_json?.propertyLookup?.media ?? [];
   const photos = media.filter((item) => item.role === "photo");
-  const { marks } = usePhotoWatermarks(photos.map(item => item.url));
+  const { marks } = usePhotoWatermarks(scanPhotos ? photos.map(item => item.url) : []);
   const plans = media.filter((item) => item.role === "floor_plan");
   const selected = draft.selected_image_urls ?? [];
   const dates = [...new Set(photos.map((item) => item.date ?? ""))]
@@ -247,6 +250,7 @@ export function NewListingReview({
   onImportUrl?: () => void;
   includeAgents?: boolean;
 }) {
+  const [photosOpen, setPhotosOpen] = useState(false);
   const source = draft.scraped_listing_json?.propertyLookup;
   const photos = source?.media.filter(item => item.role === "photo") ?? [];
   const latest = photos.reduce<LookupMedia | undefined>((best, photo) =>
@@ -369,7 +373,10 @@ export function NewListingReview({
           <p>No photos found by address. Try a current or sold listing link, or add photos later.</p>
           <Button type="button" variant="outline" className="min-h-11" onClick={onImportUrl}>Import listing URL</Button>
         </div>
-      ) : appraisalKind ? <details className="group/photos rounded-2xl border bg-card p-4">
+      ) : appraisalKind ? <details
+        className="group/photos rounded-2xl border bg-card p-4"
+        onToggle={event => setPhotosOpen(event.currentTarget.open)}
+      >
         <summary className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-medium">
           {preview && <ListingThumbnail className="h-14 w-14 rounded-lg sm:w-20" address={draft.hero_image_url ? "Selected cover" : "Available photo"} src={preview} />}
           <span className="min-w-0">
@@ -382,7 +389,12 @@ export function NewListingReview({
           </span>
           <ChevronDown aria-hidden="true" className="ml-auto size-4 shrink-0 group-open/photos:rotate-180" />
         </summary>
-        <PropertyPhotos appraisalKind={appraisalKind} draft={draft} onChange={onDraftChange} />
+        <PropertyPhotos
+          appraisalKind={appraisalKind}
+          draft={draft}
+          onChange={onDraftChange}
+          scanPhotos={photosOpen || selected > 0 || Boolean(latest?.current)}
+        />
       </details> : <PropertyPhotos draft={draft} onChange={onDraftChange} />}
       {includeAgents && <ListingAgentsEditor
         agents={agents}

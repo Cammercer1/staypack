@@ -341,7 +341,10 @@ export function normalizePropertyLookup(
 
 export async function lookupDomainProperty(
   candidate: PropertyCandidate,
-  suppliedDetails?: Obj,
+  { suppliedDetails, findSoldPhotos }: {
+    suppliedDetails?: Obj;
+    findSoldPhotos?: (subject: ParsedListing) => Promise<LookupMedia[]>;
+  } = {},
 ): Promise<Listing> {
   if (!hasDomainAvmConfig() || !candidate.slug)
     throw new Error(
@@ -406,7 +409,7 @@ export async function lookupDomainProperty(
         "The active listing could not be loaded. Property details are available; you can retry or continue manually.";
     }
   }
-  // Only use a sold advert linked by this profile. An id alone is not proof of
+  // Prefer a sold advert linked by the profile. An id alone is not proof of
   // the dwelling. Never import historical agents, copy, pricing or a cover.
   const pastPhotos: LookupMedia[] = [];
   if (!live.length && !profileMedia(profile).some(item => item.role === "photo")) {
@@ -430,7 +433,13 @@ export async function lookupDomainProperty(
       }
     }
   }
-  const draft = normalizePropertyLookup(profile, candidate.slug, details, pastPhotos);
+  let draft = normalizePropertyLookup(profile, candidate.slug, details, pastPhotos);
+  const subject = draft.scraped_listing_json;
+  if (findSoldPhotos && !live.length && subject && sameProperty(requestedAddress, draft) &&
+      !subject.propertyLookup?.media.some(item => item.role === "photo")) {
+    const photos = await findSoldPhotos(subject);
+    if (photos.length) draft = normalizePropertyLookup(profile, candidate.slug, details, photos);
+  }
   if (!sameProperty(profileAddress, requestedAddress)) {
     // Keep the verified listing alias; original profile data retains its canonical address.
     draft.property_address = candidate.streetAddress.split(",")[0].trim();
@@ -472,5 +481,5 @@ export async function importDomainProperty(url: string) {
   const candidates = await searchDomainProperties(query);
   const candidate = selectProfileCandidate(candidates, address);
   if (!candidate) return null;
-  return lookupDomainProperty(candidate, details);
+  return lookupDomainProperty(candidate, { suppliedDetails: details });
 }

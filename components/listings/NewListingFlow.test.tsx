@@ -399,3 +399,23 @@ it("offers a listing import for an empty profile without saving anything", async
   expect(screen.getByRole("button", { name: "Import listing URL" })).toBeTruthy();
   expect(request).toHaveBeenCalledTimes(2);
 });
+
+it("waits for the historical gallery to open before downloading images for watermark checks", async () => {
+  const old = structuredClone(draft);
+  old.hero_image_url = null;
+  old.selected_image_urls = [];
+  old.scraped_listing_json!.propertyLookup = {
+    source: "domain", matchedAt: "2026-12-22",
+    media: [1, 2, 3].map(n => ({
+      url: "https://i2.au.reastatic.net/" + n + "/image.jpg", role: "photo", current: false, date: "2025-06-13",
+    })),
+  };
+  request.mockResolvedValueOnce(reply({ candidates: [candidate] })).mockResolvedValueOnce(reply({ draft: old }));
+  render(<NewListingFlow appraisalKind="sales" includeAgents={false} initialQuery={candidate.address} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Find property" }));
+  const openGallery = await screen.findByText(/Review past listing photos/);
+  expect(request).toHaveBeenCalledTimes(2);
+  fireEvent.click(openGallery);
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(5));
+  expect(request.mock.calls[2][0]).toContain("/api/collateral/export-image");
+});

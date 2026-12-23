@@ -18,6 +18,7 @@ import {
   propertyCandidateSchema,
   type PropertyCandidate,
 } from "@/lib/listings/propertyLookupTypes";
+import { findSoldPhotos } from "@/lib/listings/soldListingPhotos";
 import { findExistingProperty } from "@/lib/listings/findExistingProperty";
 import { createEmptyListingDraft } from "@/lib/listings/emptyListingDraft";
 import { buildScrapedListingFields } from "@/lib/listings/buildScrapedListingFields";
@@ -116,7 +117,7 @@ export async function POST(request: Request) {
         }
       } else {
         draft = body.candidate.source === "domain"
-          ? await lookupDomainProperty(body.candidate)
+          ? await lookupDomainProperty(body.candidate, { findSoldPhotos })
           : await lookupGoogleProperty(body.candidate);
       }
     } else if (country === "US") {

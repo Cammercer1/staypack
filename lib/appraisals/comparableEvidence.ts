@@ -138,7 +138,7 @@ function physicalFit(
 
 export type Match = ReturnType<typeof physicalFit>;
 // Keep duplex evidence separate from detached houses without changing sale pricing.
-function evidenceFamily(type?: string) {
+export function evidenceFamily(type?: string) {
   return /\b(?:duplex|semi[- ]?detached)\b/i.test(type ?? "") ? "duplex" : propertyTypeFamily(type);
 }
 

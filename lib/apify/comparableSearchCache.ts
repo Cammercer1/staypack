@@ -204,14 +204,16 @@ function databaseComparableSearchCacheStore(): ComparableSearchCacheStore | null
 export async function loadComparableSearchThroughCache({
   request,
   loader,
+  cacheOnly = false,
   store = databaseComparableSearchCacheStore(),
 }: {
   request: ApifyComparableSearchRequest;
+  cacheOnly?: boolean;
   loader: () => Promise<ApifyReaListingRecord[]>;
   store?: ComparableSearchCacheStore | null;
 }): Promise<ApifyReaListingRecord[]> {
   if (!store) {
-    return loader();
+    return cacheOnly ? [] : loader();
   }
 
   const cacheKey = buildComparableSearchCacheKey(request);
@@ -223,6 +225,8 @@ export async function loadComparableSearchThroughCache({
       `Unable to read comparable search cache; continuing with ${request.provider ?? "apify_rea"}: ${error instanceof Error ? error.message : "unknown error"}`,
     );
   }
+
+  if (cacheOnly) return [];
 
   const existing = inFlightSearches.get(cacheKey);
   if (existing) return existing;
