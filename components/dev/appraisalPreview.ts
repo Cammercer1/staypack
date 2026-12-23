@@ -34,8 +34,19 @@ export function appraisalPreview(data: RegressionFixtures, kind: "lease" | "sale
     id: crypto.randomUUID(), name, email: `${name.split(" ")[0].toLowerCase()}@example.test`, role: "Property manager", phone: "", photoUrl: "",
   }));
   const now = () => new Date().toISOString();
+  // Exercise the same historical gallery and explicit photo opt-in as a fresh address.
+  const plan = new URL("/collateral/refined-floor-plan-preview.png", window.location.origin).href;
   let listing: Listing = { ...saved, id: "new-" + kind, property_address: candidate.streetAddress, listing_url: null,
-    listing_description: "", listing_title: "", scraped_listing_json: null };
+    listing_description: "", listing_title: "", hero_image_url: null, selected_image_urls: [],
+    scraped_listing_json: {
+      images: [...photos, plan], agents: [], confidence: "high",
+      warnings: ["Historical photos are dated 2025-06-13. Review them before use."],
+      propertyLookup: { source: "domain", matchedAt: now(), media: [
+        ...photos.map(url => ({ url, role: "photo" as const, current: false, date: "2025-06-13", fromSale: true })),
+        { url: plan + "?previous", role: "floor_plan", current: false, date: "2023-01-09" },
+        { url: plan, role: "floor_plan", current: false, date: "2025-06-13", planCheck: "floor_plan" },
+      ] },
+    } };
   let appraisal = appraisalPreviewDraft(data, "mock-" + kind, listing, kind);
   let revision = 0;
   let draft: ProposalWorkspace["draft"] = null;

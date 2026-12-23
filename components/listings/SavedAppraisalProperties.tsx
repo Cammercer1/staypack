@@ -24,14 +24,14 @@ export function SavedAppraisalProperties({ query, disabled, onSelect, options }:
   if (options.error) return <p role="alert" className="mt-3 text-sm text-destructive">{options.error}</p>;
   if (options.loading) return <p role="status" className="sr-only">Searching saved properties…</p>;
   if (!options.data.length) return null;
-  return <section className="mt-3 rounded-xl border bg-card p-2" aria-label="Saved properties">
-    <h3 className="px-2 py-1 text-xs font-semibold text-muted-foreground">{query.trim() ? "Saved properties" : "Recently used properties"}</h3>
-    <ul className="max-h-60 divide-y overflow-y-auto">
-      {options.data.slice(0, query.trim() ? 20 : 3).map(property => <li key={property.id}>
-        <button type="button" disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={() => void onSelect(property.id)} className="flex min-h-16 w-full items-center gap-3 rounded-lg p-2 text-left text-sm hover:bg-muted">
-          <ListingThumbnail emptyLabel="No cover photo" src={property.hero_image_url || property.preview_image_url || null} address={property.property_address || "Property"} className="size-12 shrink-0" />
+  return <section className="mt-3 border-t border-base-300 pt-3" aria-label="Saved properties">
+    <h3 className="pb-1 font-sans text-sm font-semibold tracking-normal text-base-content/80">{query.trim() ? "Saved properties" : "Recently used properties"}</h3>
+    <ul className="max-h-60 divide-y divide-base-300 overflow-y-auto">
+      {options.data.slice(0, query.trim() ? 20 : 3).map((property, index) => <li key={property.id}>
+        <button type="button" disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={() => void onSelect(property.id)} className="flex min-h-16 w-full items-center gap-3 rounded-lg py-2 pr-1 text-left text-sm hover:bg-base-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+          <ListingThumbnail eager={!query.trim() && index === 0} emptyLabel="No cover photo" src={property.hero_image_url || property.preview_image_url || null} address={property.property_address || "Property"} className="size-12 shrink-0 rounded-lg" />
           <span className="min-w-0 flex-1 break-words"><span className="block font-medium">{streetOnly(property.property_address ?? "", property.suburb)}</span>
-            <span className="text-muted-foreground">{[property.suburb, property.state, property.postcode].filter(Boolean).join(" ")}</span>
+            <span className="text-base-content/75">{[property.suburb, property.state, property.postcode].filter(Boolean).join(" ")}</span>
           </span>
           <ArrowRight className="size-4 shrink-0" aria-hidden />
         </button>
