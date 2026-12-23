@@ -30,7 +30,7 @@ beforeEach(() => {
   vi.stubEnv("RAPIDAPI_REA_HOST", "test.invalid");
   vi.stubEnv("RAPIDAPI_REA_MAX_LISTINGS", "100");
   vi.stubEnv("REA_COMPARABLE_CACHE_ENABLED", "false");
-  vi.stubGlobal("fetch", fetcher.mockReset());
+  vi.stubGlobal("fetch", fetcher.mockReset().mockImplementation(async () => Response.json({ searchResults: [] })));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -69,9 +69,10 @@ it("performs just one street search on a cold cache, filtering duplicates, plans
   const [request, options] = fetcher.mock.calls[0];
   const url = new URL(String(request));
   expect(url.searchParams.get("url")).toBe(
-    "https://www.realestate.com.au/sold/in-cowper%2Bst%2C%2Bfairy%2Bmeadow%2C%2Bnsw%2B2519/list-1",
+    "https://www.realestate.com.au/sold/in-cowper+st,+fairy+meadow,+nsw+2519/list-1?activeSort=solddate&source=refinement",
   );
   expect(url.searchParams.get("searchType")).toBe("Sold");
+  expect(url.searchParams.get("resultCount")).toBe("25");
   expect(options?.signal).toBeInstanceOf(AbortSignal);
 });
 
@@ -99,8 +100,48 @@ it("does not guess between two competing sales or reuse a different unit", async
   expect(await findSoldPhotos(unit)).toEqual(expected);
 });
 
-it("leaves the gallery empty without retrying on a provider timeout", async () => {
+it.each(["empty", "timeout", "neighbour"])("recovers a missing street result (%s) from a single local sales search", async mode => {
+  if (mode === "timeout") fetcher.mockRejectedValueOnce(new DOMException("Timeout", "TimeoutError"));
+  else fetcher.mockResolvedValueOnce(Response.json({ searchResults: mode === "empty" ? [] : [nextDoor] }));
+  fetcher.mockResolvedValueOnce(Response.json({ searchResults: [nextDoor, sale] }));
+  expect(await findSoldPhotos(subject)).toEqual(expected);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  const [request, options] = fetcher.mock.calls[1];
+  const url = new URL(String(request));
+  expect(url.searchParams.get("url")).toBe(
+    "https://www.realestate.com.au/sold/with-4-bedrooms-in-fairy-meadow,+nsw+2519/list-1?maxBeds=4&activeSort=solddate&source=refinement&numBaths=2&numParkingSpaces=2",
+  );
+  expect(url.searchParams.get("bedsRange")).toBe("min:4,max:4");
+  expect(options?.signal).toBeInstanceOf(AbortSignal);
+});
+
+it("keeps the gallery empty if both distinct searches time out", async () => {
   fetcher.mockRejectedValue(new DOMException("Timeout", "TimeoutError"));
   expect(await findSoldPhotos(subject)).toEqual([]);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it("cannot conceal conflicting sales by narrowing the filters", async () => {
+  fetcher.mockResolvedValueOnce(Response.json({ searchResults: [{ ...sale, listing_id: "103", beds: 3 }] }));
+  fetcher.mockResolvedValueOnce(Response.json({ searchResults: [sale] }));
+  expect(await findSoldPhotos(subject)).toEqual([]);
+});
+
+it("reuses the single cached local search without a second provider request", async () => {
+  vi.stubEnv("REA_COMPARABLE_CACHE_ENABLED", "true");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://db.invalid");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test");
+  fetcher.mockResolvedValueOnce(Response.json([])).mockResolvedValueOnce(Response.json([{
+    records_json: [rapidApiReaListingToRecord(sale)],
+  }]));
+  expect(await findSoldPhotos(subject)).toEqual(expected);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  for (const [req] of fetcher.mock.calls) {
+    expect(new URL(req instanceof Request ? req.url : req).hostname).toBe("db.invalid");
+  }
+});
+
+it("does not widen to the whole suburb without a bedroom count", async () => {
+  expect(await findSoldPhotos({ ...subject, bedrooms: undefined })).toEqual([]);
   expect(fetcher).toHaveBeenCalledTimes(1);
 });

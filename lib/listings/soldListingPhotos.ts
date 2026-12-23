@@ -56,25 +56,43 @@ export async function findSoldPhotos(subject: ParsedListing): Promise<LookupMedi
   if (family === "other" || (family === "unit" && !apartmentNumber(address))) return [];
 
   try {
-    // Reuse the sales discovery cache before it excludes the subject from pricing.
-    // A miss must never start a multi-query suburb search during address entry.
+    // Reuse the full sales batch or an earlier single filtered search. Never
+    // run the entire discovery ladder just to find historical photos.
+    let filteredUrl: string | undefined;
     if (subject.bedrooms) {
       const attempts = buildSaleDiscoverAttemptsForChannel(subject, parseListingPremiumSignals(subject), "sold");
-      const cached = await scrapeRapidApiReaSearchUrls({
-        searchUrls: attempts.slice(0, MAX_SALE_PRIMARY_BATCH_URLS).map(attempt => attempt.searchUrl),
-        cacheOnly: true,
-      });
+      const searchUrls = attempts.slice(0, MAX_SALE_PRIMARY_BATCH_URLS).map(attempt => attempt.searchUrl);
+      let cached = await scrapeRapidApiReaSearchUrls({ searchUrls, cacheOnly: true });
+      if (!cached.length && searchUrls.length > 1) {
+        cached = await scrapeRapidApiReaSearchUrls({ searchUrls: [searchUrls[0]], cacheOnly: true });
+      }
       const photos = matchingPhotos(subject, cached);
       if (photos.length) return photos;
+      if (!cached.length) filteredUrl = searchUrls[0];
     }
 
     if (!hasRapidApiReaConfig()) return [];
-    const location = encodeURIComponent([street, suburb, state + " " + postcode].join(", ").replace(/\s+/g, "+"));
-    const records = await scrapeRapidApiReaSearchUrls({
-      searchUrls: ["https://www.realestate.com.au/sold/in-" + location + "/list-1"],
+    // The provider wraps this URL in URLSearchParams. Keep the location
+    // delimiters literal, as in the working suburb searches.
+    const location = [street, suburb, state + " " + postcode]
+      .map(part => part.split(/\s+/).map(encodeURIComponent).join("+"))
+      .join(",+");
+    const streetResults = await scrapeRapidApiReaSearchUrls({
+      searchUrls: ["https://www.realestate.com.au/sold/in-" + location + "/list-1?activeSort=solddate&source=refinement"],
+      maxItems: 25,
       signal: AbortSignal.timeout(3500),
+    }).catch(() => []);
+    const photos = matchingPhotos(subject, streetResults);
+    if (photos.length || !filteredUrl) return photos;
+
+    // Some streets return no usable results. Search one tightly filtered
+    // suburb page and match the full street address locally. Keep both sets
+    // of evidence so a conflicting sale cannot be hidden by the filters.
+    const localSales = await scrapeRapidApiReaSearchUrls({
+      searchUrls: [filteredUrl],
+      signal: AbortSignal.timeout(6000),
     });
-    return matchingPhotos(subject, records);
+    return matchingPhotos(subject, [...localSales, ...streetResults]);
   } catch {
     // A slow or unavailable gallery must never block use of a verified profile.
     return [];
