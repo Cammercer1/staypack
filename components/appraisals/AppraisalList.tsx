@@ -18,13 +18,14 @@ export function AppraisalList({ rows, kind, recent = false }: { rows: Row[]; kin
       {rows.map(row => {
         const product = kind ?? row.kind ?? "str";
         const address = row.report.listing.property_address || "Untitled property";
+        const cover = row.cover_image_url === undefined ? row.report.listing.hero_image_url : row.cover_image_url;
         const status = row.proposal_status === "Ready to share" ? "Ready to publish" : row.proposal_status || appraisalStatusLabel(row.report.status);
         const hasChanges = status === "Published · changes to share";
         const published = hasChanges || row.proposal_status === "Published";
         const updated = row.updated_at > row.report.updated_at ? row.updated_at : row.report.updated_at;
         return <li key={row.report_id} className={cn("relative isolate grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,44%)] items-center gap-x-3 gap-y-1 bg-base-100 px-4 py-4 hover:bg-base-200/55 focus-within:bg-base-200/55 @min-[46rem]/appraisals:gap-x-5 @min-[46rem]/appraisals:px-5", columns)}>
           <div className="col-span-2 mb-2 flex min-w-0 items-center gap-3 @min-[46rem]/appraisals:col-span-1 @min-[46rem]/appraisals:mb-0">
-            <ListingThumbnail emptyLabel="No cover photo" src={row.report.listing.hero_image_url} address={address} className="h-14 w-16 @min-[46rem]/appraisals:w-20" />
+            <ListingThumbnail emptyLabel="No cover photo" src={cover} address={address} className="h-14 w-16 @min-[46rem]/appraisals:w-20" />
             <div className="min-w-0">
               {!kind && <p className="mb-0.5 text-xs text-base-content/70">{appraisalKindLabels[product]} appraisal</p>}
               <h3 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]">

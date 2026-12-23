@@ -8,7 +8,9 @@ import type { LookupMedia } from "./propertyLookupTypes";
 import { isPropertyPhoto, resolveCollateralImageSelection } from "./collateralImages";
 import { getMetaKeyForUrl, resolveListingImageRole } from "./listingImageMeta";
 
-type PhotoSource = Pick<Listing, "scraped_listing_json" | "listing_image_meta">;
+type PhotoSource = Pick<Listing, "listing_image_meta"> & {
+  scraped_listing_json: { images: string[]; propertyLookup?: { media: LookupMedia[] } } | null;
+};
 type PhotoLibrary = PhotoSource & Partial<Pick<Listing, "uploaded_image_urls" | "selected_image_urls" | "hero_image_url">>;
 const photoKey = (url: string) => getMetaKeyForUrl(normalizeReaImageUrl(url));
 
