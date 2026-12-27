@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { appraisalPhotoFilter, appraisalPhotoGallery } from "@/lib/listings/appraisalPhotos";
+import { appraisalMediaKey } from "@/lib/listings/appraisalMediaKey";
 import { normalizeReaImageUrl } from "@/lib/scraping/rea/normalizeReaImageUrl";
 import { getListingImagePool } from "@/lib/listings/collateralImages";
 import { MAX_LANDING_IMAGES } from "@/lib/listings/collateralImageLimits";
@@ -45,9 +46,9 @@ export function availableProposalPhotos(
   listing: Pick<Listing, "scraped_listing_json" | "uploaded_image_urls">, data: ProposalData,
   appraisal?: Pick<Listing, "scraped_listing_json" | "listing_image_meta">,
 ): string[] {
-  const plans = new Set(listing.scraped_listing_json?.propertyLookup?.media
-    .filter(item => item.role === "floor_plan").map(item => item.url));
-  const library = getListingImagePool(listing).filter(url => !plans.has(url));
+  const excluded = new Set(listing.scraped_listing_json?.propertyLookup?.media
+    .filter(item => item.role !== "photo").map(item => appraisalMediaKey(item.url)));
+  const library = getListingImagePool(listing).filter(url => !excluded.has(appraisalMediaKey(url)));
   const photo = appraisal && appraisalPhotoFilter(appraisal, listing.scraped_listing_json);
   const lookup = appraisal?.scraped_listing_json?.propertyLookup?.media
     .filter(item => item.role === "photo").map(item => item.url) ?? [];

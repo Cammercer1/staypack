@@ -6,7 +6,8 @@ import { MAX_LANDING_IMAGES } from "./collateralImageLimits";
 import { groupListingPhotos } from "./photoGroups";
 import type { LookupMedia } from "./propertyLookupTypes";
 import { isPropertyPhoto, resolveCollateralImageSelection } from "./collateralImages";
-import { getMetaKeyForUrl, resolveListingImageRole } from "./listingImageMeta";
+import { resolveListingImageRole } from "./listingImageMeta";
+import { appraisalMediaKey as photoKey } from "./appraisalMediaKey";
 
 /** Private review fields only. Never persist these on the shared listing. */
 export type ReviewedProperty = Listing & { photoReviewToken?: string; importedSelection?: string[] };
@@ -15,18 +16,17 @@ type PhotoSource = Pick<Listing, "listing_image_meta"> & {
   scraped_listing_json: { images: string[]; propertyLookup?: { media: LookupMedia[] } } | null;
 };
 type PhotoLibrary = PhotoSource & Partial<Pick<Listing, "uploaded_image_urls" | "selected_image_urls" | "hero_image_url">>;
-const photoKey = (url: string) => getMetaKeyForUrl(normalizeReaImageUrl(url));
 
 /** Apply the appraisal's classifications even when the saved property predates detection. */
 export function appraisalPhotoFilter(listing: PhotoSource, parsed = listing.scraped_listing_json) {
-  const plans = new Set<string>();
+  const excluded = new Set<string>();
   for (const source of [listing.scraped_listing_json, parsed]) {
     for (const item of source?.propertyLookup?.media ?? []) {
-      if (item.role === "floor_plan") plans.add(photoKey(item.url));
+      if (item.role !== "photo") excluded.add(photoKey(item.url));
     }
   }
   return (url: string) => isPropertyPhoto(url) &&
-    !plans.has(photoKey(url)) &&
+    !excluded.has(photoKey(url)) &&
     resolveListingImageRole(listing.listing_image_meta, url) !== "floor_plan";
 }
 

@@ -11,7 +11,7 @@ import type { Listing } from "@/lib/types";
 import type { AppraisalInputs } from "@/lib/appraisals/workspaceTypes";
 import { appraisalPhotoGallery, withAppraisalPhotoDefaults, type ReviewedProperty } from "./appraisalPhotos";
 import { MAX_LANDING_IMAGES } from "./collateralImageLimits";
-import { detectFloorPlans } from "./detectFloorPlans";
+import { detectFloorPlans, type MediaInspections } from "./detectFloorPlans";
 import { getMetaKeyForUrl } from "./listingImageMeta";
 import { lookupMediaSchema, propertyLookupSourceSchema, type LookupMedia } from "./propertyLookupTypes";
 import { findSoldPhotos } from "./soldListingPhotos";
@@ -63,7 +63,11 @@ function combineMedia(listing: Listing, incoming: LookupMedia[]) {
   for (const item of incoming) merged.set(getMetaKeyForUrl(item.url), item);
   for (const item of saved.media) {
     const key = getMetaKeyForUrl(item.url);
-    if (!merged.has(key) || item.role === "floor_plan") merged.set(key, { ...item, current: false });
+    const current = merged.get(key);
+    if (!current) merged.set(key, { ...item, current: false });
+    else if (item.role !== "photo" && current.role === "photo") {
+      merged.set(key, { ...current, role: item.role, planCheck: item.planCheck });
+    }
   }
   return [...merged.values()];
 }
@@ -107,8 +111,8 @@ export async function confirmedAppraisalPhotos(listing: Listing, token?: string,
 export async function reviewSavedAppraisalPhotos(listing: Listing, { includeProfile }: PhotoReviewOptions = {}): Promise<ReviewedProperty> {
   const lookup = listing.scraped_listing_json?.propertyLookup;
   const legacy = importedAll(listing);
-  const original = await detectFloorPlans(listing);
-  let reviewed: ReviewedProperty = original;
+  const inspections: MediaInspections = new Map();
+  let refresh: ReturnType<typeof matchedPropertyProfile> | undefined;
   let strProfileAttemptedAt: number | undefined;
   const age = Date.now() - Date.parse(lookup?.matchedAt ?? "");
   const checkedRecently = includeProfile ? hasFreshPropertyProfile(listing) : lookup?.source === "domain" && age >= 0 && age < 86400000;
@@ -117,8 +121,20 @@ export async function reviewSavedAppraisalPhotos(listing: Listing, { includeProf
       process.env.SUPABASE_SERVICE_ROLE_KEY) {
     const signal = AbortSignal.timeout(9500);
     if (includeProfile) strProfileAttemptedAt = Date.now();
+    refresh = matchedPropertyProfile(listing, { signal, findSoldPhotos: subject => findSoldPhotos(subject, signal) });
+  }
+  // The remote match and the library scan are independent. Only inspect
+  // newly encountered thumbnails when the two galleries are combined.
+  const [original, match] = await Promise.all([
+    detectFloorPlans(listing, inspections),
+    refresh?.catch(() => {
+      console.warn("Using saved appraisal photos after an unavailable refresh");
+      return undefined;
+    }),
+  ]);
+  let reviewed: ReviewedProperty = original;
+  if (match) {
     try {
-      const match = await matchedPropertyProfile(listing, { signal, findSoldPhotos: subject => findSoldPhotos(subject, signal) });
       const profile = includeProfile && hasFreshPropertyProfile(match) ? strProfile.parse(match.scraped_listing_json) : undefined;
       // A manually added home may have an undated image pool and no lookup metadata.
       const existing = original.scraped_listing_json?.propertyLookup?.media ?? (original.scraped_listing_json?.images ?? []).map((url): LookupMedia =>
@@ -126,7 +142,7 @@ export async function reviewSavedAppraisalPhotos(listing: Listing, { includeProf
       const subject = lookup ? original : withMedia(original, existing, profile);
       const media = combineMedia(subject, match.scraped_listing_json?.propertyLookup?.media ?? []);
       if (profile || (media && JSON.stringify(media) !== JSON.stringify(existing))) {
-        const checked = await detectFloorPlans(withMedia(original, media ?? existing, profile));
+        const checked = await detectFloorPlans(withMedia(original, media ?? existing, profile), inspections);
         const photoReviewToken = signedReview(listing, {
           media: checked.scraped_listing_json!.propertyLookup!.media, profile,
           strProfileAttemptedAt: profile ? undefined : strProfileAttemptedAt,
