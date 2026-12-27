@@ -143,7 +143,8 @@ it("keeps originals on timeout, wrong content, corrupt or oversized data, and st
 const assetId = "2012345678_2_1_200111_122751-w1431-h1200";
 const profile = "https://rimh2.domainstatic.com.au/abc-xyz_=/fit-in/2040x1440/filters:format(webp):quality(80):no_upscale()/" + assetId;
 const resize = "https://bucket-api.domain.com.au/v1/bucket/image/" + assetId + "/360x360";
-const cdn = "https://b.domainstatic.com.au/" + assetId + "-w272-h340";
+const cdn = "https://b.domainstatic.com.au/" + assetId + "-w312-h390";
+const smaller = "https://b.domainstatic.com.au/" + assetId + "-w272-h340";
 const redirect = (location: string) => new Response(null, { status: 307, headers: { location } });
 
 function card() {
@@ -166,8 +167,8 @@ it.each(["sales", "lease", "str"])("keeps just the newer drawing and excludes ad
   Object.assign(lookup.media[2], { current: false, date: "2026-04-01", role: "floor_plan" });
   const original = structuredClone(source);
   const fetcher = vi.fn(async (src: string) => {
-    if (src === resize) return redirect(cdn);
-    if (src === cdn) return card();
+    if (src === cdn) return new Response(null, { status: 404 });
+    if (src === smaller) return card();
     return jpeg(src.includes("b".repeat(64)) ? "room" : "plan");
   });
   vi.stubGlobal("fetch", fetcher);
@@ -201,7 +202,7 @@ it("prioritises older campaign leads in a long history without scanning the enti
     item.current = false;
     item.date = i === 37 ? "2020-02-19" : "2026-07-28";
   });
-  const fetcher = vi.fn(async (value: string) => value === resize ? card() : new Response(null, { status: 404 }));
+  const fetcher = vi.fn(async (value: string) => value === cdn ? card() : new Response(null, { status: 503 }));
   vi.stubGlobal("fetch", fetcher);
   const checked = await detectFloorPlans(source);
   expect(checked.scraped_listing_json?.propertyLookup?.media[37].role).toBe("promotional");
@@ -216,7 +217,7 @@ it("does not follow arbitrary redirects, send private URL components or inspect 
     const original = draft([profile + "?x", profile.replace("rimh2.", "u@rimh2."),
       profile.replace(".au/", ".au.invalid/"), profile.replace(assetId, "../not-an-id")]);
     expect(await detectFloorPlans(original)).toEqual(original);
-    expect(fetcher).toHaveBeenCalledExactlyOnceWith(resize, expect.objectContaining({ redirect: "manual" }));
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith(cdn, expect.objectContaining({ redirect: "manual" }));
   }
 });
 

@@ -19,17 +19,14 @@ async function thumbnail(asset: Asset, signal: AbortSignal) {
   if (asset.source === "rea") {
     return fetch("https://i3.au.reastatic.net/360x360-fit,format=jpeg/" + asset.id + "/image." + asset.extension, options);
   }
-  const response = await fetch("https://bucket-api.domain.com.au/v1/bucket/image/" + asset.id + "/360x360", options);
-  if (response.status !== 307 && response.status !== 302) return response;
+  // Request a bounded CDN rendition directly. The resize gateway introduces
+  // a second request per photo and can fail independently of the image host.
+  const base = "https://b.domainstatic.com.au/" + asset.id;
+  const response = await fetch(base + "-w312-h390", options);
+  if (response.status !== 403 && response.status !== 404) return response;
+  // Older campaigns sometimes only have the smaller thumbnail.
   await response.body?.cancel();
-  // The resize service selects a rendition on its CDN. Only accept the same
-  // asset there and reconstruct the URL. No arbitrary redirects or queries.
-  const location = response.headers.get("location") ?? "";
-  const prefix = "https://b.domainstatic.com.au/" + asset.id.replace(/^w\d+-h\d+-/, "");
-  if (!location.startsWith(prefix)) return;
-  const size = location.slice(prefix.length);
-  if (size && !/^-w\d{1,4}-h\d{1,4}$/.test(size)) return;
-  return fetch(prefix + size, options);
+  return fetch(base + "-w272-h340", options);
 }
 
 const maxBytes = 192 * 1024;
@@ -66,12 +63,15 @@ function priorities(candidates: Candidate[]) {
   const plans = candidates.filter(c => c.plan);
   const photos = candidates.filter(c => !c.plan);
   if (!photos.length && plans.length < 2) return [];
-  const byDate = new Map<string, Candidate>();
+  const first = new Map<string, Candidate>();
+  const last = new Map<string, Candidate>();
   for (const item of photos) {
-    if (item.date && !byDate.has(item.date)) byDate.set(item.date, item);
+    const group = item.asset.source + ":" + (item.date ?? "");
+    if (!first.has(group)) first.set(group, item);
+    last.set(group, item);
   }
-  return [...new Set([...plans, ...photos.slice(-5).reverse(), ...photos.slice(0, 5),
-    ...byDate.values(), ...photos])].slice(0, 40);
+  return [...new Set([...plans, ...photos.slice(-5).reverse(), ...first.values(),
+    ...last.values(), ...photos])].slice(0, 40);
 }
 
 function markDuplicates(media: LookupMedia[], results: Map<string, Inspection>) {
