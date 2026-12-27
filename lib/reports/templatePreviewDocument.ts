@@ -5,6 +5,7 @@ import {
 } from "@/lib/reports/buildFinalReportJson";
 import { finalReportCopyToAiCopy } from "@/lib/reports/editable/strReportCopyAdapter";
 import { preserveReportImages } from "@/lib/reports/invalidateReportPdf";
+import { appraisalPhotos } from "@/lib/listings/appraisalPhotos";
 import { resolveFinalReportForDisplay } from "@/lib/reports/resolveFinalReportForDisplay";
 import type {
   Agency,
@@ -31,13 +32,22 @@ export function buildStrTemplatePreview({
   listing,
   report,
   templateId,
+  reviewedPhotos,
 }: {
   agency: Agency;
   agencyAgents: AgentProfile[];
   listing: Listing;
   report: Report;
   templateId: string;
+  reviewedPhotos?: Listing;
 }) {
+  // New STR appraisals own the reviewed gallery, even when the agent cleared
+  // it or chose more than five images. Legacy documents retain their photos.
+  const propertyImages = reviewedPhotos ? appraisalPhotos(reviewedPhotos,
+    reviewedPhotos.scraped_listing_json, "str_report", {
+      hero_image_url: reviewedPhotos.hero_image_url ?? "",
+      selected_image_urls: reviewedPhotos.selected_image_urls ?? [],
+    }) : preserveReportImages(report.final_report_json, report.user_overrides_json?.calculatorReview ? listing : undefined);
   return resolveFinalReportForDisplay(
     buildFinalReportJson({
       agency,
@@ -50,7 +60,7 @@ export function buildStrTemplatePreview({
         (report.final_report_json
           ? finalReportCopyToAiCopy(report.final_report_json.copy, null)
           : getMockAiCopy(listing, agency)),
-      propertyImages: preserveReportImages(report.final_report_json),
+      propertyImages,
     }),
   );
 }

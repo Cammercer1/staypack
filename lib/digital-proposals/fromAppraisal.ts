@@ -5,12 +5,12 @@ import type { StrAppraisal } from "@/lib/str-appraisals/types";
 import { proposalFromReport } from "./data";
 
 /** Read-only preview of saved inputs, including drafts that have not generated a PDF. */
-export function reportForProposal({ agency, agencyAgents, listing, report, editable = false }: {
-  editable?: boolean; agency: Agency; agencyAgents: AgentProfile[]; listing: Listing; report: Report;
+export function reportForProposal({ agency, agencyAgents, listing, report, editable = false, reviewedPhotos }: {
+  editable?: boolean; agency: Agency; agencyAgents: AgentProfile[]; listing: Listing; report: Report; reviewedPhotos?: Listing;
 }) {
   const document = !editable && report.status === "published" && report.final_report_json
     ? report.final_report_json
-    : buildStrTemplatePreview({ agency, agencyAgents, listing, report, templateId: resolveReportTemplateId(agency, report) });
+    : buildStrTemplatePreview({ agency, agencyAgents, listing, report, reviewedPhotos, templateId: resolveReportTemplateId(agency, report) });
   const generatedAt = !editable && report.status === "published" ? document.generated_at : report.updated_at;
   return { ...document, generated_at: new Date(generatedAt).toISOString() };
 }

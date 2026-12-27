@@ -58,7 +58,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   request.mockReset();
   sessionStorage.clear();
-  vi.stubGlobal("fetch", request);
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+    url.startsWith("/api/properties?") ? Promise.resolve(Response.json({ properties: [] })) : request(url, init));
 });
 afterEach(() => {
   cleanup();
@@ -69,22 +70,17 @@ async function lookup(includeAgents = true) {
     .mockResolvedValueOnce(reply({ candidates: [candidate] }))
     .mockResolvedValueOnce(reply({ draft }));
   render(<NewListingFlow storageKey="draft-test" includeAgents={includeAgents} />);
-  fireEvent.change(await screen.findByLabelText("Property address"), {
+  fireEvent.change(await screen.findByLabelText("Property address or listing link"), {
     target: { value: candidate.address },
   });
   fireEvent.click(screen.getByRole("button", { name: "Find property" }));
-  fireEvent.click(
-    await screen.findByRole("button", {
-      name: /12\/22A New Street.*Property profile available/,
-    }),
-  );
   await screen.findByLabelText("Street address");
 }
 it("starts with the address transferred from the property library without looking it up automatically", async () => {
   const address = "7/2-4 Dolphin Street, Randwick, NSW 2031";
   const onQueryChange = vi.fn();
   render(<NewListingFlow storageKey="draft-test" initialQuery={address} onQueryChange={onQueryChange} />);
-  const input = await screen.findByLabelText("Property address");
+  const input = await screen.findByLabelText("Property address or listing link");
   expect(input).toHaveProperty("value", address);
   expect(request).not.toHaveBeenCalled();
   fireEvent.change(input, { target: { value: `${address} Australia` } });
@@ -96,7 +92,7 @@ it("prefills a new library search while retaining the previous reviewed property
   cleanup();
   const address = "7/2-4 Dolphin Street, Randwick, NSW 2031";
   render(<NewListingFlow storageKey="draft-test" initialQuery={address} />);
-  expect(await screen.findByLabelText("Property address")).toHaveProperty("value", address);
+  expect(await screen.findByLabelText("Property address or listing link")).toHaveProperty("value", address);
   expect(screen.getByText(/Choosing another property will replace it/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Continue this draft" }));
   expect(screen.getByLabelText("Street address")).toHaveProperty("value", candidate.streetAddress);
@@ -104,10 +100,10 @@ it("prefills a new library search while retaining the previous reviewed property
 });
 it("opens an incoming library address in address mode after an earlier URL import", async () => {
   render(<NewListingFlow storageKey="draft-test" initialQuery={candidate.address} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Import listing URL" }));
+  fireEvent.change(await screen.findByLabelText("Property address or listing link"), { target: { value: "https://example.com/listing" } });
   cleanup();
   render(<NewListingFlow storageKey="draft-test" initialQuery={candidate.address} />);
-  expect(await screen.findByLabelText("Property address")).toHaveProperty("value", candidate.address);
+  expect(await screen.findByLabelText("Property address or listing link")).toHaveProperty("value", candidate.address);
   expect(screen.queryByLabelText("Listing URL")).toBeNull();
 });
 it("automatically looks up the completed unit/range address after choosing a suggestion", async () => {
@@ -116,7 +112,7 @@ it("automatically looks up the completed unit/range address after choosing a sug
     .mockResolvedValueOnce(reply({ address }))
     .mockResolvedValueOnce(reply({ candidates: [{ ...candidate, address, streetAddress: "21/8-12 Ascot Street" }] }));
   render(<NewListingFlow storageKey="draft-test" />);
-  const input = await screen.findByLabelText("Property address");
+  const input = await screen.findByLabelText("Property address or listing link");
   fireEvent.focus(input);
   fireEvent.change(input, { target: { value: "21/8-12 ascot st" } });
   fireEvent.click(await screen.findByRole("option", { name: /21\/8-12 Ascot Street/ }));
@@ -199,7 +195,7 @@ it.each(["imported", "restored"])("omits agent selection and attachment for %s p
 it("keeps manual entry available after lookup failure and validates unknown counts", async () => {
   request.mockRejectedValueOnce(new Error("Lookup unavailable"));
   render(<NewListingFlow storageKey="draft-test" />);
-  fireEvent.change(await screen.findByLabelText("Property address"), {
+  fireEvent.change(await screen.findByLabelText("Property address or listing link"), {
     target: { value: candidate.address },
   });
   fireEvent.click(screen.getByRole("button", { name: "Find property" }));
@@ -228,15 +224,10 @@ it("opens a duplicate from the library without allowing another preview to creat
       }),
     );
   render(<NewListingFlow storageKey="draft-test" />);
-  fireEvent.change(await screen.findByLabelText("Property address"), {
+  fireEvent.change(await screen.findByLabelText("Property address or listing link"), {
     target: { value: candidate.address },
   });
   fireEvent.click(screen.getByRole("button", { name: "Find property" }));
-  fireEvent.click(
-    await screen.findByRole("button", {
-      name: /12\/22A New Street.*Property profile available/,
-    }),
-  );
   expect(
     (
       await screen.findByRole("link", { name: "Open existing listing" })
@@ -264,10 +255,7 @@ it("requires explicit selection of historical photos, keeping floor plans out of
   };
   request.mockResolvedValueOnce(reply({ draft: historical }));
   render(<NewListingFlow storageKey="draft-test" />);
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Import listing URL" }),
-  );
-  fireEvent.change(screen.getByLabelText("Listing URL"), {
+  fireEvent.change(await screen.findByLabelText("Property address or listing link"), {
     target: { value: "https://example.com/listing" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Import listing" }));
@@ -280,7 +268,7 @@ it("imports a pasted Zillow link directly from the address box without geocoding
   const url = "https://www.zillow.com/homedetails/616-N-Croft-Ave-APT-2/333350724_zpid/?utm_campaign=share";
   request.mockResolvedValueOnce(reply({ draft: createEmptyListingDraft({ country: "United States", property_address: "616 N Croft Ave Apt 2", suburb: "West Hollywood", state: "CA", postcode: "90048" }) }));
   render(<AgencyCountryProvider country="US"><NewListingFlow storageKey="draft-test" /></AgencyCountryProvider>);
-  fireEvent.change(await screen.findByLabelText("Property address"), { target: { value: url } });
+  fireEvent.change(await screen.findByLabelText("Property address or listing link"), { target: { value: url } });
   fireEvent.click(screen.getByRole("button", { name: "Import listing" }));
   await screen.findByLabelText("Street address");
   expect(request).toHaveBeenCalledTimes(1);
@@ -288,14 +276,14 @@ it("imports a pasted Zillow link directly from the address box without geocoding
   expect((screen.getByLabelText("Street address") as HTMLInputElement).value).toBe("616 N Croft Ave Apt 2");
 });
 it("labels a confirmed US profile correctly and keeps all address fields when entering details manually", async () => {
-  const usCandidate = { ...candidate, source: "zillow", country: "US", address: "616 N Croft Ave Apt 2, West Hollywood CA 90048", streetAddress: "616 N Croft Ave Apt 2", suburb: "West Hollywood", state: "CA", postcode: "90048", zpid: "333350724" };
+  const usCandidate = { ...candidate, partialMatch: true, source: "zillow", country: "US", address: "616 N Croft Ave Apt 2, West Hollywood CA 90048", streetAddress: "616 N Croft Ave Apt 2", suburb: "West Hollywood", state: "CA", postcode: "90048", zpid: "333350724" };
   request.mockResolvedValueOnce(reply({ candidates: [usCandidate] }));
   render(<AgencyCountryProvider country="US"><NewListingFlow storageKey="draft-test" /></AgencyCountryProvider>);
-  await screen.findByLabelText("Property address");
+  await screen.findByLabelText("Property address or listing link");
   expect(screen.queryByLabelText("Country")).toBeNull();
-  fireEvent.change(screen.getByLabelText("Property address"), { target: { value: usCandidate.address } });
+  fireEvent.change(screen.getByLabelText("Property address or listing link"), { target: { value: usCandidate.address } });
   fireEvent.click(screen.getByRole("button", { name: "Find property" }));
-  await screen.findByRole("button", { name: /616 N Croft.*Property profile available/ });
+  await screen.findByRole("button", { name: /616 N Croft.*Partial match/ });
   fireEvent.click(screen.getByRole("button", { name: "Enter details manually" }));
   expect((await screen.findByLabelText("Street address") as HTMLInputElement).value).toBe(usCandidate.streetAddress);
   expect((screen.getByLabelText("ZIP code") as HTMLInputElement).value).toBe("90048");
@@ -326,7 +314,9 @@ it("keeps the requested unit for manual entry when only a building or neighbour 
   expect(await screen.findByRole("dialog", { name: "Change unit 12?" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Keep unit 12" }));
   fireEvent.click(screen.getByRole("button", { name: "Enter details manually" }));
-  expect(await screen.findByLabelText("Street address")).toHaveProperty("value", candidate.address);
+  expect(await screen.findByLabelText("Street address")).toHaveProperty("value", candidate.streetAddress);
+  expect(screen.getByLabelText("Suburb")).toHaveProperty("value", candidate.suburb);
+  expect(screen.getByLabelText("Postcode")).toHaveProperty("value", candidate.postcode);
   expect(request).toHaveBeenCalledTimes(1);
 });
 
@@ -419,7 +409,7 @@ it("waits for the historical gallery to open before downloading images for water
   expect(request.mock.calls[2][0]).toContain("/api/collateral/export-image");
 });
 
-it.each(["sales", "lease"] as const)("keeps the correct unit in %s autocomplete and rejects a reversed resolution", async kind => {
+it.each(["sales", "lease", "str"] as const)("keeps the correct unit in %s autocomplete and rejects a reversed resolution", async kind => {
   const suggestions = ["19/7", "7/19"].map(unit => ({
     address: unit + " Pine Street, Randwick NSW 2031", placeId: unit,
     mainText: unit + " Pine Street", secondaryText: "Randwick NSW 2031",
@@ -437,7 +427,7 @@ it.each(["sales", "lease"] as const)("keeps the correct unit in %s autocomplete 
   expect(request).toHaveBeenCalledTimes(2);
 });
 
-it.each(["sales", "lease"] as const)("shows only the latest gallery up front and lets %s users review older photos", async kind => {
+it.each(["sales", "lease", "str"] as const)("shows only the latest gallery up front and lets %s users review older photos", async kind => {
   const old = structuredClone(draft);
   old.hero_image_url = null;
   old.selected_image_urls = [];
@@ -464,7 +454,7 @@ it.each(["sales", "lease"] as const)("shows only the latest gallery up front and
   expect(screen.getByAltText("Selected cover").getAttribute("src")).toBe(photo + "/0");
 });
 
-it.each(["sales", "lease"] as const)("reviews historical photos once and sets a cover directly for %s", async kind => {
+it.each(["sales", "lease", "str"] as const)("reviews historical photos once and sets a cover directly for %s", async kind => {
   const old = structuredClone(draft);
   old.hero_image_url = null;
   old.selected_image_urls = [];
@@ -496,7 +486,7 @@ it.each(["sales", "lease"] as const)("reviews historical photos once and sets a 
   expect(document.activeElement).toBe(trigger);
 });
 
-it.each(["sales", "lease"] as const)("replaces a failed %s cover only from the selected set", async kind => {
+it.each(["sales", "lease", "str"] as const)("replaces a failed %s cover only from the selected set", async kind => {
   const old = structuredClone(draft);
   old.hero_image_url = null;
   old.selected_image_urls = [];
@@ -517,7 +507,7 @@ it.each(["sales", "lease"] as const)("replaces a failed %s cover only from the s
   expect(screen.queryByAltText("Selected cover")).toBeNull();
 });
 
-it.each(["sales", "lease"] as const)("allows correction of an automatically detected plan in %s without selecting it", async kind => {
+it.each(["sales", "lease", "str"] as const)("allows correction of an automatically detected plan in %s without selecting it", async kind => {
   const old = structuredClone(draft);
   old.hero_image_url = null;
   old.selected_image_urls = [];
@@ -537,3 +527,36 @@ it.each(["sales", "lease"] as const)("allows correction of an automatically dete
   expect(screen.getByText(/1 of 25 selected/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Move to photos/ })).toBeNull();
 });
+
+it.each([
+  ["Street address", "12/22B New Street"],
+  ["Street address", "13/22A New Street"],
+  ["Street address", "12/24 New Street"],
+  ["Suburb", "Manly"],
+  ["Postcode", "2095"],
+])("prevents transferring imported evidence when %s changes to %s", async (label, value) => {
+  await lookup(false);
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Create listing" }));
+  await screen.findByText(/differs from the imported property/);
+  expect(request.mock.calls.some(([path]) => path === "/api/listings")).toBe(false);
+});
+
+it("accepts a harmless unit and street spelling change during review", async () => {
+  await lookup(false);
+  fireEvent.change(screen.getByLabelText("Street address"), { target: { value: "Unit 12, 22A New St." } });
+  request.mockResolvedValueOnce(reply({ listing: { id: "same" } }));
+  fireEvent.click(screen.getByRole("button", { name: "Create listing" }));
+  await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/listings/same"));
+});
+
+it.each(["www.realestate.com.au/sold/property-test", "domain.com.au/1-example-street"])(
+  "imports %s as a listing without address suggestions", async url => {
+    request.mockResolvedValueOnce(reply({ draft }));
+    render(<NewListingFlow storageKey="link-test" />);
+    fireEvent.change(await screen.findByLabelText("Property address or listing link"), { target: { value: url } });
+    fireEvent.click(screen.getByRole("button", { name: "Import listing" }));
+    await screen.findByLabelText("Street address");
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ country: "AU", action: "import", url: "https://" + url });
+  });

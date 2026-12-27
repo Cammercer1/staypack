@@ -1,5 +1,7 @@
 "use client";
 
+import type { WorkspaceAppraisalKind } from "@/lib/appraisals/workspaceTypes";
+
 import { useRef, useState } from "react";
 import { Check, ChevronDown, ExternalLink, History, ImageIcon, Layers, Star, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -82,7 +84,7 @@ function FloorPlans({ media, onRestore }: { media: LookupMedia[]; onRestore?: (u
 type Props = {
   gallery: ReturnType<typeof groupListingPhotos> & { additional?: LookupMedia[] };
   savedProperty?: boolean;
-  appraisalKind?: "lease" | "sales";
+  appraisalKind?: WorkspaceAppraisalKind;
   draft: ReviewedProperty;
   onChange: (draft: Listing) => void;
 };

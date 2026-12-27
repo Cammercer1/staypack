@@ -9,6 +9,7 @@ import { createEmptyListingDraft } from "./emptyListingDraft";
 import { looksLikeFloorPlan } from "./floorPlanPixels";
 import { getMetaKeyForUrl } from "./listingImageMeta";
 import { groupListingPhotos } from "./photoGroups";
+import { reviewSavedAppraisalPhotos, confirmedAppraisalPhotos } from "./savedAppraisalPhotos";
 
 const url = (letter: string) => "https://i2.au.reastatic.net/1200x900-fit,format=webp/" + letter.repeat(64) + "/image.jpg";
 const plan = url("a"), house = url("b");
@@ -40,7 +41,25 @@ function sample(style: "plan" | "blinds" | "wall" | "room" | "blank", width = 20
 function jpeg(style: Parameters<typeof sample>[0]) {
   return new Response(new Uint8Array(encode(sample(style), 80).data), { headers: { "content-type": "image/jpeg" } });
 }
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+it("carries a newly identified plan through confirmation without rescanning a recent saved home", async () => {
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "unit-test-only");
+  const fetcher = vi.fn(async () => jpeg("plan"));
+  vi.stubGlobal("fetch", fetcher);
+  const original = draft([plan]);
+  Object.assign(original.scraped_listing_json!.propertyLookup!, {
+    source: "domain", matchedAt: new Date().toISOString(), advertisedSalePrice: null,
+  });
+  const review = await reviewSavedAppraisalPhotos(original, { includeProfile: true });
+  expect(review.photoReviewToken).toBeTruthy();
+  expect(review.hero_image_url).toBeNull();
+  const checked = await confirmedAppraisalPhotos(original, review.photoReviewToken, { includeProfile: true });
+  expect(checked.scraped_listing_json?.propertyLookup?.media[0].role).toBe("floor_plan");
+  expect(checked.strProfileAttemptedAt).toBeUndefined();
+  expect(original.scraped_listing_json?.propertyLookup?.media[0].role).toBe("photo");
+  expect(fetcher).toHaveBeenCalledOnce();
+});
 
 it.each(["wall", "blinds", "room", "blank"] as const)("keeps a bright %s in the photo gallery", style => {
   expect(looksLikeFloorPlan(sample(style))).toBe(false);

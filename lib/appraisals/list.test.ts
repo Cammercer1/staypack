@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, it } from "vitest";
+import { listStrAppraisals } from "@/lib/str-appraisals/service";
 import { listWorkspaceAppraisals } from "./list";
 
 const filters = { q: "", status: "all", page: 1 };
@@ -34,7 +35,7 @@ it("loads the two private covers for one property by report, leaving the propert
   expect(page).toMatchObject({ total: 51, counts: { draft: 51 } });
   expect(requests).toHaveLength(1);
   expect(requests[0].searchParams.get("agency_id")).toBe("eq.agency");
-  expect(requests[0].searchParams.get("report_id")).toBe("in.(sale,rent)");
+  expect(requests[0].searchParams.get("report_id")).toBe("in.(sale,rent,str)");
   expect(requests[0].searchParams.get("select")).toContain("draft_json->propertyImages->>heroImageUrl");
 });
 
@@ -69,10 +70,37 @@ it("loads only missing selections from older inputs and skips plans and older ca
   expect(requests[1].searchParams.get("agency_id")).toBe("eq.agency");
 });
 
-it("skips extra queries for empty and STR-only pages", async () => {
-  for (const rows of [[], [row("str", "str")]]) {
-    const { client, requests } = fixture(rows, []);
-    expect((await listWorkspaceAppraisals(client, "agency", filters)).rows).toEqual(rows);
-    expect(requests).toHaveLength(0);
-  }
+it("uses a single batch of private covers for STR pages, keeping legacy thumbnails and intentional clears", async () => {
+  const { client, requests } = fixture(["first", "second", "clear", "upload", "legacy"].map(id => row(id, "str")), [
+    { report_id: "first", chosen: "/patio.jpg", report: { drafts: [] } },
+    { report_id: "second", chosen: "/pool.jpg", report: { drafts: [] } },
+    { report_id: "clear", cleared: "true", report: { drafts: [] } },
+    { report_id: "upload", cleared: "true", report: { drafts: { cover: "/new-upload.jpg" } } },
+    { report_id: "legacy", report: { drafts: null } },
+  ]);
+  const page = await listStrAppraisals(client, "agency", { ...filters, status: "all" });
+  expect(page.rows.map(item => item.cover_image_url)).toEqual(["/patio.jpg", "/pool.jpg", null, "/new-upload.jpg", undefined]);
+  expect(page.rows.every(item => item.report.listing.hero_image_url === "/shared.jpg")).toBe(true);
+  expect(requests).toHaveLength(1);
+  expect(requests[0].searchParams.get("report_id")).toBe("in.(first,second,clear,upload,legacy)");
+});
+
+it("hides STR covers and later uploads if the saved listing was changed to another unit", async () => {
+  const address = { property_address: "5/1 Main Street", suburb: "Randwick", postcode: "2031", state: "NSW", country: "AU" };
+  const listing = { id: "shared", ...address };
+  const { client, requests } = fixture([row("current", "str"), row("changed", "str")], [
+    { report_id: "current", reviewed_id: listing.id, ...address, property_address: "5/1 Main St",
+      chosen: "/current.jpg", report: { drafts: [], listing } },
+    { report_id: "changed", reviewed_id: listing.id, ...address, property_address: "6/1 Main St",
+      chosen: "/stale.jpg", report: { drafts: [{ cover: "/later.jpg" }], listing } },
+  ]);
+  const page = await listStrAppraisals(client, "agency", { ...filters, status: "all" });
+  expect(page.rows.map(item => item.cover_image_url)).toEqual(["/current.jpg", null]);
+  expect(requests[0].searchParams.get("select")).toContain("listing:listings!inner(id,property_address,suburb,state,postcode,country)");
+});
+
+it("skips extra queries for empty pages", async () => {
+  const { client, requests } = fixture([], []);
+  expect((await listWorkspaceAppraisals(client, "agency", filters)).rows).toEqual([]);
+  expect(requests).toHaveLength(0);
 });

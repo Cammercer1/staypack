@@ -14,7 +14,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it("keeps property context in the URL and resumes a failed continuation", async () => {
   const proceed = vi.fn().mockRejectedValueOnce(new Error("Temporarily unavailable")).mockResolvedValue(undefined);
   render(<PropertyStartFlow initialListing={null} storageKey="test" continueLabel="Continue" onContinue={proceed} />);
-  fireEvent.click(screen.getByRole("button", { name: /Saved property/ }));
+  fireEvent.click(screen.getByRole("button", { name: 'Use matched property' }));
   await screen.findByRole("button", { name: "Continue" });
   expect(new URLSearchParams(window.location.search).get("listing_id")).toBe(fixtures.listing.id);
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -33,27 +33,24 @@ it("blocks navigation while property changes are unsaved, including repeated edi
   fireEvent.click(screen.getByRole("button", { name: "Save property" }));
   expect(screen.getByRole("button", { name: "Continue" })).toHaveProperty("disabled", false);
 });
-it("keeps the import intent and uses a duplicate match without creating a second property", async () => {
+it("retains the product and uses a duplicate match without creating a second property", async () => {
   window.history.replaceState(null, "", "/appraisals/new?kind=lease");
   render(<PropertyStartFlow initialListing={null} storageKey="test" continueLabel="Continue" onContinue={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Import or add property" }));
   expect(window.location.search).toContain("kind=lease");
-  expect(window.location.search).toContain("mode=import");
   fireEvent.click(screen.getByRole("button", { name: "Use matched property" }));
   await screen.findByRole("button", { name: "Continue" });
   expect(fetch).toHaveBeenCalledTimes(1);
-  expect(fetch).toHaveBeenCalledWith("/api/listings/existing", { cache: "no-store" });
+  expect(fetch).toHaveBeenCalledWith("/api/listings/existing?view=finder", { cache: "no-store" });
 });
-it("carries the address between saved-property search and import", () => {
+it("keeps the address in the shared finder when the agent changes property", async () => {
   render(<PropertyStartFlow initialListing={null} storageKey="test" continueLabel="Continue" onContinue={vi.fn()} />);
   const address = "7/2-4 Dolphin Street, Randwick, NSW 2031";
-  fireEvent.change(screen.getByRole("searchbox", { name: "Search saved properties" }), { target: { value: address } });
-  fireEvent.click(screen.getByRole("button", { name: "Import or add property" }));
+  fireEvent.change(screen.getByLabelText("Property address"), { target: { value: address } });
+  expect(screen.queryByRole("button", { name: "Import or add property" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Use matched property" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Change property" }));
   expect(screen.getByLabelText("Property address")).toHaveProperty("value", address);
-  fireEvent.change(screen.getByLabelText("Property address"), { target: { value: `${address} Australia` } });
-  fireEvent.click(screen.getByRole("button", { name: "Saved properties" }));
-  expect(screen.getByRole("searchbox", { name: "Search saved properties" })).toHaveProperty("value", `${address} Australia`);
-  expect(fetch).not.toHaveBeenCalled();
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 it("starts an appraisal draft with no photos", async () => {
   const proceed = vi.fn();
@@ -71,7 +68,7 @@ it("allows other creation flows to reopen saved documents without enforcing new-
   await waitFor(() => expect(proceed).toHaveBeenCalledWith(listing));
 });
 
-it.each(["sales", "lease"] as const)("defaults the cover on saved %s properties and keeps changes private", async kind => {
+it.each(["sales", "lease", "str"] as const)("defaults the cover on saved %s properties and keeps changes private", async kind => {
   const listing = structuredClone(fixtures.listing);
   listing.hero_image_url = null;
   listing.selected_image_urls = [];

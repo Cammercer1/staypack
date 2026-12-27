@@ -15,7 +15,7 @@ function setup(draft = false) {
   const query = { update: vi.fn((data: Partial<Report>) => { written = data; return query; }), eq: vi.fn(() => query), select: vi.fn(() => query), single: vi.fn(async () => ({ data: { ...report, ...written }, error: null })) };
   vi.mocked(requireReportWithListing).mockResolvedValue({ report, listing, agency, supabase: { from: () => query } } as unknown as Awaited<ReturnType<typeof requireReportWithListing>>);
   const request = (body: unknown) => PATCH(new Request("http://localhost/api/report", { method: "PATCH", body: JSON.stringify(body) }), { params: Promise.resolve({ id: report.id }) });
-  return { report, query, request };
+  return { report, listing, query, request };
 }
 const context = { propertyValue: 1200000, weeklyRent: 950, amenities: ["pool"], additionalAmenities: ["Tennis court"] };
 it("merges property context without losing rate assumptions, rebuilds LTR and invalidates the PDF", async () => {
@@ -30,6 +30,20 @@ it("merges property context without losing rate assumptions, rebuilds LTR and in
   expect(saved.final_estimate_json).toEqual(report.final_estimate_json);
   expect(saved.final_report_json.property.amenities).toEqual(["Pool", "Tennis court"]);
   expect(saved.pdf_url).toBeNull();
+});
+it("does not reattach another unit's images while saving a corrected calculator address before confirmation", async () => {
+  const { report, listing, request } = setup();
+  const oldPhoto = "https://example.test/another-unit.jpg";
+  Object.assign(report.final_report_json!.property, {
+    address: "3/24 Cliffbrook Parade", hero_image_url: oldPhoto, selected_image_urls: [oldPhoto],
+  });
+  report.user_overrides_json!.calculatorReview = { status: "pending", propertyKey: "previous-address" };
+  Object.assign(listing, { property_address: "2/24 Cliffbrook Parade", hero_image_url: null, selected_image_urls: [], scraped_listing_json: null });
+  const response = await request({ str_property: context, calculator_property_review: true });
+  expect(response.status).toBe(200);
+  expect((await response.json()).report.final_report_json.property).toMatchObject({
+    address: "2/24 Cliffbrook Parade", hero_image_url: "", selected_image_urls: [],
+  });
 });
 it("saves a draft's property context before an estimate exists", async () => {
   const { request } = setup(true);

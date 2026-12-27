@@ -98,7 +98,7 @@ export function withAppraisalDocumentPhotos(document: FinalReportJson, listing: 
 }
 
 export function appraisalPhotos(
-  listing: Listing, parsed: ParsedListing, channel: "sales_appraisal" | "str_report",
+  listing: Listing, parsed: ParsedListing | null, channel: "sales_appraisal" | "str_report",
   override?: ReportPropertyImageSelection,
 ): ReportPropertyImageSelection {
   const images = override ?? resolveCollateralImageSelection(listing, channel);
@@ -106,7 +106,7 @@ export function appraisalPhotos(
   // An empty review selection is intentional. Legacy imports without a
   // reviewed gallery may still need the parsed image fallback.
   const fallback = !override && !listing.scraped_listing_json?.propertyLookup;
-  const urls = fallback && !images.selected_image_urls.length ? parsed.images : images.selected_image_urls;
+  const urls = fallback && !images.selected_image_urls.length ? parsed?.images : images.selected_image_urls;
   const selected = (urls ?? []).filter(photo).map(normalizeReaImageUrl);
   const hero = images.hero_image_url;
   return {

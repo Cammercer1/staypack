@@ -1,5 +1,7 @@
 "use client";
 
+import type { WorkspaceAppraisalKind } from "@/lib/appraisals/workspaceTypes";
+
 import { useEffect, useRef } from "react";
 import { PropertyPhotoReview } from "./PropertyPhotoReview";
 import { isPropertyProviderDiagnostic } from "@/lib/listings/userFacingPropertyMessages";
@@ -34,7 +36,7 @@ export function NewListingReview({
   agents: ListingAgentDraft[];
   onAgentsChange: (agents: ListingAgentDraft[]) => void;
   agencyAgents: AgentProfile[];
-  appraisalKind?: "lease" | "sales";
+  appraisalKind?: WorkspaceAppraisalKind;
   onImportUrl?: () => void;
   includeAgents?: boolean;
 }) {
@@ -105,7 +107,8 @@ export function NewListingReview({
           </span>
         </div>
         <p className="text-sm text-muted-foreground">
-          {appraisalKind ? "Check the address and room counts. You can edit them here." :
+          {appraisalKind === "str" ? "Check the address. You can adjust rooms, guest capacity and amenities next." :
+            appraisalKind ? "Check the address and room counts. You can edit them here." :
             "Check the unit and street number, then confirm or correct the details below. Only the street address is required to get started."}
         </p>
         {source?.source === "url" && draft.listing_url && <details className="text-sm text-muted-foreground">
@@ -133,11 +136,15 @@ export function NewListingReview({
           {field("postcode", form.watch("country") === "US" ? "ZIP code" : "Postcode", form.watch("country") === "US" ? "90048" : "2033", true)}
         </div>
         {field("property_type", "Property type", "e.g. Apartment")}
-        <div className={appraisalKind ? "grid grid-cols-[repeat(auto-fit,minmax(min(100%,4.5rem),1fr))] items-end gap-2 sm:grid-cols-3 sm:gap-3" : "grid grid-cols-3 gap-2 sm:gap-3"}>
+        {appraisalKind === "str" ? (
+          <p className="text-sm text-base-content/80">
+            {draft.bedrooms === 0 ? "Studio" : (draft.bedrooms ?? "—") + " bed"} · {draft.bathrooms ?? "—"} bath · {draft.car_spaces ?? "—"} car
+          </p>
+        ) : <div className={appraisalKind ? "grid grid-cols-[repeat(auto-fit,minmax(min(100%,4.5rem),1fr))] items-end gap-2 sm:grid-cols-3 sm:gap-3" : "grid grid-cols-3 gap-2 sm:gap-3"}>
           {field("bedrooms", "Bedrooms", appraisalKind ? "—" : "Unknown", true)}
           {field("bathrooms", "Bathrooms", appraisalKind ? "—" : "Unknown", true)}
           {field("car_spaces", "Car spaces", appraisalKind ? "—" : "Unknown", true)}
-        </div>
+        </div>}
         {draft.scraped_listing_json?.floorAreaSqm && (
           <p className="text-sm text-muted-foreground">
             Property profile: {draft.scraped_listing_json.floorAreaSqm} m²

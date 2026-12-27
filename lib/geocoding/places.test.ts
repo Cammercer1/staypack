@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { autocompleteAddresses, completePlaceAddress } from "./places";
+import { autocompleteAddresses, completePlaceAddress, searchPlaceProperties } from "./places";
 const request = vi.fn();
 const session = "04a22f81-999e-4c8d-b164-51b706029580";
 beforeEach(() => { vi.stubEnv("GOOGLE_MAPS_API_KEY", "server-secret"); vi.stubGlobal("fetch", request); request.mockReset(); });
@@ -30,6 +30,38 @@ it.each(["21/8-12 ascot st", "21 / 8 – 12 ascot st", "Unit 21/8—12 ascot st"
   const result = await autocompleteAddresses(input, session);
   expect(JSON.parse(request.mock.calls[0][1].body).input).toBe("8-12 ascot st");
   expect(result).toEqual([{ placeId: "1", mainText: "21/8-12 Ascot Street", address: "21/8-12 Ascot Street, Kensington NSW, Australia", secondaryText: "Kensington NSW" }]);
+});
+it.each(["Unit 2, 24A Example Street", "24A Example Street, Unit 2"])("keeps the full unit in suggestions and completed addresses for %s", async street => {
+  request.mockResolvedValueOnce(Response.json({ suggestions: [{ placePrediction: {
+    placeId: "2", text: { text: street + ", Kensington NSW, Australia" },
+    structuredFormat: { mainText: { text: "Unit 2" }, secondaryText: { text: "24A Example Street, Kensington NSW" } },
+  } }] })).mockResolvedValueOnce(Response.json({ formattedAddress: "24A Example Street, Kensington NSW 2033",
+    addressComponents: [{ shortText: "AU", types: ["country"] }, { longText: "Kensington", types: ["locality"] },
+      { shortText: "NSW", types: ["administrative_area_level_1"] }, { longText: "2033", types: ["postal_code"] }],
+  }));
+  const [result] = await autocompleteAddresses(street, session);
+  expect(JSON.parse(request.mock.calls[0][1].body).input).toBe("2/24A Example Street");
+  expect(result).toMatchObject({ mainText: "2/24A Example Street", address: "2/24A Example Street, Kensington NSW, Australia" });
+  expect(await completePlaceAddress("2", session, street + ", Kensington NSW")).toBe("2/24A Example Street, Kensington NSW 2033");
+});
+it("retains a typed US apartment and ZIP+4 on the property candidate", async () => {
+  request.mockResolvedValueOnce(Response.json({ suggestions: [{ placePrediction: {
+    placeId: "2", text: { text: "616 N Croft Ave, West Hollywood CA" }, structuredFormat: { mainText: { text: "616 N Croft Ave" } },
+  } }] })).mockResolvedValueOnce(Response.json({ formattedAddress: "616 N Croft Ave, West Hollywood CA 90048-1234",
+    addressComponents: [{ shortText: "US", types: ["country"] }, { longText: "West Hollywood", types: ["locality"] },
+      { shortText: "CA", types: ["administrative_area_level_1"] }, { longText: "90048", types: ["postal_code"] },
+      { longText: "1234", types: ["postal_code_suffix"] }],
+  }));
+  const [candidate] = await searchPlaceProperties("616 N Croft Ave, Apt 2, West Hollywood CA 90048-1234", "US");
+  expect(candidate).toMatchObject({ streetAddress: "616 N Croft Ave Apt 2", postcode: "90048-1234" });
+});
+it("completes a ZIP+4 address while preserving a US apartment after the comma", async () => {
+  request.mockResolvedValueOnce(Response.json({ formattedAddress: "616 Croft Ave, West Hollywood CA 90048-1234",
+    addressComponents: [{ shortText: "US", types: ["country"] }, { longText: "West Hollywood", types: ["locality"] },
+      { shortText: "CA", types: ["administrative_area_level_1"] }, { longText: "90048", types: ["postal_code"] },
+      { longText: "1234", types: ["postal_code_suffix"] }],
+  }));
+  expect(await completePlaceAddress("2", session, "616 N Croft Ave, Apt 2, West Hollywood CA", "US")).toBe("616 N Croft Ave Apt 2, West Hollywood CA 90048-1234");
 });
 it("does not invent a range or attach a unit to a reversed address when no building matches", async () => {
   request.mockResolvedValue({ ok: true, json: async () => ({ suggestions: ["8 Ascot Street", "12/21 Ascot Street", "8-10 Ascot Street"].map((text) => ({ placePrediction: { placeId: text, text: { text: `${text}, Kensington NSW` } } })) }) });

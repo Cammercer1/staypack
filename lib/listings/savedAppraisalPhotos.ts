@@ -3,14 +3,17 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { ProposalError } from "@/lib/digital-proposals/errors";
 import { matchedPropertyProfile } from "@/lib/domain-avm/refreshPropertyProfile";
+import { hasFreshPropertyProfile } from "@/lib/domain-avm/profileFreshness";
+import { domainAvmSchema } from "@/lib/domain-avm/schema";
 import { marketForCountry } from "@/lib/property-market";
 import { MAX_REPORT_IMAGES } from "@/lib/reports/constants";
 import type { Listing } from "@/lib/types";
+import type { AppraisalInputs } from "@/lib/appraisals/workspaceTypes";
 import { appraisalPhotoGallery, withAppraisalPhotoDefaults, type ReviewedProperty } from "./appraisalPhotos";
 import { MAX_LANDING_IMAGES } from "./collateralImageLimits";
 import { detectFloorPlans } from "./detectFloorPlans";
 import { getMetaKeyForUrl } from "./listingImageMeta";
-import { lookupMediaSchema, type LookupMedia } from "./propertyLookupTypes";
+import { lookupMediaSchema, propertyLookupSourceSchema, type LookupMedia } from "./propertyLookupTypes";
 import { findSoldPhotos } from "./soldListingPhotos";
 
 // Older importers selected the entire ordered prefix, including
@@ -24,10 +27,25 @@ function importedAll(listing: Listing) {
   return original.length === selected.length && original.every((item, i) => item.url === selected[i]);
 }
 
-function withMedia(listing: Listing, media: LookupMedia[]): Listing {
-  const source = listing.scraped_listing_json!;
-  return { ...listing, scraped_listing_json: { ...source,
-    propertyLookup: { ...source.propertyLookup!, media },
+// A saved STR address has just been verified during media lookup. Carry the
+// evidence needed for the next step without another paid lookup or library write.
+const strProfile = z.object({
+  propertyLookup: propertyLookupSourceSchema.pick({
+    source: true, profileSlug: true, matchedAt: true, features: true,
+    advertisedSalePrice: true, advertisedWeeklyRent: true,
+  }),
+  domainAvm: domainAvmSchema.optional(),
+});
+type PhotoReviewOptions = { includeProfile?: boolean };
+
+function withMedia(listing: Listing, media: LookupMedia[], profile?: z.infer<typeof strProfile>): Listing {
+  const source = listing.scraped_listing_json;
+  const lookup = profile?.propertyLookup ?? source?.propertyLookup;
+  if (!lookup) throw new ProposalError("Reopen the property to review the photos.", 409);
+  return { ...listing, scraped_listing_json: {
+    ...(source ?? { images: [], agents: [], warnings: [], confidence: "low" as const }),
+    ...(profile && { domainAvm: profile.domainAvm }),
+    propertyLookup: { ...lookup, originalAgents: source?.propertyLookup?.originalAgents, media },
   } };
 }
 
@@ -50,52 +68,84 @@ function combineMedia(listing: Listing, incoming: LookupMedia[]) {
   return [...merged.values()];
 }
 
-// Carry only server-verified media through confirmation, avoiding another paid
+// Carry server-verified media and STR evidence through confirmation, avoiding another paid
 // search or a write to the property. Bind it to the agency, property and revision.
 function sign(listing: Listing, payload: string) {
   return createHmac("sha256", process.env.SUPABASE_SERVICE_ROLE_KEY!)
     .update(JSON.stringify(["appraisal-media-v1", listing.agency_id, listing.id, listing.updated_at, payload])).digest();
 }
 
-const snapshot = z.object({ expires: z.number(), media: z.array(lookupMediaSchema) });
+const snapshot = z.object({
+  expires: z.number(), media: z.array(lookupMediaSchema).optional(), profile: strProfile.optional(),
+  strProfileAttemptedAt: z.number().optional(),
+});
 
-export async function confirmedAppraisalPhotos(listing: Listing, token?: string): Promise<Listing> {
+function signedReview(listing: Listing, fields: Omit<z.infer<typeof snapshot>, "expires">) {
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return;
+  const verified = snapshot.safeParse({ ...fields, expires: Date.now() + 3600000 });
+  if (!verified.success) return;
+  const payload = Buffer.from(JSON.stringify(verified.data)).toString("base64url");
+  if (payload.length < 180000) return sign(listing, payload).toString("base64url") + "." + payload;
+}
+
+export async function confirmedAppraisalPhotos(listing: Listing, token?: string, { includeProfile }: PhotoReviewOptions = {}): Promise<Listing & Pick<AppraisalInputs, "strProfileAttemptedAt">> {
   if (!token) return detectFloorPlans(listing);
   const invalid = new ProposalError("The property photos changed or expired. Reopen the property to review them.", 409);
   const [signature, payload, extra] = token.split(".");
-  if (extra !== undefined || !payload || !listing.scraped_listing_json?.propertyLookup ||
+  if (extra !== undefined || !payload ||
       !process.env.SUPABASE_SERVICE_ROLE_KEY) throw invalid;
   const expected = sign(listing, payload);
   const actual = Buffer.from(signature, "base64url");
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw invalid;
   const review = snapshot.parse(JSON.parse(Buffer.from(payload, "base64url").toString()));
   if (review.expires <= Date.now()) throw invalid;
-  return withMedia(listing, review.media);
+  const checked = review.media ? withMedia(listing, review.media, includeProfile ? review.profile : undefined) : listing;
+  return includeProfile && review.strProfileAttemptedAt !== undefined
+    ? { ...checked, strProfileAttemptedAt: review.strProfileAttemptedAt } : checked;
 }
 
-export async function reviewSavedAppraisalPhotos(listing: Listing): Promise<ReviewedProperty> {
+export async function reviewSavedAppraisalPhotos(listing: Listing, { includeProfile }: PhotoReviewOptions = {}): Promise<ReviewedProperty> {
   const lookup = listing.scraped_listing_json?.propertyLookup;
   const legacy = importedAll(listing);
   const original = await detectFloorPlans(listing);
   let reviewed: ReviewedProperty = original;
+  let strProfileAttemptedAt: number | undefined;
   const age = Date.now() - Date.parse(lookup?.matchedAt ?? "");
-  const checkedRecently = lookup?.source === "domain" && age >= 0 && age < 86400000;
-  if (lookup && !checkedRecently && listing.status === "active" && listing.property_address &&
+  const checkedRecently = includeProfile ? hasFreshPropertyProfile(listing) : lookup?.source === "domain" && age >= 0 && age < 86400000;
+  if ((lookup || includeProfile) && !checkedRecently && listing.status === "active" && listing.property_address &&
       listing.suburb && listing.state && listing.postcode && marketForCountry(listing.country).country === "AU" &&
       process.env.SUPABASE_SERVICE_ROLE_KEY) {
     const signal = AbortSignal.timeout(9500);
+    if (includeProfile) strProfileAttemptedAt = Date.now();
     try {
       const match = await matchedPropertyProfile(listing, { signal, findSoldPhotos: subject => findSoldPhotos(subject, signal) });
-      const media = combineMedia(original, match.scraped_listing_json?.propertyLookup?.media ?? []);
-      if (media && JSON.stringify(media) !== JSON.stringify(lookup.media)) {
-        const checked = await detectFloorPlans(withMedia(original, media));
-        const verified = snapshot.parse({ expires: Date.now() + 3600000, media: checked.scraped_listing_json!.propertyLookup!.media });
-        const payload = Buffer.from(JSON.stringify(verified)).toString("base64url");
-        if (payload.length < 180000) reviewed = { ...checked, photoReviewToken: sign(listing, payload).toString("base64url") + "." + payload };
+      const profile = includeProfile && hasFreshPropertyProfile(match) ? strProfile.parse(match.scraped_listing_json) : undefined;
+      // A manually added home may have an undated image pool and no lookup metadata.
+      const existing = original.scraped_listing_json?.propertyLookup?.media ?? (original.scraped_listing_json?.images ?? []).map((url): LookupMedia =>
+        ({ url, role: "photo", current: false }));
+      const subject = lookup ? original : withMedia(original, existing, profile);
+      const media = combineMedia(subject, match.scraped_listing_json?.propertyLookup?.media ?? []);
+      if (profile || (media && JSON.stringify(media) !== JSON.stringify(existing))) {
+        const checked = await detectFloorPlans(withMedia(original, media ?? existing, profile));
+        const photoReviewToken = signedReview(listing, {
+          media: checked.scraped_listing_json!.propertyLookup!.media, profile,
+          strProfileAttemptedAt: profile ? undefined : strProfileAttemptedAt,
+        });
+        if (photoReviewToken) reviewed = { ...checked, photoReviewToken };
       }
     } catch {
       // A slow provider, partial address or mismatched unit must never block the saved library.
       console.warn("Using saved appraisal photos after an unavailable refresh");
+    }
+  }
+  // Keep any new plan classifications across confirmation. A failed STR
+  // refresh is recorded separately, never as a successful property match.
+  if (!reviewed.photoReviewToken) {
+    const media = original.scraped_listing_json?.propertyLookup?.media;
+    const classified = media !== lookup?.media && JSON.stringify(media) !== JSON.stringify(lookup?.media);
+    if (classified || strProfileAttemptedAt !== undefined) {
+      const photoReviewToken = signedReview(listing, { media: classified ? media : undefined, strProfileAttemptedAt });
+      if (photoReviewToken) reviewed = { ...original, photoReviewToken };
     }
   }
   const previous = withAppraisalPhotoDefaults(reviewed);

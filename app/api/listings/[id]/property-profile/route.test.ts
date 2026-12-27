@@ -73,6 +73,15 @@ const importedEvidence = {
   hero_image_url: "https://example.test/new.jpg", selected_image_urls: ["https://example.test/new.jpg"], listing_image_meta: {}, property_type: "Apartment", car_spaces: 1,
 };
 
+it("rejects a conflicting display unit before updating a calculator enquiry or requesting evidence", async () => {
+  const { post, query } = setup();
+  const result = await post({ calculatorReview: true, candidate: { ...selectedCandidate, address: "24/2 Cliffbrook Parade, Clovelly NSW 2031" } });
+  expect(result.status).toBe(400);
+  expect((await result.json()).error).toMatch(/unit numbers do not match/);
+  expect(query.update).not.toHaveBeenCalled();
+  expect(lookupCalculatorLeadProperty).not.toHaveBeenCalled();
+});
+
 it("imports photos and rent during calculator review while keeping the enquiry's beds, baths, guests and coordinates", async () => {
   const { post, query, listing } = setup(false, { ...createEmptyListingDraft(), id: "lead-property", agency_id: "agency", ...reviewedAddress,
     bedrooms: 2, bathrooms: 1.5, accommodates: 4, latitude: -33.912, longitude: 151.263 });
@@ -110,6 +119,20 @@ it("persists a corrected manual address and removes stale photos and valuations 
   expect(body).toMatchObject({ identity_changed: true, profile_warning: "No matching property profile was found.", listing: {
     ...reviewedAddress, scraped_listing_json: null, latitude: null, longitude: null, hero_image_url: null, selected_image_urls: [], bedrooms: listing.bedrooms,
   } });
+});
+
+it("does not keep an old unit's cover, uploads or gallery when changing units in the same building", async () => {
+  const { post, query } = setup(false, {
+    ...reviewedAddress, property_address: "1/24 Cliffbrook Parade",
+    hero_image_url: "https://example.test/old.jpg", selected_image_urls: ["https://example.test/old.jpg"],
+    uploaded_image_urls: ["https://example.test/old.jpg"], listing_image_meta: { "https://example.test/old.jpg": { role: "photo" } },
+  });
+  vi.mocked(lookupCalculatorLeadProperty).mockRejectedValue(new Error("No matching property profile was found."));
+  const response = await post({ calculatorReview: true, candidate: selectedCandidate });
+  expect(response.status).toBe(200);
+  expect((await response.json()).identity_changed).toBe(true);
+  expect(query.update.mock.calls[0][0]).toMatchObject({ ...reviewedAddress, hero_image_url: null, selected_image_urls: [],
+    uploaded_image_urls: [], listing_image_meta: {}, collateral_image_selections: {}, scraped_listing_json: null });
 });
 
 it("keeps a selected photo on a same-property retry and reuses fresh imported profile evidence", async () => {

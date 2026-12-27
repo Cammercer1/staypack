@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { airroiPropertyKey } from "@/lib/airroi/propertyIdentity";
-import { calculatorPropertyReviewKey } from "./propertyReviewIdentity";
+import { calculatorPropertyReviewKey, sameReviewedProperty } from "./propertyReviewIdentity";
 
 const au = { country: "Australia", property_address: "2/24 Cliffbrook Parade", suburb: "Clovelly", state: "NSW", postcode: "2031" };
 const us = { country: "United States", property_address: "616 N Croft Avenue Apt 2", suburb: "West Hollywood", state: "CA", postcode: "90048" };
@@ -23,6 +23,17 @@ it("uses the complete ambiguous address with conservative whitespace and casing 
   expect(calculatorPropertyReviewKey({ ...first, property_address: " unit  2,  24 cliffbrook parade " }))
     .toBe(calculatorPropertyReviewKey(first));
   expect(JSON.parse(calculatorPropertyReviewKey(first))[1].fullAddress).toBe("unit 2, 24 cliffbrook parade");
+});
+
+it("keeps previously confirmed enquiry keys stable while retaining the whole comma-separated address", () => {
+  const saved = '["AU",{"address":"2","suburb":"clovelly","state":"nsw","postcode":"2031","fullAddress":"unit 2, 24 cliffbrook parade"}]';
+  expect(calculatorPropertyReviewKey({ ...au, property_address: "Unit 2, 24 Cliffbrook Parade" })).toBe(saved);
+  expect(calculatorPropertyReviewKey({ ...au, property_address: "Unit 2, 42 Cliffbrook Parade" })).not.toBe(saved);
+  const trailing = { ...au, property_address: "24 Cliffbrook Parade, Unit 2" };
+  expect(calculatorPropertyReviewKey(trailing)).toBe('["AU",{"address":"24 cliffbrook pde","suburb":"clovelly","state":"nsw","postcode":"2031","fullAddress":"24 cliffbrook parade, unit 2"}]');
+  expect(sameReviewedProperty(au, trailing)).toBe(true);
+  expect(sameReviewedProperty(au, { ...trailing, property_address: "24 Cliffbrook Parade, Unit 3" })).toBe(false);
+  expect(sameReviewedProperty(au, { ...trailing, property_address: "24 Cliffbrook Parade" })).toBe(false);
 });
 
 it.each([

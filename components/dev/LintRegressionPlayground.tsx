@@ -1,4 +1,7 @@
 "use client";
+import { NewListingFlow } from "@/components/listings/NewListingFlow";
+import { NewBrochureFlow } from "@/components/brochures/NewBrochureFlow";
+import { NewSocialFlow } from "@/components/social/NewSocialFlow";
 import { AppraisalJourneyPreview } from "./AppraisalJourneyPreview";
 import { ProposalActivity } from "@/components/digital-proposals/ProposalActivity";
 import { AppraisalGenerationStatus } from "@/components/appraisals/AppraisalGenerationStatus";
@@ -41,7 +44,7 @@ import { TeamManager } from "@/components/settings/TeamManager";
 import { previewRoster } from "./teamPreview";
 import { Access } from "@/components/app-shell/WorkspaceAccess";
 
-const cases = [...appraisalListScreens, "team", "team-admin", "team-member", "team-profile", "team-solo", "sales-journey", "rental-journey", "proposal-activity", "proposal-first-visit", "brochure", "sales-brochure-new", "lease-brochure-new", "brochure-generation", "editor", "wizard", "report", "gallery", "landing", "agents", "unknown-agents", "agency-settings", "branding", "analytics", "leads", "progress", "social", "report-wizard", "str-new", "str-first", "lease-wizard", "sales-wizard", "lease-new", "sales-new", "appraisal-generation", "workspace", "business-card"] as const;
+const cases = [...appraisalListScreens, "team", "team-admin", "team-member", "team-profile", "team-solo", "sales-journey", "rental-journey", "str-journey", "listing-finder", "brochure-finder", "social-finder", "proposal-activity", "proposal-first-visit", "brochure", "sales-brochure-new", "lease-brochure-new", "brochure-generation", "editor", "wizard", "report", "gallery", "landing", "agents", "unknown-agents", "agency-settings", "branding", "analytics", "leads", "progress", "social", "report-wizard", "str-new", "str-first", "lease-wizard", "sales-wizard", "lease-new", "sales-new", "appraisal-generation", "workspace", "business-card"] as const;
 const subscribeToHydration = () => () => {};
 
 export function LintRegressionPlayground({ branchPreview = false, initialScreen }: { branchPreview?: boolean; initialScreen?: string }) {
@@ -67,7 +70,7 @@ export function LintRegressionPlayground({ branchPreview = false, initialScreen 
         const name = e.target.value;
         restore.current?.();
         setRequests([]);
-        restore.current = installRegressionMocks(name === "str-first" ? { ...fixtures, agency: { ...fixtures.agency, str_management_presets: [] } } : fixtures, (label) => setRequests((items) => [...items, label]), name === "str-new" || name === "str-first" ? "str" : name === "lease-new" ? "lease" : name === "sales-new" ? "sales" : name === "sales-brochure-new" ? "sales_brochure" : name === "lease-brochure-new" ? "rental_brochure" : undefined, name);
+        restore.current = installRegressionMocks(name === "str-first" ? { ...fixtures, agency: { ...fixtures.agency, str_management_presets: [] } } : fixtures, (label) => setRequests((items) => [...items, label]), name === "str-new" || name === "str-first" || name === "str-journey" ? "str" : name === "lease-new" ? "lease" : name === "sales-new" ? "sales" : name === "sales-brochure-new" ? "sales_brochure" : name === "lease-brochure-new" ? "rental_brochure" : undefined, name);
         setSelected(name);
       }} className="ml-3 rounded border p-2">{[...(branchPreview ? ["dashboard", "str-workspace"] : []), ...cases].map((name) => <option key={name}>{name}</option>)}</select></label>}
     </header>
@@ -97,6 +100,10 @@ function RegressionCase({ name, fixtures }: { name: string; fixtures: Regression
   const document = { ...fixtures.document, template_id: templateId };
   const report = { ...salesBrochureToReportShape(fixtures.document), template_id: reportTemplate };
 
+  if (name === "listing-finder") return <NewListingFlow storageKey="preview:listing" agencyAgents={[fixtures.agent]} />;
+  if (name === "brochure-finder") return <NewBrochureFlow initialListing={null} storageKey="preview:brochure" />;
+  if (name === "social-finder") return <NewSocialFlow initialListing={null} storageKey="preview:social" />;
+  if (name === "str-journey") return <AppraisalJourneyPreview key={name} kind="str" fixtures={fixtures} />;
   if (name === "rental-journey" || name === "sales-journey") return <AppraisalJourneyPreview key={name} kind={name === "sales-journey" ? "sales" : "lease"} fixtures={fixtures} />;
   if (name === "dashboard" || appraisalListScreens.some(screen => screen === name)) return <AppraisalListExamples screen={name} fixtures={fixtures} />;
   if (name === "proposal-activity") return <section data-theme="staypack-workspace"><ProposalActivity reportId={fixtures.report.id} hasLiveLink /></section>;

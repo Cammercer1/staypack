@@ -67,8 +67,11 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
   // A property can have dozens of historical photos. Only download the
   // proposal selection here. The open picker checks its own visible sets.
   const reviewedProperty = draft.propertyImages ?? workspace?.data?.property;
+  // Reviewed STR drafts include a history map (empty for all-current photos).
+  // Older STR reports continue using their original saved gallery.
+  const reviewedGallery = Boolean(workspace?.data?.appraisal || workspace?.photoHistory);
   const photoReview = usePhotoWatermarks(loadedSourceKey !== sourceKey ? []
-    : workspace?.data?.appraisal && reviewedProperty
+    : reviewedGallery && reviewedProperty
       ? photoPickerOpen ? [] : [reviewedProperty.heroImageUrl, ...reviewedProperty.gallery]
       : workspace?.availablePhotos ?? workspace?.data?.property.gallery ?? []);
   const { reset, getValues } = form;
@@ -200,7 +203,7 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
   useImperativeHandle(ref, () => ({ savePendingEdits: async () => (await save()) !== null }));
   const updateWorkspace = (change: Partial<ProposalWorkspace>) => setWorkspace(current => current && ({ ...current, ...change }));
   async function uploadPhotos(files: File[]) {
-    if (!workspace?.data?.appraisal) throw new Error("Reopen this proposal before uploading photos.");
+    if (!workspace?.data || !reviewedGallery) throw new Error("Reopen this proposal before uploading photos.");
     setUploading(true);
     try {
       const result = await uploadProposalPhotos(reportId, files);
@@ -271,7 +274,7 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-xl font-semibold">{stage === "proposal" ? "Check your proposal" : "Get link or PDF"}</h2>
       {stage === "proposal" && <div className="flex flex-wrap gap-2">
-        {combinedPreview && previewData.appraisal && <button type="button" disabled={busy || sharing || disabled || savingDraft}
+        {section === "preview" && reviewedGallery && <button type="button" disabled={busy || sharing || disabled || savingDraft}
           className="du-btn du-btn-sm min-h-11" onClick={editPhotos}>
           <Images size={16} aria-hidden="true" />{photoSelection.heroImageUrl ? "Photos" : "Add photos"}
         </button>}
@@ -287,7 +290,7 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
       <button type="button" className="du-btn du-btn-sm min-h-11 flex-auto px-2" disabled={sharingDisabled} onClick={() => jumpToSharing("share")}><span>Share <span className="max-[360px]:sr-only">proposal</span></span><ArrowDown size={15} aria-hidden="true" /></button>
       <button type="button" className="du-btn du-btn-sm min-h-11 flex-auto px-2" disabled={sharingDisabled} onClick={() => jumpToSharing("documents")}>Links &amp; documents<ArrowDown size={15} aria-hidden="true" /></button>
     </div>}
-    {combinedPreview && !showingDocuments && previewData.appraisal && (pastPhotos || !photoSelection.heroImageUrl) && (
+    {reviewedGallery && (combinedPreview || !previewData.appraisal) && !showingDocuments && (pastPhotos || !photoSelection.heroImageUrl) && (
       <p className="text-sm text-base-content/80">
         {!photoSelection.heroImageUrl ? "No cover selected. Add photos to personalise the proposal."
           : (coverHistory?.date ? "Cover from " + photoDate(coverHistory.date) + ". " : "") + "Check historical photos before sharing."}
@@ -295,7 +298,7 @@ export const ProposalWorkflow = forwardRef<ProposalWorkflowHandle, {
     )}
     {photoPickerOpen && <ProposalPhotoPicker open review={photoReview} onOpenChange={setPhotoPickerOpen}
       availablePhotos={workspace.availablePhotos ?? photoSelection.gallery} photoHistory={workspace.photoHistory}
-      value={photoSelection} onSave={savePhotos} coverFirst={Boolean(previewData.appraisal)} onUpload={previewData.appraisal ? uploadPhotos : undefined}
+      value={photoSelection} onSave={savePhotos} coverFirst={reviewedGallery} onUpload={reviewedGallery ? uploadPhotos : undefined}
       error={saveError} coverPageIncluded={draft.pages.some(page => page.kind === "hero" && page.enabled)}
       disabled={busy || sharing || savingDraft || disabled} />}
     {flagged.length > 0 && <div className="du-alert du-alert-warning flex flex-wrap items-center gap-3">

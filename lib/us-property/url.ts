@@ -9,7 +9,7 @@ export function zillowPropertyId(url: string) {
 export function pastedListingUrl(value: string) {
   const input = value.trim();
   if (/^https?:\/\//i.test(input)) return input;
-  if (/^(?:www\.)?zillow\.com\//i.test(input)) return `https://${input}`;
+  if (/^(?:www\.)?(?:zillow\.com|realestate\.com\.au|domain\.com\.au)\//i.test(input)) return `https://${input}`;
   return null;
 }
 

@@ -1,10 +1,42 @@
 import { expect, it } from "vitest";
-import { addressSearch, apartmentNumber, exactAddressCandidate, streetOnly } from "./addressSearch";
+import { addressSearch, apartmentNumber, candidateUnitConflict, exactAddressCandidate, exactSavedAddress, propertyCandidates, streetOnly } from "./addressSearch";
 import type { PropertyCandidate } from "./propertyLookupTypes";
 
 const row = { property_address: "78 Sample Street", suburb: "Manly", state: "NSW", postcode: "2095" };
 const address = "78 Sample Street, Manly, NSW 2095";
 const profile: PropertyCandidate = { ...row, source: "domain", address, streetAddress: row.property_address };
+
+it("matches an explicit trailing unit in a search, saved row or candidate without treating it as a building", () => {
+  const unitAddress = "78 Sample Street, Unit 6";
+  const full = unitAddress + ", Manly NSW 2095";
+  const slash = "6/78 Sample St, Manly NSW 2095";
+  const unit = { ...profile, streetAddress: unitAddress, address: full };
+  expect(apartmentNumber(full)).toBe("6");
+  expect(propertyCandidates(full, [profile, unit], true).matchingUnits).toEqual([unit]);
+  expect(exactAddressCandidate(full, [profile, unit])).toBe(unit);
+  expect(exactAddressCandidate(slash, [profile, unit])).toBe(unit);
+  expect(exactAddressCandidate(address, [profile, unit])).toBeNull();
+  expect(exactSavedAddress(slash, { ...row, property_address: unitAddress })).toBe(true);
+  expect(candidateUnitConflict({ ...unit, streetAddress: "6/78 Sample Street" })).toBe(false);
+  expect(candidateUnitConflict({ ...unit, streetAddress: "7/78 Sample Street" })).toBe(true);
+  expect(candidateUnitConflict({ ...unit, streetAddress: "6/78 Sample Street, Unit 7" })).toBe(true);
+  for (const query of [full, slash]) {
+    const search = addressSearch(query);
+    const filter = new RegExp(search.streetPattern, "i");
+    for (const property_address of [unitAddress, "6/78 Sample Street", "Unit 6, 78 Sample Street"]) {
+      expect(filter.test(property_address)).toBe(true);
+      expect(search.matches({ ...row, property_address })).toBe(true);
+    }
+    for (const wrong of ["78 Sample Street", "78 Sample Street, Unit 16", "78 Sample Street, Unit 6A", "76 Sample Street, Unit 6"]) {
+      expect(filter.test(wrong)).toBe(false);
+    }
+  }
+});
+it("keeps the US building first in a saved ZIP+4 lookup", () => {
+  const search = addressSearch("616 N Croft Ave, Apt 2, West Hollywood CA 90048-1234", "US");
+  expect(search.street).toBe("616 N Croft Ave");
+  expect(search.matches({ property_address: "616 N Croft Ave Apt 2", suburb: "West Hollywood", state: "CA", postcode: "90048-1234" })).toBe(true);
+});
 
 it.each(["78 Sample", "78 SAMPLE St.", address, "78 Sample St Manly NSW 2095", address + ", Australia"])("finds a saved address for %s", term => {
   const query = addressSearch(term);

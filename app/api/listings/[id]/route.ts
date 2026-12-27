@@ -14,7 +14,18 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const { supabase, listing } = await requireListingAccess(id);
+    const { supabase, listing, agency } = await requireListingAccess(id);
+    const searchParams = new URL(request.url).searchParams;
+    const appraisal = searchParams.get("appraisal");
+    const review = appraisal === "str" || appraisal === "1";
+    // Creation only needs the selected property. Avoid reading every previous
+    // proposal, estimate and attachment when an agent opens a saved address.
+    if (review || searchParams.get("view") === "finder") {
+      assertPropertyCountry(agency, listing);
+      if (listing.status !== "active") return NextResponse.json({ error: "Choose an active property." }, { status: 409 });
+      return NextResponse.json({ listing: review ? await reviewSavedAppraisalPhotos(listing, { includeProfile: appraisal === "str" }) : listing },
+        { headers: { "Cache-Control": "private, no-store" } });
+    }
 
     const { data: reports, error } = await supabase
       .from("reports")
@@ -27,9 +38,8 @@ export async function GET(
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    const appraisal = new URL(request.url).searchParams.get("appraisal") === "1";
     return NextResponse.json({
-      listing: appraisal && listing.status === "active" ? await reviewSavedAppraisalPhotos(listing) : listing,
+      listing,
       str_report: reports?.find(isConfirmedStrReport) ?? null,
       reports: reports ?? [],
     });

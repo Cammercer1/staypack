@@ -28,6 +28,7 @@ async function rebuildFinalReportJson({
   report,
   body,
   copy,
+  calculatorPropertyReview,
 }: {
   supabase: SupabaseClient;
   agency: Agency;
@@ -35,6 +36,7 @@ async function rebuildFinalReportJson({
   report: Report;
   body: UpdateReportInput;
   copy: AiCopyJson;
+  calculatorPropertyReview?: boolean;
 }) {
   const reportForBuild = {
     ...report,
@@ -65,7 +67,7 @@ async function rebuildFinalReportJson({
     estimate,
     copy,
     scraped: listing.scraped_listing_json,
-    propertyImages: preserveReportImages(report.final_report_json),
+    propertyImages: preserveReportImages(report.final_report_json, calculatorPropertyReview || report.user_overrides_json?.calculatorReview ? listing : undefined),
   });
   body.status = report.status === "published" ? "published" : "generated";
 
@@ -233,6 +235,7 @@ export async function PATCH(
         report,
         body,
         copy: savedCopy,
+        calculatorPropertyReview,
       });
 
       if (rebuildResult.error) {

@@ -58,6 +58,8 @@ it("preserves a unit and street range on a partial Google match and does not cer
     "18/8-12 Ascot Street, Kensington NSW 2033",
   );
   expect(candidate.streetAddress).toBe("18/8-12 Ascot Street");
+  const [comma] = await searchGoogleProperties("Unit 18, 8-12 Ascot Street, Kensington NSW 2033");
+  expect(comma.streetAddress).toBe("18/8-12 Ascot Street");
   const draft = await lookupGoogleProperty(candidate);
   expect(draft.property_address).toBe("18/8-12 Ascot Street");
   expect(draft.latitude).toBeNull();

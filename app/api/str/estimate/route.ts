@@ -109,7 +109,7 @@ export async function POST(request: Request) {
       report: { ...report, original_estimate_json: estimate, user_overrides_json: overrides, str_enrichment_json: enrichment, raw_airbtics_json: null },
       estimate: finalEstimate,
       copy: savedCopy,
-      propertyImages: preserveReportImages(report.final_report_json),
+      propertyImages: preserveReportImages(report.final_report_json, body.confirm_calculator_property || review ? listing : undefined),
     }) : null;
 
     const { data, error } = await supabase

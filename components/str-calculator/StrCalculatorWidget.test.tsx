@@ -77,6 +77,29 @@ it("validates optional phone numbers and includes a valid number in the lead sub
   expect(JSON.parse(fetch.mock.calls[0][1].body).phone).toBe("+61 412 345 678");
 });
 
+it("keeps the requested unit through public suggestions and a reversed resolution without reading the agency library", async () => {
+  vi.useFakeTimers();
+  const address = "907/2-10 Greenslopes Street, Cairns North QLD 4870";
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ suggestions: [
+      { placeId: "building", address: "2-10 Greenslopes Street, Cairns North QLD 4870", mainText: "2-10 Greenslopes Street" },
+      { placeId: "neighbour", address: "908/2-10 Greenslopes Street, Cairns North QLD 4870", mainText: "908/2-10 Greenslopes Street" },
+      { placeId: "exact", address, mainText: "907/2-10 Greenslopes Street", secondaryText: "Cairns North QLD" },
+    ] }))
+    .mockResolvedValueOnce(Response.json({ address: "2/907 Greenslopes Street, Cairns North QLD 4870" }));
+  vi.stubGlobal("fetch", fetch);
+  render(<StrCalculatorWidget brand={brand} country="AU" token="widget-token" />);
+  const input = screen.getByRole("combobox", { name: "Property address" });
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: "907/2-10 Greenslopes" } });
+  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+  await act(async () => { fireEvent.click(screen.getByRole("option", { name: /907\/2-10/ })); });
+  expect((input as HTMLInputElement).value).toBe(address);
+  expect(screen.getByText(/Check the unit number before continuing/)).toBeTruthy();
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual(Array(2).fill("/api/str-calculator/widget-token/address-suggestions"));
+});
+
 it("loads Places suggestions in the compact field and waits for the selected address before continuing", async () => {
   vi.useFakeTimers();
   let complete!: (value: unknown) => void;

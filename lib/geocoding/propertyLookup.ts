@@ -1,4 +1,5 @@
 import type { PropertyCandidate } from "@/lib/listings/propertyLookupTypes";
+import { normalizeAuUnitAddress } from "@/lib/listings/propertyIdentity";
 import { createEmptyListingDraft } from "@/lib/listings/emptyListingDraft";
 import { countryName } from "@/lib/property-market";
 import { preserveUsStreet, usStreetAddress } from "@/lib/us-property/address";
@@ -49,7 +50,7 @@ export async function searchGoogleProperties(
       `${country === "AU" && unit ? `${unit}/` : ""}${component(result, "street_number")} ${component(result, "route")}${country === "US" && unit ? ` Unit ${unit}` : ""}`.trim();
     const streetAddress = country === "US"
       ? preserveUsStreet(query, street)
-      : result.partial_match ? query.split(",")[0].trim() : street;
+      : result.partial_match ? normalizeAuUnitAddress(query).split(",")[0].trim() : street;
     if (!streetAddress) return [];
     return [{
       source: "google",

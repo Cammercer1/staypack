@@ -26,7 +26,7 @@ export async function createWorkspaceAppraisal({ supabase, agency, listing, requ
   supabase: SupabaseClient; agency: Agency; listing: Listing; requestId: string; recipient: RecipientValues; kind: WorkspaceAppraisalKind;
 }) {
   assertPropertyCountry(agency, listing);
-  if (kind === "str") return createStrAppraisal({ supabase, agency, listing, requestId, recipient });
+  if (kind === "str") return createStrAppraisal({ supabase, agency, listing, requestId, recipient, photos });
   if (listing.status === "archived" || listing.agency_id !== agency.id) throw new ProposalError("Choose an active property in your agency.");
   const [templates, reviewed] = await Promise.all([
     resolveAvailableTemplates(agency, kind === "lease" ? "lease" : "sales_appraisal"),

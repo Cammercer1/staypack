@@ -30,6 +30,6 @@ export function NewBrochureFlow({ initialListing, initialType = "sales_brochure"
       setType(value as BrochureType); setArchivedKey("");
       const url = new URL(window.location.href); url.searchParams.set("type", value); window.history.replaceState(null, "", `${url.pathname}${url.search}`);
     }} className="du-radio du-radio-sm" />{label}</label>)}</div></fieldset>
-    <PropertyStartFlow initialListing={initialListing} storageKey={storageKey} busy={busy} continueLabel={listing => archivedKey === `${listing.id}:${type}` ? "Restore brochure" : "Continue to brochure"} onContinue={create} />
+    <PropertyStartFlow initialListing={initialListing} storageKey={storageKey + ":brochure"} busy={busy} continueLabel={listing => archivedKey === `${listing.id}:${type}` ? "Restore brochure" : "Continue to brochure"} onContinue={create} />
   </div>;
 }

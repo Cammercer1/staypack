@@ -11,6 +11,9 @@ import { DocumentStepHeader } from "@/components/documents/DocumentStepHeader";
 import { AppraisalStepPanel, AppraisalStepTabs } from "@/components/appraisals/AppraisalStepTabs";
 import { CalculatorPropertyReview, type CalculatorPropertySelection } from "./CalculatorPropertyReview";
 import { calculatorPropertyReviewKey } from "@/lib/str-calculator/propertyReviewIdentity";
+import { hasFreshPropertyProfile } from "@/lib/domain-avm/profileFreshness";
+import { streetOnly } from "@/lib/listings/addressSearch";
+import { usStreetAddress } from "@/lib/us-property/address";
 import { avmPriceSuggestion } from "@/lib/listings/pricing";
 import { calculateAccommodates, formatCurrency } from "@/lib/reports/formatters";
 import { calculateStrGrossYield, formatStrGrossYield } from "@/lib/reports/calculateStrYield";
@@ -28,8 +31,8 @@ export type StrPropertyValues = z.infer<typeof propertySchema>;
 export type StrPropertyHandle = { read: () => Promise<{ values: StrPropertyValues; profile: Listing } | null> };
 
 export const StrPropertyStep = forwardRef<StrPropertyHandle, {
-  listing: Listing; report: Report; busy: boolean; onContinue: () => void; calculatorReview?: boolean;
-}>(function StrPropertyStep({ listing, report, busy, onContinue, calculatorReview = false }, ref) {
+  listing: Listing; report: Report; busy: boolean; onContinue: () => void; calculatorReview?: boolean; deferProfileRefresh?: boolean;
+}>(function StrPropertyStep({ listing, report, busy, onContinue, calculatorReview = false, deferProfileRefresh = false }, ref) {
   const market = marketForCountry(listing.country);
   const review = report.user_overrides_json?.calculatorReview;
   const detailsPropertyKey = review?.detailsPropertyKey ?? review?.propertyKey;
@@ -41,7 +44,9 @@ export const StrPropertyStep = forwardRef<StrPropertyHandle, {
   const pending = useRef<Promise<Listing | null> | null>(null);
   const [profile, setProfile] = useState(listing);
   const [loading, setLoading] = useState(calculatorReview);
-  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(() =>
+    deferProfileRefresh && !calculatorReview && !hasFreshPropertyProfile(listing)
+      ? "We couldn’t refresh this property. Check the saved details or try again." : null);
   const [addressEditing, setAddressEditing] = useState(false);
   const [addressUpdated, setAddressUpdated] = useState(false);
   const [additional, setAdditional] = useState("");
@@ -106,7 +111,10 @@ export const StrPropertyStep = forwardRef<StrPropertyHandle, {
       .finally(() => { pending.current = null; setLoading(false); });
     return pending.current;
   }, [listing.id, report.id, calculatorReview, resetField, setValue]);
-  useEffect(() => { void loadProfile(); }, [loadProfile]);
+  useEffect(() => {
+    // Calculator enquiries must still verify the lead address on the server.
+    if (calculatorReview || (!deferProfileRefresh && !hasFreshPropertyProfile(latestProfile.current))) void loadProfile();
+  }, [calculatorReview, deferProfileRefresh, loadProfile]);
   useImperativeHandle(ref, () => ({ read: async () => {
     await pending.current;
     if (addressEditing) { setSection("details"); return null; }
@@ -154,12 +162,13 @@ export const StrPropertyStep = forwardRef<StrPropertyHandle, {
   }
   const primaryAmenities = STR_AMENITIES.filter((item, index) => index < 8 || selected.includes(item.id));
   const moreAmenities = STR_AMENITIES.filter((item) => !primaryAmenities.includes(item));
+  const street = market.country === "US" ? usStreetAddress(listing.property_address ?? "") : streetOnly(listing.property_address ?? "", listing.suburb);
   const continueAction = <button type="button" className="du-btn du-btn-sm du-btn-primary min-h-11 h-auto py-3 whitespace-normal" disabled={busy || (calculatorReview && (loading || addressEditing))} onClick={onContinue}>
     Continue to review estimate<ArrowRight className="size-4 shrink-0" aria-hidden="true" />
   </button>;
 
   return <section data-theme="staypack-workspace" className="space-y-5">
-    <DocumentStepHeader title="Confirm the property" description={calculatorReview ? "Confirm the address and room counts from this enquiry." : "Check the property details and amenities."}>
+    <DocumentStepHeader title={calculatorReview ? "Confirm the property" : "Review stay details"} description={calculatorReview ? "Confirm the address and room counts from this enquiry." : "Check guest capacity, amenities and long-term rent before getting your estimate."}>
       {continueAction}
     </DocumentStepHeader>
     <AppraisalStepTabs label="Property sections" value={section} onValueChange={setSection} disabled={busy} tabs={[{ value: "details", label: "Property details" }, { value: "amenities", label: "Amenities" }]}>
@@ -167,7 +176,7 @@ export const StrPropertyStep = forwardRef<StrPropertyHandle, {
     <fieldset disabled={busy} className="du-card du-card-border min-w-0 bg-base-100">
       <div className="du-card-body gap-5 p-5 sm:p-6">
         {calculatorReview ? <CalculatorPropertyReview profile={profile} loading={loading} error={profileError} addressUpdated={addressUpdated} onLookup={(selection) => loadProfile(true, selection)} onEditingChange={setAddressEditing} /> : <><div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0"><h3 className="du-card-title text-base">The property</h3><p className="mt-1 text-sm text-base-content/70">{[listing.property_address?.split(",")[0].trim(), listing.suburb].filter(Boolean).join(", ")}</p></div>
+          <div className="min-w-0"><h3 className="text-base font-semibold wrap-anywhere">{street || "The property"}</h3><p className="mt-1 text-sm text-base-content/80">{[listing.suburb, listing.state, listing.postcode].filter(Boolean).join(" ")}</p></div>
           <button type="button" onClick={() => void loadProfile(true)} disabled={loading} className="du-btn du-btn-sm du-btn-ghost min-h-11"><RefreshCw className={loading ? "size-4 animate-spin motion-reduce:animate-none" : "size-4"} aria-hidden="true" />{loading ? "Checking property…" : "Refresh property details"}</button>
         </div>
         {profileError ? <p role="status" className="rounded-lg bg-base-200 p-3 text-sm">{profileError} Your own entries are kept.</p> : loading && <p role="status" className="text-xs text-base-content/65">Loading property details. You can keep editing.</p>}</>}
@@ -175,9 +184,9 @@ export const StrPropertyStep = forwardRef<StrPropertyHandle, {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
           {([["bedrooms", "Bedrooms", BedDouble], ["bathrooms", "Bathrooms", Bath], ["car_spaces", "Car spaces", CarFront], ["accommodates", "Guest capacity", Users]] as const).map(([field, label, Icon]) => <div key={field} className="min-w-0 space-y-1.5">
             <label htmlFor={`str-${field}`} className="flex min-h-10 items-start gap-1.5 text-sm font-medium sm:min-h-0 sm:items-center"><Icon className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />{label}</label>
-            <input id={`str-${field}`} aria-label={label} type="number" inputMode="decimal" step={field === "bathrooms" ? "0.5" : "1"} min={field === "bedrooms" || field === "car_spaces" ? 0 : field === "bathrooms" ? 0.5 : 1} max={field === "accommodates" ? 30 : 20} className="du-input du-input-sm min-h-11 w-full" aria-invalid={Boolean(errors[field])} aria-describedby={[errors[field] ? `str-${field}-error` : null, field === "accommodates" || field === "car_spaces" ? `str-${field}-help` : null].filter(Boolean).join(" ") || undefined} {...register(field, field === "car_spaces" ? { setValueAs: (value) => value == null || value === "" ? null : Number(value), onChange: () => edited.current.add("car_spaces") } : { valueAsNumber: true })} />
+            <input id={`str-${field}`} aria-label={label} type="number" inputMode={field === "bathrooms" ? "decimal" : "numeric"} step={field === "bathrooms" ? "0.5" : "1"} min={field === "bedrooms" || field === "car_spaces" ? 0 : field === "bathrooms" ? 0.5 : 1} max={field === "accommodates" ? 30 : 20} className="du-input du-input-sm min-h-11 w-full text-base sm:text-sm" aria-invalid={Boolean(errors[field])} aria-describedby={[errors[field] ? `str-${field}-error` : null, field !== "bathrooms" ? `str-${field}-help` : null].filter(Boolean).join(" ") || undefined} {...register(field, field === "car_spaces" ? { setValueAs: (value) => value == null || value === "" ? null : Number(value), onChange: () => edited.current.add("car_spaces") } : { valueAsNumber: true })} />
             {errors[field] && <p id={`str-${field}-error`} role="alert" className="text-sm text-error">{errors[field]?.message}</p>}
-            {(field === "accommodates" || field === "car_spaces") && <p id={`str-${field}-help`} className="text-xs text-base-content/65">{field === "accommodates" ? "Overnight guests." : "Blank if unknown; 0 if none."}</p>}
+            {field !== "bathrooms" && <p id={`str-${field}-help`} className="text-sm text-base-content/80">{field === "accommodates" ? "Overnight guests." : field === "bedrooms" ? "Enter 0 for a studio." : "Enter 0 for none or leave blank if unknown."}</p>}
           </div>)}
         </div>
         <p className="text-xs text-base-content/65">Changing bedrooms, bathrooms or guest capacity refreshes the STR estimate.</p>
