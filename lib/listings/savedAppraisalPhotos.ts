@@ -12,7 +12,7 @@ import type { AppraisalInputs } from "@/lib/appraisals/workspaceTypes";
 import { appraisalPhotoGallery, withAppraisalPhotoDefaults, type ReviewedProperty } from "./appraisalPhotos";
 import { MAX_LANDING_IMAGES } from "./collateralImageLimits";
 import { detectFloorPlans, type MediaInspections } from "./detectFloorPlans";
-import { getMetaKeyForUrl } from "./listingImageMeta";
+import { appraisalMediaKey } from "./appraisalMediaKey";
 import { lookupMediaSchema, propertyLookupSourceSchema, type LookupMedia } from "./propertyLookupTypes";
 import { findSoldPhotos } from "./soldListingPhotos";
 
@@ -60,9 +60,9 @@ function combineMedia(listing: Listing, incoming: LookupMedia[]) {
   if (!latest[0].current && (!date || (oldDate && date < oldDate) || saved.activeListingId ||
       (saved.source === "url" && Date.parse(date) < Date.now() - 365 * 86400000))) return;
   const merged = new Map<string, LookupMedia>();
-  for (const item of incoming) merged.set(getMetaKeyForUrl(item.url), item);
+  for (const item of incoming) merged.set(appraisalMediaKey(item.url), item);
   for (const item of saved.media) {
-    const key = getMetaKeyForUrl(item.url);
+    const key = appraisalMediaKey(item.url);
     const current = merged.get(key);
     if (!current) merged.set(key, { ...item, current: false });
     else if (item.role !== "photo" && current.role === "photo") {

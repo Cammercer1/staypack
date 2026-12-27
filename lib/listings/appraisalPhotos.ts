@@ -7,7 +7,7 @@ import { groupListingPhotos } from "./photoGroups";
 import type { LookupMedia } from "./propertyLookupTypes";
 import { isPropertyPhoto, resolveCollateralImageSelection } from "./collateralImages";
 import { resolveListingImageRole } from "./listingImageMeta";
-import { appraisalMediaKey as photoKey } from "./appraisalMediaKey";
+import { appraisalPhotoKey as photoKey } from "./appraisalMediaKey";
 
 /** Private review fields only. Never persist these on the shared listing. */
 export type ReviewedProperty = Listing & { photoReviewToken?: string; importedSelection?: string[] };

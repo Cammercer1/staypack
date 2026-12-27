@@ -10,7 +10,14 @@ export function listingAsset(url: string) {
   if (domain) return { source: "domain" as const, id: domain[1] };
 }
 
+// Unknown endpoints may select the sheet using the query (or path case).
+// The looser legacy photo key must not be used to discard a drawing.
 export function appraisalMediaKey(url: string) {
   const asset = listingAsset(url);
-  return asset ? asset.source + ":" + asset.id : getMetaKeyForUrl(normalizeReaImageUrl(url));
+  return asset ? asset.source + ":" + asset.id : url;
+}
+
+export function appraisalPhotoKey(url: string) {
+  const key = appraisalMediaKey(url);
+  return key === url ? getMetaKeyForUrl(normalizeReaImageUrl(url)) : key;
 }
