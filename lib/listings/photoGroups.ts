@@ -1,4 +1,5 @@
 import type { LookupMedia } from "./propertyLookupTypes";
+import { appraisalMediaKey } from "./appraisalMediaKey";
 
 export function photoDate(date?: string) {
   const timestamp = date ? Date.parse(date) : NaN;
@@ -11,10 +12,20 @@ export function photoDate(date?: string) {
 
 /** Prefer a current listing, then the newest date. Tied or undated
  * drawings may be additional sheets, not older versions. */
-export function groupFloorPlans(media: LookupMedia[] = []) {
-  const plans = media.filter(item => item.role === "floor_plan").sort((a, b) =>
+export function orderedFloorPlans(media: LookupMedia[]) {
+  return media.filter(item => item.role === "floor_plan" && !item.duplicatePlan).sort((a, b) =>
     Number(b.current) - Number(a.current) || (b.date ?? "").localeCompare(a.date ?? ""),
   );
+}
+
+export function groupFloorPlans(media: LookupMedia[] = []) {
+  const seen = new Set<string>();
+  const plans = orderedFloorPlans(media).filter(item => {
+    const key = appraisalMediaKey(item.url);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   const [first, ...remaining] = plans;
   const allOlder = remaining.every(item => !item.current && item.date &&
     (first.current || (first.date && item.date < first.date)));

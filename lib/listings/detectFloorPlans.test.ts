@@ -3,12 +3,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { availableProposalPhotos } from "@/lib/digital-proposals/photos";
 import { createProposalFixture } from "@/lib/digital-proposals/fixtures";
 import { parsedListingSchema } from "@/lib/validation/schemas";
-import { appraisalPhotos } from "./appraisalPhotos";
+import { appraisalPhotos, appraisalPhotoGallery } from "./appraisalPhotos";
 import { detectFloorPlans } from "./detectFloorPlans";
 import { createEmptyListingDraft } from "./emptyListingDraft";
 import { looksLikeFloorPlan } from "./floorPlanPixels";
 import { getMetaKeyForUrl } from "./listingImageMeta";
-import { groupListingPhotos } from "./photoGroups";
+import { groupFloorPlans, groupListingPhotos } from "./photoGroups";
 import { reviewSavedAppraisalPhotos, confirmedAppraisalPhotos } from "./savedAppraisalPhotos";
 
 const url = (letter: string) => "https://i2.au.reastatic.net/1200x900-fit,format=webp/" + letter.repeat(64) + "/image.jpg";
@@ -105,7 +105,10 @@ it("checks the middle of the gallery without selecting historical photos or resc
   const fetcher = vi.fn(async () => jpeg("plan"));
   vi.stubGlobal("fetch", fetcher);
   const result = await detectFloorPlans(listing);
-  expect(fetcher).toHaveBeenCalledTimes(1);
+  // Compare the supplied plan with the newly detected one, leaving the manual photo alone.
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher).not.toHaveBeenCalledWith(expect.stringContaining("b".repeat(64)), expect.anything());
+  expect(groupFloorPlans(result.scraped_listing_json!.propertyLookup!.media).remaining).toHaveLength(0);
   expect(result.scraped_listing_json?.propertyLookup?.media.map(item => item.role)).toEqual(["photo", "floor_plan", "floor_plan"]);
   expect(result).toMatchObject({ selected_image_urls: [], hero_image_url: null });
   expect(appraisalPhotos(result, result.scraped_listing_json!, "sales_appraisal")).toEqual({ selected_image_urls: [], hero_image_url: "" });
@@ -135,4 +138,97 @@ it("keeps originals on timeout, wrong content, corrupt or oversized data, and st
   const checked = await detectFloorPlans(listing);
   expect(checked.selected_image_urls).toEqual(listing.selected_image_urls?.slice(1));
   expect(checked.scraped_listing_json?.propertyLookup?.media.slice(1)).toEqual(listing.scraped_listing_json?.propertyLookup?.media.slice(1));
+});
+
+const assetId = "2012345678_2_1_200111_122751-w1431-h1200";
+const profile = "https://rimh2.domainstatic.com.au/abc-xyz_=/fit-in/2040x1440/filters:format(webp):quality(80):no_upscale()/" + assetId;
+const resize = "https://bucket-api.domain.com.au/v1/bucket/image/" + assetId + "/360x360";
+const cdn = "https://b.domainstatic.com.au/" + assetId + "-w272-h340";
+const redirect = (location: string) => new Response(null, { status: 307, headers: { location } });
+
+function card() {
+  const { data, width, height } = sample("blank");
+  for (let y = 35; y < 240; y++) {
+    for (let x = 20; x < 180; x++) {
+      if (y % 37 < 8 && x % 6 < 2) data.set([15, 65, 50, 255], (y * width + x) * 4);
+    }
+  }
+  return new Response(new Uint8Array(encode({ data, width, height }, 85).data), { headers: { "content-type": "image/jpeg" } });
+}
+
+it.each(["sales", "lease", "str"])("keeps just the newer drawing and excludes advertising through %s confirmation", async kind => {
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "unit-test-only");
+  const duplicate = url("c");
+  const source = draft([profile, duplicate, plan, house]);
+  const lookup = source.scraped_listing_json!.propertyLookup!;
+  Object.assign(lookup, { source: "domain", matchedAt: new Date().toISOString(), advertisedSalePrice: null });
+  Object.assign(lookup.media[1], { current: false, role: "floor_plan" });
+  Object.assign(lookup.media[2], { current: false, date: "2026-04-01", role: "floor_plan" });
+  const original = structuredClone(source);
+  const fetcher = vi.fn(async (src: string) => {
+    if (src === resize) return redirect(cdn);
+    if (src === cdn) return card();
+    return jpeg(src.includes("b".repeat(64)) ? "room" : "plan");
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const options = { includeProfile: kind === "str" };
+  const review = await reviewSavedAppraisalPhotos(source, options);
+  expect(review.photoReviewToken).toBeTruthy();
+  expect(review.selected_image_urls).toEqual([house]);
+  expect(review.hero_image_url).toBe(house);
+  const checked = await confirmedAppraisalPhotos(source, review.photoReviewToken, options);
+  const media = parsedListingSchema.parse(checked.scraped_listing_json).propertyLookup!.media;
+  expect(media[0].role).toBe("promotional");
+  expect(media[1]).toMatchObject({ role: "floor_plan", duplicatePlan: true });
+  expect(groupFloorPlans(media)).toMatchObject({ first: { url: plan }, remaining: [] });
+  expect(groupListingPhotos(media).latest.map(i => i.url)).toEqual([house]);
+  expect(appraisalPhotoGallery(checked).additional).toEqual([]);
+  const data = createProposalFixture();
+  data.property.heroImageUrl = resize;
+  data.property.gallery = [duplicate.replace("i2.", "i3."), profile, plan, house];
+  expect(availableProposalPhotos(source, data, checked)).toEqual([house]);
+  expect(appraisalPhotos(checked, checked.scraped_listing_json, kind === "str" ? "str_report" : "sales_appraisal"))
+    .toEqual({ hero_image_url: house, selected_image_urls: [house] });
+  expect(source).toEqual(original);
+  expect(fetcher).toHaveBeenCalledTimes(5);
+});
+
+it("prioritises older campaign leads in a long history without scanning the entire gallery", async () => {
+  const images = Array.from({ length: 80 }, (_, i) => profile.replace("2012345678", String(2023456789 + i)));
+  images[37] = profile;
+  const source = draft(images);
+  source.scraped_listing_json!.propertyLookup!.media.forEach((item, i) => {
+    item.current = false;
+    item.date = i === 37 ? "2020-02-19" : "2026-07-28";
+  });
+  const fetcher = vi.fn(async (value: string) => value === resize ? card() : new Response(null, { status: 404 }));
+  vi.stubGlobal("fetch", fetcher);
+  const checked = await detectFloorPlans(source);
+  expect(checked.scraped_listing_json?.propertyLookup?.media[37].role).toBe("promotional");
+  expect(fetcher).toHaveBeenCalledTimes(40);
+});
+
+it("does not follow arbitrary redirects, send private URL components or inspect unrelated hosts", async () => {
+  for (const location of [cdn + "?x", cdn + "/a", cdn.replace(assetId, "123456789_other"),
+    cdn.replace("b.", "evil."), cdn.replace("https:", "http:")]) {
+    const fetcher = vi.fn(async () => redirect(location));
+    vi.stubGlobal("fetch", fetcher);
+    const original = draft([profile + "?x", profile.replace("rimh2.", "u@rimh2."),
+      profile.replace(".au/", ".au.invalid/"), profile.replace(assetId, "../not-an-id")]);
+    expect(await detectFloorPlans(original)).toEqual(original);
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith(resize, expect.objectContaining({ redirect: "manual" }));
+  }
+});
+
+it("collapses alternate sizes of one plan without network access and prefers the live version", async () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  const live = plan.replace("i2.", "i3.").replace("1200x900", "720x540");
+  const source = draft([plan, live]);
+  const media = source.scraped_listing_json!.propertyLookup!.media;
+  media[0] = { ...media[0], role: "floor_plan", current: false, date: "2026-01-20" };
+  const checked = await detectFloorPlans(source);
+  expect(groupFloorPlans(checked.scraped_listing_json!.propertyLookup!.media)).toMatchObject({ first: { url: live }, remaining: [] });
+  expect(checked.selected_image_urls).toEqual([]);
+  expect(fetcher).not.toHaveBeenCalled();
 });

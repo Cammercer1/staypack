@@ -338,7 +338,7 @@ export function normalizePropertyLookup(
       media.map((m) => [
         getMetaKeyForUrl(m.url),
         {
-          role: m.role,
+          role: m.role === "floor_plan" ? "floor_plan" : "photo",
           label:
             m.role === "floor_plan"
               ? "Floor plan"

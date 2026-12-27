@@ -21,6 +21,14 @@ it("prioritises current drawings even when the current listing has no date", () 
   expect(groupFloorPlans([history, current])).toEqual({ first: current, remaining: [history], allOlder: true });
 });
 
+it("keeps query-selected sheets on unknown hosts and removes only the exact repeat", () => {
+  const first = plan("https://example.org/layout", "2026-05-11");
+  const prior = plan(first.url + "?previous", "2023-01-09");
+  expect(groupFloorPlans([prior, { ...first, date: "2020-01-01" }, first])).toEqual({
+    first, remaining: [prior], allOlder: true,
+  });
+});
+
 it("does not call tied, undated or additional current plans older versions", () => {
   const first = plan("downstairs", "2025-01-01");
   const second = plan("upstairs", first.date);
