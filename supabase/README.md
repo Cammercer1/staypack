@@ -18,6 +18,14 @@ database**. Both existing free Supabase projects are needed and remain untouched
 CI database assertions use disposable PostgreSQL, not either hosted project.
 See [checks and previews](../cloudflare/CI.md).
 
+## Reviewed STR appraisals
+
+Apply [20261227075838_reviewed_str_appraisal.sql](migrations/20261227075838_reviewed_str_appraisal.sql)
+before releasing the shared property finder. It adds a transaction for the
+reviewed property, recipient and draft. The original STR creation function
+remains available to existing clients, calculator leads and managed delivery.
+No backfill is needed.
+
 ## New-project bootstrap only
 
 The steps below describe initial setup for a separately authorized new project,

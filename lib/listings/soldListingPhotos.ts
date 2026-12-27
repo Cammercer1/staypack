@@ -9,7 +9,7 @@ import type { ParsedListing } from "@/lib/types";
 import { apartmentNumber, streetOnly } from "./addressSearch";
 import { dedupeImageUrls } from "./dedupeImageUrls";
 import { isFloorPlanUrlHeuristic } from "./listingImageMeta";
-import { propertyIdentity, sameProperty } from "./propertyIdentity";
+import { normalizeAuUnitAddress, propertyIdentity, sameProperty } from "./propertyIdentity";
 import type { LookupMedia } from "./propertyLookupTypes";
 
 function isListingImage(value: string) {
@@ -33,7 +33,7 @@ function matchingPhotos(subject: ParsedListing, records: ApifyReaListingRecord[]
     row.listingId && row.address && row.suburb?.trim() && row.state?.trim() && row.postcode?.trim() &&
     row.soldDate && /^\d{4}-\d{2}-\d{2}$/.test(row.soldDate) &&
     row.soldDate >= oldest && row.soldDate <= newest &&
-    !streetOnly(row.address, row.suburb).includes(",") &&
+    !streetOnly(normalizeAuUnitAddress(row.address), row.suburb).includes(",") &&
     sameProperty(target, { ...row, property_address: row.address }),
   ).sort((a, b) => b.soldDate!.localeCompare(a.soldDate!));
   const sale = matches[0];

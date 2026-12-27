@@ -56,11 +56,11 @@ export function AddressAutocomplete({ country: requestedCountry, allowListingUrl
     pending.current?.abort();
   }, []);
   useEffect(() => {
-    if (disabled) {
+    if (disabled || (savedMatch && !selecting.current)) {
       if (timer.current) clearTimeout(timer.current);
       pending.current?.abort();
     }
-  }, [disabled]);
+  }, [disabled, savedMatch]);
 
   function search(input: string) {
     cancel();
@@ -76,6 +76,8 @@ export function AddressAutocomplete({ country: requestedCountry, allowListingUrl
     const token = session.current;
     const controller = new AbortController();
     pending.current = controller;
+    // Submitting a search can cancel the debounce before its finally block runs.
+    controller.signal.addEventListener("abort", () => setLoading(false), { once: true });
     setLoading(true);
     timer.current = setTimeout(async () => {
       try {
@@ -126,7 +128,8 @@ export function AddressAutocomplete({ country: requestedCountry, allowListingUrl
       if (!controller.signal.aborted && typeof result.address === "string" && result.address.trim()) {
         const unit = protectUnits && apartmentNumber(suggestion.address);
         if (unit && apartmentNumber(result.address) !== unit) {
-          setMessage("The address service changed the unit. Check the number and choose Find property to search as entered.");
+          setMessage(compact ? "Check the unit number before continuing. We kept the address you selected."
+            : "The address service changed the unit. Check the number and choose Find property to search as entered.");
           return;
         }
         selectedAddress = result.address;

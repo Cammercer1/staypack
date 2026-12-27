@@ -11,6 +11,7 @@ import type { ProposalWorkspace } from "@/lib/digital-proposals/workspace";
 
 type Props = {
   calculatorReview?: boolean;
+  deferProfileRefresh?: boolean;
   initialListing: Listing;
   initialReport: Report;
   hasPublishedProposal?: boolean;
@@ -20,7 +21,7 @@ type Props = {
   initialProposal?: ProposalWorkspace;
 };
 
-export function ReportEditor({ initialListing, initialReport, hasPublishedProposal, agency, availableTemplates, appraisal, calculatorReview, initialProposal }: Props) {
+export function ReportEditor({ initialListing, initialReport, hasPublishedProposal, agency, availableTemplates, appraisal, calculatorReview, deferProfileRefresh, initialProposal }: Props) {
   const [currentAppraisal, setAppraisal] = useState(appraisal);
   const [customerEditing, setCustomerEditing] = useState(false);
   const [listing, setListing] = useState(initialListing);
@@ -29,6 +30,7 @@ export function ReportEditor({ initialListing, initialReport, hasPublishedPropos
   return (
     <ReportWizard
       calculatorReview={calculatorReview}
+      deferProfileRefresh={deferProfileRefresh}
       initialListing={listing}
       initialReport={report}
       hasPublishedProposal={hasPublishedProposal}

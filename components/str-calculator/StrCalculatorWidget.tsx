@@ -87,7 +87,7 @@ export function StrCalculatorWidget({ brand, country, token, preview = false, as
         <form noValidate onSubmit={event => { if (step === 0) { event.preventDefault(); void next(); } else { void handleSubmit(submit)(event); } }} className="mt-6">
           <fieldset disabled={isSubmitting} className="space-y-5">
             {step === 0 && <Controller name="address" control={form.control} render={({ field, fieldState }) => <AddressAutocomplete
-              id={`${id}-address`} appearance="calculator" country={country} value={field.value} inputRef={field.ref}
+              id={`${id}-address`} appearance="calculator" country={country} protectUnits={country === "AU"} value={field.value} inputRef={field.ref}
               onChange={value => { field.onChange(value); form.clearErrors("address"); }} onBlur={field.onBlur}
               onResolvingChange={setAddressResolving} disabled={isSubmitting} error={fieldState.error?.message}
               endpoint={preview ? process.env.NODE_ENV === "development" ? "/api/str-calculator/preview/address-suggestions" : "/api/listings/address-suggestions" : `/api/str-calculator/${token}/address-suggestions`}

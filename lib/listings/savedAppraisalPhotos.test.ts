@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { initialAppraisalInputs } from "@/lib/appraisals/workspaceInputs";
 import { createAppraisalSchema } from "@/lib/appraisals/workspaceTypes";
 import { lookupDomainProperty, searchDomainProperties } from "@/lib/domain-avm/propertyLookup";
+import { hasFreshPropertyProfile, withReviewedStrProfile } from "@/lib/domain-avm/profileFreshness";
+import { readStrPropertyContext } from "@/lib/str/propertyInputs";
 import { createEmptyListingDraft } from "./emptyListingDraft";
 import type { LookupMedia } from "./propertyLookupTypes";
 import { confirmedAppraisalPhotos, reviewSavedAppraisalPhotos } from "./savedAppraisalPhotos";
@@ -63,6 +65,96 @@ it("rejects changed, cross-property, cross-agency, outdated and expired reviews"
   }
   vi.advanceTimersByTime(3600001);
   await expect(confirmedAppraisalPhotos(source, token)).rejects.toThrow(/expired/);
+});
+
+function matchedStrProperty(media: LookupMedia[]) {
+  const incoming = property(media);
+  const matchedAt = new Date().toISOString();
+  Object.assign(incoming.scraped_listing_json!.propertyLookup!, {
+    matchedAt, features: ["Pool", "Study"], advertisedSalePrice: null, advertisedWeeklyRent: null,
+    originalAgents: [{ name: "Other agency" }],
+  });
+  incoming.bedrooms = 7;
+  incoming.scraped_listing_json!.domainAvm = {
+    matchedAt, address: incoming.property_address!, urlSlug: "subject", comparableSales: [],
+    valuation: { lowerPrice: 480000, midPrice: 500000, upperPrice: 520000, confidence: "medium" },
+    rentalEstimate: { weeklyRent: 480, confidence: "high" },
+  };
+  return incoming;
+}
+
+it.each(["more recent photos", "same gallery", "no provider photos"])("reuses the verified STR match with %s", async scenario => {
+  const source = property(old);
+  const before = structuredClone(source);
+  const current = scenario === "more recent photos" ? [...recent, plan] : scenario === "same gallery" ? old : [];
+  vi.mocked(lookupDomainProperty).mockResolvedValueOnce(matchedStrProperty(current));
+  const review = await reviewSavedAppraisalPhotos(source, { includeProfile: true });
+  expect(review.photoReviewToken).toBeTruthy();
+  const checked = await confirmedAppraisalPhotos(source, review.photoReviewToken, { includeProfile: true });
+  const privateDraft = initialAppraisalInputs(checked, { selected: review.selected_image_urls!, cover: review.hero_image_url });
+  const details = withReviewedStrProfile({ ...source, bedrooms: 0, accommodates: 3 }, privateDraft.listing);
+  expect(hasFreshPropertyProfile(details)).toBe(true);
+  expect(readStrPropertyContext(details, { user_overrides_json: null })).toEqual({
+    propertyValue: 500000, weeklyRent: 480, amenities: ["dedicated_workspace", "pool"], additionalAmenities: [],
+  });
+  expect(details.bedrooms).toBe(0);
+  expect(details.accommodates).toBe(3);
+  expect(details.scraped_listing_json!.propertyLookup!.originalAgents).toBeUndefined();
+  expect(privateDraft.listing.hero_image_url).toBe((scenario === "more recent photos" ? recent : old)[0].url);
+  expect(privateDraft.listing.selected_image_urls).not.toContain(plan.url);
+  expect(privateDraft.listing).not.toHaveProperty("photoReviewToken");
+  expect(lookupDomainProperty).toHaveBeenCalledTimes(1);
+  expect(source).toEqual(before);
+  // A token from STR cannot change pricing in the sales or lease flow.
+  expect((await confirmedAppraisalPhotos(source, review.photoReviewToken)).scraped_listing_json!.domainAvm).toBeUndefined();
+});
+
+it("checks a saved manually entered home with no previous profile and preserves an uploaded cover", async () => {
+  const upload = "https://img.test/upload.jpg";
+  const source = { ...property([]), scraped_listing_json: null, hero_image_url: upload, selected_image_urls: [upload], uploaded_image_urls: [upload] };
+  vi.mocked(searchDomainProperties).mockResolvedValueOnce([{
+    source: "domain", address: "907/2-10 Greenslopes Street, Cairns North QLD 4870",
+    streetAddress: source.property_address!, suburb: source.suburb!, state: source.state!, postcode: source.postcode!, slug: "subject",
+  }]);
+  vi.mocked(lookupDomainProperty).mockResolvedValueOnce(matchedStrProperty([...recent, plan]));
+  const review = await reviewSavedAppraisalPhotos(source, { includeProfile: true });
+  expect(review.hero_image_url).toBe(upload);
+  expect(appraisalPhotoGallery(review).latest).toEqual(recent);
+  const checked = await confirmedAppraisalPhotos(source, review.photoReviewToken, { includeProfile: true });
+  expect(hasFreshPropertyProfile(checked)).toBe(true);
+  expect(searchDomainProperties).toHaveBeenCalledTimes(1);
+  expect(lookupDomainProperty).toHaveBeenCalledTimes(1);
+  expect(source.scraped_listing_json).toBeNull();
+});
+
+it("skips a complete recent STR profile and never imports evidence from a neighbour", async () => {
+  const verified = matchedStrProperty(recent);
+  expect((await reviewSavedAppraisalPhotos(verified, { includeProfile: true })).photoReviewToken).toBeUndefined();
+  expect(lookupDomainProperty).not.toHaveBeenCalled();
+  const source = property(old);
+  vi.mocked(lookupDomainProperty).mockResolvedValueOnce({ ...verified, property_address: "97/2-10 Greenslopes Street" });
+  const review = await reviewSavedAppraisalPhotos(source, { includeProfile: true });
+  expect(review.photoReviewToken).toBeTruthy();
+  expect(review.hero_image_url).toBe(old[0].url);
+  expect(review.scraped_listing_json!.domainAvm).toBeUndefined();
+  const checked = await confirmedAppraisalPhotos(source, review.photoReviewToken, { includeProfile: true });
+  const privateDraft = initialAppraisalInputs(checked, { cover: review.hero_image_url, selected: review.selected_image_urls! });
+  expect(privateDraft.strProfileAttemptedAt).toBe(Date.now());
+  expect(privateDraft.listing).not.toHaveProperty("strProfileAttemptedAt");
+  expect(privateDraft.listing.scraped_listing_json).toEqual(source.scraped_listing_json);
+  expect(hasFreshPropertyProfile(privateDraft.listing)).toBe(false);
+  expect(await confirmedAppraisalPhotos(source, review.photoReviewToken)).toEqual(source);
+});
+
+it.each(["timeout", "no match"])("keeps a signed STR attempt on a manual property after %s", async scenario => {
+  const source = { ...property([]), scraped_listing_json: null };
+  if (scenario === "timeout") vi.mocked(searchDomainProperties).mockRejectedValueOnce(new Error("timeout"));
+  else vi.mocked(searchDomainProperties).mockResolvedValueOnce([]);
+  const review = await reviewSavedAppraisalPhotos(source, { includeProfile: true });
+  const checked = await confirmedAppraisalPhotos(source, review.photoReviewToken, { includeProfile: true });
+  expect(checked).toEqual({ ...source, strProfileAttemptedAt: Date.now() });
+  expect(lookupDomainProperty).not.toHaveBeenCalled();
+  await expect(confirmedAppraisalPhotos({ ...source, updated_at: "changed" }, review.photoReviewToken, { includeProfile: true })).rejects.toThrow(/expired/);
 });
 
 it("preserves the saved library on a wrong unit, an older profile, a timeout or a recently verified address", async () => {

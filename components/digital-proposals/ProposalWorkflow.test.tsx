@@ -11,12 +11,15 @@ import type { ProposalPhotoSelection } from "@/lib/digital-proposals/photos";
 import { ProposalWorkflow, type ProposalWorkflowHandle } from "./ProposalWorkflow";
 import { PROPOSAL_AUTOSAVE_DELAY, type SavedProposalDraft } from "./proposalDraftSaver";
 
-const mocks = vi.hoisted(() => ({ fetch: vi.fn(), share: vi.fn(), activity: vi.fn() }));
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), share: vi.fn(), activity: vi.fn(), upload: vi.fn() }));
+vi.mock("./uploadProposalPhotos", () => ({ uploadProposalPhotos: mocks.upload }));
 vi.mock("@/components/listings/UnsavedListingGuard", () => ({ UnsavedListingGuard: () => null }));
 vi.mock("./MultiPageProposal", () => ({ MultiPageProposal: ({ data, initialPage }: { data: ProposalData; initialPage?: string }) => <><output data-testid="preview-photos" data-initial-page={initialPage}>{JSON.stringify(data.property)}</output><output data-testid="preview-agents">{JSON.stringify(data.agents)}</output></> }));
-vi.mock("./ProposalPhotoPicker", () => ({ ProposalPhotoPicker: ({ value, availablePhotos, onSave, onOpenChange, error }: {
+vi.mock("./ProposalPhotoPicker", () => ({ ProposalPhotoPicker: ({ value, availablePhotos, onSave, onOpenChange, error, onUpload }: {
   value: ProposalPhotoSelection; availablePhotos: string[]; onSave: (selection: ProposalPhotoSelection) => Promise<boolean>; onOpenChange: (open: boolean) => void; error?: string;
+  onUpload?: (files: File[]) => Promise<unknown>;
 }) => <div role="dialog" aria-label="Proposal photos"><output data-testid="picker-selection">{JSON.stringify(value)}</output>
+  {onUpload && <button onClick={() => void onUpload([new File(["image"], "new.jpg")])}>Upload photo</button>}
   <button onClick={async () => { if (await onSave({ heroImageUrl: availablePhotos[1], gallery: [availablePhotos[1]] })) onOpenChange(false); }}>Use second photo</button>
   <button onClick={() => onOpenChange(false)}>Cancel photos</button>{error && <p role="alert">{error}</p>}
 </div> }));
@@ -186,6 +189,44 @@ it("blocks sharing while a navigation save is pending", async () => {
   expect((share as HTMLButtonElement).disabled).toBe(false);
 });
 
+it("supports reviewing historical STR photos, uploading and saving the new cover directly in the proposal", async () => {
+  const source = workspace("before-upload");
+  const cover = source.data!.property.heroImageUrl;
+  const upload = "https://example.com/upload.jpg";
+  source.availablePhotos = [cover];
+  source.photoHistory = { [cover]: { date: "2023-09-03", older: true } };
+  mocks.upload.mockResolvedValueOnce({ urls: [upload] });
+  mocks.fetch.mockResolvedValueOnce(source)
+    .mockResolvedValueOnce({ ...source, availablePhotos: [cover, upload], sourceFingerprint: "uploaded" })
+    .mockImplementationOnce(async (_url, options) => ({ draft: JSON.parse(options.body).draft, revision: 1 }));
+  render(<ProposalWorkflow reportId="report" stage="proposal" />);
+  await screen.findByText(/Check historical photos before sharing/);
+  fireEvent.click(screen.getByRole("button", { name: "Change cover photo" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Upload photo" })));
+  expect(mocks.upload).toHaveBeenCalledWith("report", [expect.any(File)]);
+  expect(mocks.fetch.mock.calls[1][0]).toBe("/api/str/appraisals/report/proposal");
+  fireEvent.click(screen.getByRole("button", { name: "Use second photo" }));
+  await screen.findByText("Photos saved to this proposal. Preview updated.");
+  expect(JSON.parse(screen.getByTestId("preview-photos").textContent!).heroImageUrl).toBe(upload);
+  expect(screen.queryByText(/Check historical photos before sharing/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Photos" }));
+  expect(screen.getByRole("button", { name: "Upload photo" })).toBeTruthy();
+});
+
+it("keeps uploads accessible for reviewed STR homes without any history or cover", async () => {
+  const source = workspace("empty");
+  source.data!.property.heroImageUrl = "";
+  source.data!.property.gallery = [];
+  source.availablePhotos = [];
+  source.photoHistory = {};
+  mocks.fetch.mockResolvedValueOnce(source);
+  render(<ProposalWorkflow reportId="report" stage="proposal" />);
+  await screen.findByText(/No cover selected/);
+  fireEvent.click(screen.getByRole("button", { name: "Preview proposal" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add photos" }));
+  expect(screen.getByRole("button", { name: "Upload photo" })).toBeTruthy();
+});
+
 it("saves proposal photos with the current revision and page edits, then refreshes the preview and reloads the selection", async () => {
   const source = workspace("photos");
   source.availablePhotos = [source.data!.property.heroImageUrl, "https://example.com/second.jpg"];
@@ -201,6 +242,7 @@ it("saves proposal photos with the current revision and page edits, then refresh
   fireEvent.click(screen.getByLabelText("Include forecast"));
   fireEvent.click(screen.getByRole("button", { name: "Close pages" }));
   fireEvent.click(screen.getByRole("button", { name: "Change cover photo" }));
+  expect(screen.queryByRole("button", { name: "Upload photo" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Use second photo" }));
   await screen.findByText("Photos saved to this proposal. Preview updated.");
   expect(screen.queryByRole("dialog")).toBeNull();

@@ -8,7 +8,7 @@ import { ListingThumbnail } from "./ListingThumbnail";
 
 type Match = Pick<Listing, "id" | "property_address" | "suburb" | "state" | "postcode" | "hero_image_url"> & { preview_image_url?: string };
 
-export function useSavedAppraisalProperties(query: string, enabled: boolean, protectUnits: boolean) {
+export function useSavedProperties(query: string, enabled: boolean, protectUnits: boolean) {
   const options = useRemoteOptions<Match>('/api/properties?preview=1&q=' + encodeURIComponent(query.trim()), "properties", enabled);
   const unit = protectUnits && apartmentNumber(query);
   const data = unit ? options.data.filter(row => apartmentNumber(row.property_address ?? "") === unit) : options.data;
@@ -17,9 +17,9 @@ export function useSavedAppraisalProperties(query: string, enabled: boolean, pro
   return { ...options, match, data: match ? [match] : data };
 }
 
-export function SavedAppraisalProperties({ query, disabled, onSelect, options }: {
+export function SavedPropertyResults({ query, disabled, onSelect, options }: {
   query: string; disabled: boolean; onSelect: (id: string) => void | Promise<void>;
-  options: ReturnType<typeof useSavedAppraisalProperties>;
+  options: ReturnType<typeof useSavedProperties>;
 }) {
   if (options.error) return <p role="alert" className="mt-3 text-sm text-destructive">{options.error}</p>;
   if (options.loading) return <p role="status" className="sr-only">Searching saved properties…</p>;

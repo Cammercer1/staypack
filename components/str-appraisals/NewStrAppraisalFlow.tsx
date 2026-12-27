@@ -48,7 +48,7 @@ export function NewStrAppraisalFlow({ initialListing, initialRecipient = general
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...(kind ? { kind: product } : {}),
-          ...(product !== "str" && { photos: { cover: listing.hero_image_url, selected: listing.selected_image_urls ?? [], reviewToken: listing.photoReviewToken } }),
+          photos: { cover: listing.hero_image_url, selected: listing.selected_image_urls ?? [], reviewToken: listing.photoReviewToken },
           listing_id: listing.id, request_id: request.current.id, recipient: parsed.data,
         }),
       }));
@@ -78,6 +78,6 @@ export function NewStrAppraisalFlow({ initialListing, initialRecipient = general
     <Link href={back} className="inline-flex min-h-11 items-center gap-2 text-sm"><ArrowLeft className="size-4" aria-hidden="true" />{appraisalKindLabels[product]} appraisals</Link>
     <header><h1 className="font-display text-3xl">Create {appraisalKindLabels[product].toLowerCase()} appraisal</h1><p className="mt-3 text-base-content/65">Choose your property, then review the evidence and prepare your proposal.</p></header>
     {(product === "str" || initialRecipient.mode === "named") && <fieldset disabled={creating} className="min-w-0"><ClientPicker value={recipient} onChange={setRecipient} errors={clientErrors} initiallyOpen={initialRecipient.mode === "named" && !initialRecipient.name} /></fieldset>}
-    <PropertyStartFlow appraisalKind={product === "str" ? undefined : product} busy={creating} initialListing={initialListing} storageKey={storageKey} minimumPhotos={0} continueLabel={product !== "str" ? appraisalAction : "Create appraisal"} onContinue={create} />
+    <PropertyStartFlow appraisalKind={product} busy={creating} initialListing={initialListing} storageKey={storageKey} minimumPhotos={0} continueLabel={product !== "str" ? appraisalAction : "Create appraisal"} onContinue={create} />
   </div>;
 }

@@ -22,6 +22,16 @@ it("imports verified Australian photos and rental evidence without overwriting c
   for (const key of ["bedrooms", "bathrooms", "accommodates", "latitude", "longitude"]) expect(result).not.toHaveProperty(key);
   expect(mocks.us).not.toHaveBeenCalled();
 });
+it.each(["Unit 1, 24 Test Street", "24 Test Street, Unit 1"])("matches a complete comma unit %s to its slash profile only", async property_address => {
+  const address = { ...property, property_address };
+  const evidence = await lookupCalculatorLeadProperty(address, "AU");
+  expect(mocks.search).toHaveBeenCalledWith("1/24 Test Street Sydney NSW 2000");
+  expect(evidence.hero_image_url).toBe(photo);
+  for (const wrong of ["24 Test Street", "24 Test Street, Unit 2"]) {
+    mocks.domain.mockResolvedValueOnce({ ...imported, property_address: wrong });
+    await expect(lookupCalculatorLeadProperty(address, "AU")).rejects.toThrow("did not match");
+  }
+});
 it("uses Zillow for US leads and preserves the original apartment address", async () => {
   const usProperty = { ...property, property_address: "123 Main St Apt 2", suburb: "Austin", state: "TX", postcode: "78701", country: "United States" };
   mocks.us.mockResolvedValue({ ...imported, ...usProperty });

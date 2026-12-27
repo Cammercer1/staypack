@@ -20,7 +20,7 @@ import { finalReportCopyToAiCopy } from "@/lib/reports/editable/strReportCopyAda
 import { getTemplatesForProduct } from "@/lib/templates/catalog";
 import { serializeTemplateForApi } from "@/lib/templates/serializeForApi";
 import { applyStrEstimateAdjustments, reconcileStrEstimate, readStrRateOverride, saveStrRateOverride } from "@/lib/reports/strEstimateAdjustments";
-import type { Report } from "@/lib/types";
+import type { Listing, Report } from "@/lib/types";
 
 vi.mock("./FittedReportPreview", () => ({
   FittedReportPreview: ({
@@ -71,7 +71,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup(draft = false, options: { report?: Partial<Report>; noTemplates?: boolean; customerEditing?: boolean } = {}) {
+function setup(draft = false, options: { report?: Partial<Report>; noTemplates?: boolean; customerEditing?: boolean; reviewedListing?: Listing } = {}) {
   const fixtures = createLintRegressionFixtures();
   let listing = { ...fixtures.listing };
   let report: Report = {
@@ -210,7 +210,7 @@ function setup(draft = false, options: { report?: Partial<Report>; noTemplates?:
   const rendered = render(
     <ReportWizard
       agency={fixtures.agency}
-      initialListing={listing}
+      initialListing={options.reviewedListing ?? listing}
       initialReport={report}
       customerEditing={options.customerEditing}
       customerPanel={<p>Customer details panel</p>}
@@ -239,6 +239,36 @@ const waitTab = async (name: string) => {
 };
 
 describe("short-term rental report journey", () => {
+  it("retains the finder profile through a parking save, a studio estimate and back navigation without another lookup", async () => {
+    const { listing } = createLintRegressionFixtures();
+    const matchedAt = new Date().toISOString();
+    const reviewedListing: Listing = {
+      ...listing, bedrooms: 0, bathrooms: 1, accommodates: null,
+      scraped_listing_json: {
+        ...listing.scraped_listing_json!,
+        propertyLookup: { source: "domain", matchedAt, media: [], advertisedSalePrice: null, features: ["Pool"] },
+        domainAvm: { matchedAt, urlSlug: "studio", address: listing.property_address!, comparableSales: [],
+          rentalEstimate: { weeklyRent: 585, confidence: "high" } },
+      },
+    };
+    const { fetcher, getListing } = setup(true, { reviewedListing, report: { user_overrides_json: null } });
+    expect(screen.getByLabelText("Long-term rent ($ / week)")).toHaveProperty("value", "585");
+    fireEvent.change(screen.getByLabelText("Car spaces"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Guest capacity"), { target: { value: "3" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Continue to review estimate" })[0]);
+    await waitTab("Estimate & evidence");
+    expect(getListing()).toMatchObject({ bedrooms: 0, bathrooms: 1, accommodates: 3, car_spaces: 0 });
+    expect(getListing().scraped_listing_json?.propertyLookup).toBeUndefined();
+    clickTab("Property");
+    await waitTab("Property");
+    expect(screen.getByText(/Estimated weekly rent: \$585/)).toBeTruthy();
+    expect(screen.getByLabelText("Guest capacity")).toHaveProperty("value", "3");
+    fireEvent.click(screen.getByRole("tab", { name: "Amenities" }));
+    expect(within(screen.getByRole("button", { name: "Pool" })).getByText("Imported")).toBeTruthy();
+    expect(fetcher.mock.calls.filter(([url]) => url.endsWith("/property-profile"))).toHaveLength(0);
+    expect(fetcher.mock.calls.filter(([url]) => url === "/api/str/estimate")).toHaveLength(1);
+  });
+
   it("goes from property to evidence to design, then writes content only after choosing a design", async () => {
     const { fetcher } = setup(true);
     await waitFor(() =>

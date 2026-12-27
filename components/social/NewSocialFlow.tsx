@@ -54,7 +54,7 @@ export function NewSocialFlow({
       </header>
       <PropertyStartFlow
         initialListing={initialListing}
-        storageKey={storageKey}
+        storageKey={storageKey + ":social"}
         minimumPhotos={1}
         openReady
         continueLabel={(listing) =>

@@ -17,6 +17,16 @@ const suffixes: Record<string, string> = {
   close: "cl",
 };
 
+/** Attach an explicit unit immediately before or after a numbered Australian
+ * street. Keep the locality and never infer a unit from bare comma segments. */
+export function normalizeAuUnitAddress(input: string) {
+  const address = input.trim();
+  if (/[\r\n]/.test(address)) return address;
+  return address
+    .replace(/^(?:unit|apartment|apt|flat)\.?\s+([a-z]?\d+[a-z]?)\s*,\s*(?=\d+[a-z]?(?:\s*[-‐‑‒–—−]\s*\d+[a-z]?)?\s+\p{L})/iu, "$1/")
+    .replace(/^(\d+[a-z]?(?:\s*[-‐‑‒–—−]\s*\d+[a-z]?)?\s+\p{L}[^,/]*?),\s*(?:unit|apartment|apt|flat)\.?\s+([a-z]?\d+[a-z]?)\s*(?=,|$)/iu, "$2/$1");
+}
+
 /** Build a literal Postgres search pattern, allowing the usual address punctuation and street suffixes. */
 export function propertyAddressSearchPattern(query: string) {
   const address = query.trim().toLowerCase()
@@ -45,12 +55,13 @@ function normalize(value: string | null | undefined) {
 }
 export function propertyIdentity(input: Address) {
   if (marketForCountry(input.country).country === "US") return { address: normaliseUsStreet(input.property_address ?? ""), suburb: normalize(input.suburb), state: normalize(input.state), postcode: normalize(input.postcode).slice(0,5) };
-  let address = normalize(input.property_address).replace(
-    /^(?:unit|apartment|apt)\s+/,
+  let address = normalize(normalizeAuUnitAddress(input.property_address ?? "")).replace(
+    /^(?:unit|apartment|apt|flat)\s+(?=[a-z]?\d+[a-z]?\s*\/)/,
     "",
   );
   const full = address;
-  address = address.split(",")[0].trim();
+  // Unparsed or conflicting units must not collapse to the building or a unit alone.
+  if (!/(?:^|,\s*)(?:unit|apartment|apt|flat)\b/.test(address)) address = address.split(",")[0].trim();
   // Also accept a full address entered without commas, keeping unit/range intact.
   const suburb = normalize(input.suburb);
   if (suburb && address.endsWith(suburb))

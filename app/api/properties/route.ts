@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const term = params.get("q")?.trim().slice(0,160) ?? "";
     const previews = params.get("preview") === "1";
-    const search = addressSearch(term);
+    const search = addressSearch(term, agencyCountry(agency));
     const { filterLocality } = search;
     const size = filterLocality ? 100 : 20;
     const properties = [];

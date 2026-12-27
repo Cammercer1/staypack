@@ -28,12 +28,17 @@ export function appraisalPreview(data: RegressionFixtures, kind: "lease" | "sale
   evidence.salesComps = evidence.salesComps?.map((comp, i) => ({ ...comp, imageUrl: photos[i % photos.length] }));
   saved.scraped_listing_json = mergeAppraisalResults(saved, kind, evidence);
   saved.scraped_listing_json.images = photos;
-  saved.scraped_listing_json.propertyLookup = { source: "domain", matchedAt: saved.updated_at, media: [
+  saved.scraped_listing_json.propertyLookup = { source: "domain", matchedAt: new Date().toISOString(), advertisedSalePrice: null, media: [
     { url: photos[2], role: "photo", current: false, date: "2021-11-17" },
     ...photos.slice(0, 2).map(url => ({ url, role: "photo" as const, current: false, date: "2026-09-11" })),
   ] };
   const address = "78 Sample Street, Manly NSW 2095";
   const candidate = { source: "domain", address, streetAddress: "78 Sample Street", suburb: "Manly", state: "NSW", postcode: "2095" };
+  // Full synthetic addresses exercise the same unit, range and suffix matching as imports.
+  function previewAddress(input: unknown) {
+    const parts = typeof input === "string" && input.match(/^([a-z0-9 /–-]+), ([a-z ]+) ([A-Z]{2,3}) (\d{4})$/i);
+    return parts ? { ...candidate, address: parts[0], streetAddress: parts[1], suburb: parts[2], state: parts[3], postcode: parts[4] } : candidate;
+  }
   const agency = { ...data.agency, name: "Sample Agency", default_disclaimer: "" };
   const assignment = defaultAssignment(agency, kind);
   const availableAgents = ["Alex Morgan", "Taylor Lee", "Sam Rivera"].map(name => ({
@@ -48,7 +53,7 @@ export function appraisalPreview(data: RegressionFixtures, kind: "lease" | "sale
     scraped_listing_json: {
       images: [...photos, plan], agents: [], confidence: "high",
       warnings: ["Historical photos are dated 2025-06-13. Review them before use."],
-      propertyLookup: { source: "domain", matchedAt: now(), media: [
+      propertyLookup: { source: "domain", matchedAt: now(), advertisedSalePrice: null, media: [
         ...photos.map(url => ({ url, role: "photo" as const, current: false, date: "2025-06-13", fromSale: true })),
         { url: plan + "?previous", role: "floor_plan", current: false, date: "2023-01-09" },
         { url: plan, role: "floor_plan", current: false, date: "2025-06-13", planCheck: "floor_plan" },
@@ -64,12 +69,28 @@ export function appraisalPreview(data: RegressionFixtures, kind: "lease" | "sale
     const path = url.pathname;
     if (path === "/api/properties") return Response.json({ properties: [{ ...saved, preview_image_url: photos[0] }].filter(addressSearch(url.searchParams.get("q") ?? "").matches) });
     if (path === "/api/listings/" + saved.id) return Response.json({ listing: saved });
-    if (path === "/api/listings/address-suggestions") return Response.json(body.action === "select" ? { address } :
-      { suggestions: [{ address, mainText: candidate.streetAddress, secondaryText: "Manly NSW 2095", placeId: "sample" }] });
-    if (path === "/api/listings/lookup") return Response.json(body.action === "search" ? { candidates: [candidate] } : { draft: listing });
+    if (path === "/api/listings/address-suggestions") {
+      const item = previewAddress(body.action === "select" ? body.address : body.input);
+      return Response.json(body.action === "select" ? { address: item.address } :
+        { suggestions: [{ address: item.address, mainText: item.streetAddress, secondaryText: [item.suburb, item.state, item.postcode].join(" "), placeId: "sample" }] });
+    }
+    if (path === "/api/listings/lookup") {
+      if (body.action === "search") return Response.json({ candidates: [previewAddress(body.query)] });
+      const item = previewAddress((body.candidate as { address?: string } | undefined)?.address);
+      const unit = item.streetAddress.includes("/");
+      listing = { ...listing, property_address: item.streetAddress, suburb: item.suburb, state: item.state, postcode: item.postcode,
+        property_type: unit ? "Apartment" : "House", bedrooms: unit ? 2 : 4 };
+      return Response.json({ draft: listing });
+    }
     if (path === "/api/listings") {
       listing = { ...listing, ...body, updated_at: now() };
       return Response.json({ listing });
+    }
+    if (path === "/api/str/appraisals") {
+      const property = body.listing_id === saved.id ? saved : listing;
+      data.listing = { ...initialAppraisalInputs(property, createAppraisalSchema.shape.photos.parse(body.photos)).listing,
+        id: data.listing.id };
+      return Response.json({ report: { id: data.report.id } });
     }
     if (path === "/api/appraisals") {
       if (body.listing_id === saved.id) listing = saved;
@@ -97,11 +118,15 @@ export function appraisalPreview(data: RegressionFixtures, kind: "lease" | "sale
     }
     if (route === "/evidence/enrich") return Response.json({ job: { id: "search", status: "pending" } }, { status: 202 });
     if (route === "/evidence/jobs/search") {
-      listing = { ...listing, updated_at: now(), scraped_listing_json: mergeAppraisalResults(listing, kind, {
-        ...resolveAppraisalInput(listing), ...(kind === "lease"
-          ? { rentalAppraisal: evidence.rentalAppraisal, rentalComps: evidence.rentalComps }
-          : { salesAppraisal: evidence.salesAppraisal, salesComps: evidence.salesComps }),
-      }) };
+      // The fixture starts with four-bedroom houses. Give apartment searches
+      // appropriate synthetic evidence so the real eligibility filters still run.
+      const subject = resolveAppraisalInput(listing);
+      const details = { suburb: subject.suburb, propertyType: subject.propertyType, bedrooms: subject.bedrooms };
+      const results = finalizeComparables({ ...subject, ...(kind === "lease"
+        ? { rentalAppraisal: evidence.rentalAppraisal, rentalComps: evidence.rentalComps?.map(comp => ({ ...comp, ...details })) }
+        : { salesAppraisal: evidence.salesAppraisal, salesComps: evidence.salesComps?.map(comp => ({ ...comp, ...details })) }),
+      }, kind);
+      listing = { ...listing, updated_at: now(), scraped_listing_json: mergeAppraisalResults(listing, kind, results) };
       appraisal = { ...appraisal, updated_at: listing.updated_at, input_revision: appraisal.input_revision + 1 };
       return Response.json({ listing, job: { id: "search", status: "completed" } });
     }

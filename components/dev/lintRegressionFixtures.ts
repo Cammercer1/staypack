@@ -102,7 +102,8 @@ export function installRegressionMocks(fixtures: RegressionFixtures, onRequest: 
   const original = window.fetch;
   const data = structuredClone(fixtures);
   const team = teamPreview(activityScreen);
-  const journey = activityScreen === "rental-journey" ? appraisalPreview(data, "lease") : activityScreen === "sales-journey" ? appraisalPreview(data, "sales") : null;
+  const journey = activityScreen === "rental-journey" ? appraisalPreview(data, "lease") : activityScreen === "sales-journey" ? appraisalPreview(data, "sales")
+    : activityScreen === "str-journey" || activityScreen?.endsWith("-finder") ? appraisalPreview(data, "lease") : null;
   const exampleActivity = createActivityExample(Date.now(), activityScreen === "proposal-first-visit");
   let proposalDraft: ProposalDraft | null = null;
   let proposalRevision = 0;

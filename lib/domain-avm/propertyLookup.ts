@@ -7,7 +7,7 @@ import { createEmptyListingDraft } from "@/lib/listings/emptyListingDraft";
 import { buildScrapedListingFields } from "@/lib/listings/buildScrapedListingFields";
 import { getMetaKeyForUrl } from "@/lib/listings/listingImageMeta";
 import { soldCompCutoff } from "@/lib/sales/saleCompFreshness";
-import { sameProperty } from "@/lib/listings/propertyIdentity";
+import { normalizeAuUnitAddress, sameProperty } from "@/lib/listings/propertyIdentity";
 import { isProfileRangeAliasCandidate, selectProfileCandidate } from "./profileAddress";
 import { normalizeAdvertisedPrice } from "@/lib/listings/pricing";
 import type {
@@ -46,7 +46,7 @@ export async function searchDomainProperties(
   const response = object(
     await fetchDomainJson(
       "/estimates/auto-complete",
-      new URLSearchParams({ query }), signal,
+      new URLSearchParams({ query: normalizeAuUnitAddress(query) }), signal,
     ),
   );
   return array(response.data)
@@ -472,7 +472,7 @@ export async function lookupDomainProperty(
   }
   if (!sameProperty(profileAddress, requestedAddress)) {
     // Keep the verified listing alias; original profile data retains its canonical address.
-    draft.property_address = candidate.streetAddress.split(",")[0].trim();
+    draft.property_address = normalizeAuUnitAddress(candidate.streetAddress).split(",")[0].trim();
   }
   if (
     live.length &&

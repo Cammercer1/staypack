@@ -1,4 +1,4 @@
-import { propertyIdentity } from "@/lib/listings/propertyIdentity";
+import { normalizeAuUnitAddress, propertyIdentity } from "@/lib/listings/propertyIdentity";
 import { marketForCountry } from "@/lib/property-market";
 import type { Listing } from "@/lib/types";
 
@@ -34,8 +34,24 @@ function canUseParsedStreet(property: Partial<Listing>, country: "AU" | "US", ad
 export function calculatorPropertyReviewKey(property: Partial<Listing>) {
   const country = marketForCountry(property.country).country;
   const identity = propertyIdentity(property);
-  return JSON.stringify([country, {
-    ...identity,
-    ...(canUseParsedStreet(property, country, identity.address) ? {} : { fullAddress: normalizeFullAddress(property.property_address ?? "") }),
-  }]);
+  if (canUseParsedStreet(property, country, identity.address)) return JSON.stringify([country, identity]);
+  const fullAddress = normalizeFullAddress(property.property_address ?? "");
+  if (country === "AU" && /(?:^|,\s*)(?:unit|apartment|apt|flat)\b/.test(fullAddress)) {
+    // Previously saved reviews used the first comma segment as a display key.
+    // Preserve it only alongside the full address that distinguishes dwellings.
+    const segment = normalize(fullAddress).split(",")[0].replace(/^(?:unit|apartment|apt)\s+/, "");
+    identity.address = propertyIdentity({ ...property, property_address: segment }).address;
+  }
+  return JSON.stringify([country, { ...identity, fullAddress }]);
+}
+
+/** When comparing two records directly, allow explicit Australian comma units
+ * without changing the serialized keys used by existing calculator enquiries. */
+export function sameReviewedProperty(first: Partial<Listing>, second: Partial<Listing>) {
+  const key = (property: Partial<Listing>) => calculatorPropertyReviewKey(
+    marketForCountry(property.country).country === "AU"
+      ? { ...property, property_address: normalizeAuUnitAddress(property.property_address ?? "") }
+      : property,
+  );
+  return key(first) === key(second);
 }

@@ -48,6 +48,15 @@ type CacheRow = {
   expires_at?: string;
 };
 
+// The completion RPC derives both timestamps from a single database instant.
+function cacheTimestamps() {
+  const fetchedAt = Date.now();
+  return {
+    fetched_at: new Date(fetchedAt).toISOString(),
+    expires_at: new Date(fetchedAt + AIRROI_CACHE_TTL_MS).toISOString(),
+  };
+}
+
 /** The database matcher itself is tested against PostgreSQL, not reproduced here. */
 function installDatabaseFixture() {
   const rows = new Map<string, CacheRow>();
@@ -74,10 +83,7 @@ function installDatabaseFixture() {
     if (name === "complete_airroi_calculator_cache") {
       const row = rows.get(requestKey);
       if (!row) throw new Error("Completion must use the reserved cache key");
-      const timestamps = {
-        fetched_at: new Date().toISOString(),
-        expires_at: new Date(Date.now() + AIRROI_CACHE_TTL_MS).toISOString(),
-      };
+      const timestamps = cacheTimestamps();
       rows.set(requestKey, { ...row, ...timestamps, response: structuredClone(args.p_response), request_id: args.p_request_id as string | null });
       return { data: timestamps, error: null };
     }
@@ -182,8 +188,7 @@ describe("property-aware calculator cache through the provider adapter", () => {
   ])("rejects an invalid cache hit with $label without making a provider call", async ({ mismatch }) => {
     database.rpc.mockResolvedValue({ data: {
       status: "hit", request_key: "c".repeat(64), provider_input: { ...input, ...mismatch },
-      response, request_id: "original-provider-request", fetched_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + AIRROI_CACHE_TTL_MS).toISOString(),
+      response, request_id: "original-provider-request", ...cacheTimestamps(),
     }, error: null });
     await expect(fetchAirroiEstimate(input, propertyKey)).rejects.toThrow();
     expect(provider).not.toHaveBeenCalled();

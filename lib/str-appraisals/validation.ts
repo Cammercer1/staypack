@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_LANDING_IMAGES } from "@/lib/listings/collateralImageLimits";
 
 // Accept Australian local numbers and explicit international numbers. Do not
 // guess the country of an ambiguous number or imply that it is SMS-capable.
@@ -40,10 +41,19 @@ export function recipientPayload(input: RecipientValues) {
   };
 }
 
+const appraisalPhotoChoice = z.object({
+  cover: z.string().min(1).nullable(),
+  reviewToken: z.string().min(1).max(181000).optional(),
+  selected: z.array(z.string().min(1)).max(MAX_LANDING_IMAGES),
+}).strict().refine(({ cover, selected }) =>
+  new Set(selected).size === selected.length && (cover ? selected.includes(cover) : !selected.length),
+  "Include the cover in your selected photos.");
+
 export const createStrAppraisalSchema = z.object({
   listing_id: z.string().uuid(),
   request_id: z.string().uuid(),
   recipient: recipientSchema,
+  photos: appraisalPhotoChoice.optional(),
 });
 export const updateRecipientSchema = z.object({
   recipient: recipientSchema,

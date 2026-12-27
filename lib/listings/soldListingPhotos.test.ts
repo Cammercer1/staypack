@@ -91,6 +91,15 @@ it.each([
   expect(await findSoldPhotos(subject)).toEqual([]);
 });
 
+it.each(["Unit 4, 22A Cowper St", "22A Cowper Street, Unit 4"])("accepts sold photos only from the exact unit identified by %s", async street => {
+  const unit = { ...subject, propertyType: "Unit", address: "4/22A Cowper Street" };
+  const apartment = { ...sale, property_type: "Apartment", address: { ...sale.address, street } };
+  fetcher.mockResolvedValueOnce(Response.json({ searchResults: [
+    { ...apartment, listing_id: "102", sold_date: "2025-06-16", address: { ...sale.address, street: "22A Cowper Street, Unit 14" }, images: nextDoor.images },
+    apartment,
+  ] }));
+  expect(await findSoldPhotos(unit)).toEqual(expected);
+});
 it("does not guess between two competing sales or reuse a different unit", async () => {
   fetcher.mockResolvedValueOnce(Response.json({ searchResults: [sale, { ...sale, listing_id: "103" }] }));
   expect(await findSoldPhotos(subject)).toEqual([]);

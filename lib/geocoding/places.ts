@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { preserveUsStreet, usStreetAddress } from "@/lib/us-property/address";
+import { normalizeAuUnitAddress } from "@/lib/listings/propertyIdentity";
 
 export type AddressSuggestion = {
   placeId: string;
@@ -42,12 +43,12 @@ async function placesRequest(path: string, fields: string, init?: RequestInit) {
 }
 
 export async function autocompleteAddresses(input: string, sessionToken: string, country: "AU" | "US" = "AU"): Promise<AddressSuggestion[]> {
-  const normalizedInput = input.trim().replace(/[–—−]/g, "-");
+  const normalizedInput = country === "AU" ? normalizeAuUnitAddress(input).replace(/[‐‑‒–—−]/g, "-") : "";
   // Search the building separately: Places can transpose Australian unit/range
   // inputs such as 21/8-12 into 8 12/21. The unit remains user-supplied.
   const apartmentRange = normalizedInput.match(/^(?:(?:unit|apartment|apt)\s*)?(\d+[a-z]?)\s*(?:\/|,\s*)\s*(\d+[a-z]?)\s*-\s*(\d+[a-z]?)\s+(.+)$/i);
   const buildingNumber = apartmentRange ? `${apartmentRange[2]}-${apartmentRange[3]}` : null;
-  const searchInput = apartmentRange ? `${buildingNumber} ${apartmentRange[4]}` : input;
+  const searchInput = apartmentRange ? `${buildingNumber} ${apartmentRange[4]}` : normalizedInput || input;
   const data = predictionSchema.parse(await placesRequest(
     "places:autocomplete",
     "suggestions.placePrediction.placeId,suggestions.placePrediction.text,suggestions.placePrediction.structuredFormat",
@@ -65,6 +66,15 @@ export async function autocompleteAddresses(input: string, sessionToken: string,
       if (!mainText) return [];
       return [{ ...suggestion, mainText, address: [mainText, suggestion.secondaryText].filter(Boolean).join(", ") }];
     });
+  }
+  for (const suggestion of suggestions) {
+    const normalized = normalizeAuUnitAddress(suggestion.address);
+    if (normalized !== suggestion.address) {
+      suggestion.address = normalized;
+      const [street, ...locality] = normalized.split(",");
+      suggestion.mainText = street;
+      suggestion.secondaryText = locality.join(",").trim();
+    }
   }
   if (apartmentRange) {
     const seen = new Set<string>();
@@ -85,8 +95,14 @@ export async function autocompleteAddresses(input: string, sessionToken: string,
   // Google can rank reversed Australian unit/street numbers first (22A/12 vs 12/22A).
   // Prioritize an exact number match without changing any suggestion's address.
   const numbers = (text: string) => text.match(/^(?:(?:unit|apartment|apt)\s*)?(\d+[a-z]?\s*\/\s*\d+[a-z]?(?:\s*[-–]\s*\d+[a-z]?)?)/i)?.[1].replace(/\s/g, "").replace(/–/g, "-").toLowerCase();
-  const inputNumbers = numbers(input);
+  const inputNumbers = numbers(normalizedInput);
   return inputNumbers ? suggestions.sort((a, b) => Number(numbers(b.mainText) === inputNumbers) - Number(numbers(a.mainText) === inputNumbers)) : suggestions;
+}
+
+function placePostcode(country: "AU" | "US", component: (type: string) => string) {
+  const zip = component("postal_code");
+  const suffix = country === "US" && component("postal_code_suffix");
+  return suffix && /^\d{4}$/.test(suffix) && /^\d{5}$/.test(zip) ? [zip, suffix].join("-") : zip;
 }
 
 export async function completePlaceAddress(placeId: string, sessionToken: string, selectedAddress: string, country: "AU" | "US" = "AU") {
@@ -102,8 +118,9 @@ export async function completePlaceAddress(placeId: string, sessionToken: string
   if (component("country", true) !== country) throw new Error("Choose a property address in the selected country.");
   // Details can resolve to a building even when the chosen prediction includes a unit.
   // Keep the street the user selected; use Details to complete the locality/postcode.
-  const street = country === "US" ? usStreetAddress(selectedAddress) : selectedAddress.split(",")[0].trim();
-  const locality = [component("locality") || component("postal_town"), component("administrative_area_level_1", true), component("postal_code")].filter(Boolean).join(" ");
+  const street = country === "US" ? usStreetAddress(selectedAddress) : normalizeAuUnitAddress(selectedAddress).split(",")[0].trim();
+  const postcode = placePostcode(country, component);
+  const locality = [component("locality") || component("postal_town"), component("administrative_area_level_1", true), postcode].filter(Boolean).join(" ");
   return locality ? `${street}, ${locality}` : selectedAddress.replace(/,?\s*Australia$/i, "");
 }
 
@@ -117,7 +134,7 @@ export async function searchPlaceProperties(query: string, country: "AU" | "US")
     if (component("country", true) !== country) return null;
     const streetAddress = country === "US" ? usStreetAddress(suggestion.address) : suggestion.mainText;
     return { source: "google" as const, country, placeId: suggestion.placeId, address: suggestion.address, streetAddress,
-      suburb: component("locality") || component("postal_town"), state: component("administrative_area_level_1", true), postcode: component("postal_code") };
+      suburb: component("locality") || component("postal_town"), state: component("administrative_area_level_1", true), postcode: placePostcode(country, component) };
   }));
   return candidates.filter((candidate): candidate is NonNullable<typeof candidate> => candidate !== null);
 }

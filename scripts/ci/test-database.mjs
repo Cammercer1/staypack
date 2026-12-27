@@ -56,5 +56,7 @@ const files = [
   'migrations/036_team_invitations.sql',
   'migrations/20261217034000_team_access.sql',
   'tests/team_proposal_assertions.sql',
+  'migrations/20261227075838_reviewed_str_appraisal.sql',
+  'tests/reviewed_str_appraisal_assertions.sql',
 ];
 for (const file of files) { sql(await readFile(`supabase/${file}`, 'utf8')); console.log(`Passed ${file}`); }

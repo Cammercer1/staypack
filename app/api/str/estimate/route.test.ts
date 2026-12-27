@@ -134,6 +134,22 @@ it.each([false, true])("confirms the persisted property identity and ignores sub
   }
 });
 
+it.each(["2", "3"])("keeps previous draft images only when they match the confirmed calculator dwelling (old unit %s)", async oldUnit => {
+  const f = confirmationFixture();
+  const report = f.getReport();
+  const oldPhoto = "https://example.test/agent-selected.jpg";
+  report.final_report_json = createLintRegressionFixtures().report.final_report_json;
+  Object.assign(report.final_report_json!.property, {
+    address: oldUnit + "/24 Cliffbrook Pde", suburb: "Clovelly", state: "NSW", postcode: "2031",
+    hero_image_url: oldPhoto, selected_image_urls: [oldPhoto],
+  });
+  expect((await POST(confirmationRequest())).status).toBe(200);
+  const property = f.getReport().final_report_json!.property;
+  expect(property.address).toBe("2/24 Cliffbrook Parade");
+  expect(property.hero_image_url).toBe(oldUnit === "2" ? oldPhoto : f.before.listing.hero_image_url);
+  expect(property.selected_image_urls.includes(oldPhoto)).toBe(oldUnit === "2");
+});
+
 it("keeps an existing published report snapshot and PDF unchanged when confirming a calculator lead", async () => {
   const f = confirmationFixture({ published: true });
   expect((await POST(confirmationRequest())).status).toBe(200);

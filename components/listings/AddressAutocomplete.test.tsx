@@ -14,6 +14,30 @@ function Harness({ onSelect, protectUnits }: { protectUnits?: boolean; onSelect?
 beforeEach(() => { vi.useFakeTimers(); request.mockReset(); vi.stubGlobal("fetch", request); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function advance() { await act(async () => { await vi.advanceTimersByTimeAsync(300); }); }
+it("cancels a pending suggestion when the complete address resolves in the library", async () => {
+  const field = (savedMatch: boolean) => <AddressAutocomplete id="address" appearance="appraisal" savedMatch={savedMatch}
+    value="" onChange={vi.fn()} onResolvingChange={vi.fn()} />;
+  const view = render(field(false));
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: suggestion.address } });
+  view.rerender(field(true));
+  await advance();
+  expect(request).not.toHaveBeenCalled();
+  expect(screen.queryByText("Finding addresses…")).toBeNull();
+});
+it.each(["debounce", "request"])("clears the address spinner after a submitted search cancels the %s", async stage => {
+  request.mockImplementationOnce(() => new Promise(() => {}));
+  const input = (disabled: boolean) => <AddressAutocomplete id="address" appearance="appraisal" disabled={disabled}
+    value="18/8 Ascot" onChange={vi.fn()} onResolvingChange={vi.fn()} />;
+  const view = render(input(false));
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "18/8 Ascot St" } });
+  if (stage === "request") await advance();
+  expect(screen.getByText("Finding addresses…")).toBeTruthy();
+  view.rerender(input(true));
+  view.rerender(input(false));
+  await advance();
+  expect(request).toHaveBeenCalledTimes(stage === "request" ? 1 : 0);
+  expect(screen.queryByText("Finding addresses…")).toBeNull();
+});
 it("debounces typing and selects via keyboard using the same session, then starts a fresh session", async () => {
   request.mockResolvedValueOnce(reply({ suggestions: [suggestion] })).mockResolvedValueOnce(reply({ address: `${suggestion.address} 2033` })).mockResolvedValueOnce(reply({ suggestions: [] }));
   const onSelect = vi.fn();

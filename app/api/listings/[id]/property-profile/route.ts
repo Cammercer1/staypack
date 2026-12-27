@@ -5,9 +5,10 @@ import { z } from "zod";
 import { requireListingAccess } from "@/lib/auth/requireUser";
 import { hasFreshPropertyProfile, refreshPropertyProfile } from "@/lib/domain-avm/refreshPropertyProfile";
 import { userFacingPropertyMessage } from "@/lib/listings/userFacingPropertyMessages";
+import { candidateUnitConflict } from "@/lib/listings/addressSearch";
 import { propertyCandidateSchema } from "@/lib/listings/propertyLookupTypes";
 import { calculatorLeadPropertyEvidence, lookupCalculatorLeadProperty } from "@/lib/str-calculator/leadProperty";
-import { calculatorPropertyReviewKey } from "@/lib/str-calculator/propertyReviewIdentity";
+import { sameReviewedProperty } from "@/lib/str-calculator/propertyReviewIdentity";
 import { automaticCalculatorAddress, loadCanonicalCalculatorLead } from "@/lib/str-calculator/leadCanonicalProperty";
 import type { Listing, Report } from "@/lib/types";
 
@@ -64,6 +65,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (input.calculatorReview) {
       if (input.candidate) {
         assertPropertyCountry(agency, { ...input.candidate, country: input.candidate.country ?? country });
+        if (country === "AU" && candidateUnitConflict(input.candidate)) {
+          return NextResponse.json({ error: "The unit numbers do not match. Check the address or enter it manually." }, { status: 400, headers });
+        }
         if (input.candidate.partialMatch || (country === "AU" && input.candidate.source === "zillow")
           || (country === "US" && input.candidate.source === "domain")) {
           return NextResponse.json({ error: "Choose a complete property address in your agency's country." }, { status: 400, headers });
@@ -82,7 +86,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }
       const expected = { ...listing, ...address };
       assertPropertyCountry(agency, expected);
-      identityChanged = Boolean(address && calculatorPropertyReviewKey(listing) !== calculatorPropertyReviewKey(expected));
+      identityChanged = Boolean(address && !sameReviewedProperty(listing, expected));
       // Google's saved locality describes the same unit and coordinates. Keep
       // user photos/overrides; only manual changes can select a different home.
       patch = { ...address, ...(identityChanged && !automaticCorrection ? clearedPropertyEvidence() : {}) };

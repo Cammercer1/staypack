@@ -21,6 +21,7 @@ import { mergeAgencyBrandIntoFinalReport } from "@/lib/reports/mergeAgencyBrand"
 import { enrichFinalReportMetrics } from "@/lib/reports/enrichFinalReportMetrics";
 import { resolveFinalReportForDisplay } from "@/lib/reports/resolveFinalReportForDisplay";
 import { calculateAccommodates } from "@/lib/reports/formatters";
+import { withReviewedStrProfile } from "@/lib/domain-avm/profileFreshness";
 import { calculatorPropertyReviewRequired } from "@/lib/str-calculator/propertyReviewRequired";
 import { strPropertyContextSchema } from "@/lib/str/propertyInputs";
 import { jsonRequest, reportRequest } from "@/lib/reports/reportRequests";
@@ -42,6 +43,7 @@ const steps = [
 export function ReportWizard({
   initialListing,
   calculatorReview = false,
+  deferProfileRefresh,
   initialReport,
   hasPublishedProposal = false,
   agency,
@@ -56,6 +58,7 @@ export function ReportWizard({
   onReportChange,
 }: {
   calculatorReview?: boolean;
+  deferProfileRefresh?: boolean;
   initialListing: Listing;
   initialReport: Report;
   hasPublishedProposal?: boolean;
@@ -170,9 +173,7 @@ export function ReportWizard({
         `/api/listings/${listing.id}`,
         jsonRequest({ car_spaces: values.car_spaces }, "PATCH"),
       );
-      currentListing = saved.listing;
-    } else {
-      currentListing.car_spaces = values.car_spaces;
+      currentListing = withReviewedStrProfile(saved.listing, currentListing);
     }
     updateListing(currentListing);
     const context = strPropertyContextSchema.parse(values);
@@ -220,7 +221,7 @@ export function ReportWizard({
           accommodates: values.accommodates,
         }),
       );
-      updateListing(result.listing);
+      updateListing(withReviewedStrProfile(result.listing, currentListing));
       updateReport(result.report);
       setReviewRequested(false);
       return "review";
@@ -404,6 +405,7 @@ export function ReportWizard({
             <StrPropertyStep
               ref={propertyRef}
               calculatorReview={reviewRequested}
+              deferProfileRefresh={deferProfileRefresh}
               listing={listing}
               report={report}
               busy={disabled}

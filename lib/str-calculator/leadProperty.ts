@@ -2,14 +2,14 @@ import "server-only";
 import { lookupDomainProperty, searchDomainProperties } from "@/lib/domain-avm/propertyLookup";
 import { selectProfileCandidate } from "@/lib/domain-avm/profileAddress";
 import { lookupUsProperty } from "@/lib/us-property/lookup";
-import { sameProperty } from "@/lib/listings/propertyIdentity";
+import { normalizeAuUnitAddress, sameProperty } from "@/lib/listings/propertyIdentity";
 import { createEmptyListingDraft } from "@/lib/listings/emptyListingDraft";
 import type { PropertyCandidate } from "@/lib/listings/propertyLookupTypes";
 import type { Listing } from "@/lib/types";
-import { calculatorPropertyReviewKey } from "./propertyReviewIdentity";
+import { sameReviewedProperty } from "./propertyReviewIdentity";
 
 function matchesReviewedProperty(expected: Partial<Listing>, imported: Partial<Listing>) {
-  return sameProperty(expected, imported) && calculatorPropertyReviewKey(expected) === calculatorPropertyReviewKey(imported);
+  return sameProperty(expected, imported) && sameReviewedProperty(expected, imported);
 }
 
 /** Import evidence for a new, separate lead property. Never import provider room
@@ -27,7 +27,7 @@ export async function lookupCalculatorLeadProperty(property: Partial<Listing>, c
     imported = await lookupUsProperty(selectedCandidate ?? { source: "zillow", country: "US", address: expected.property_address ?? "",
       streetAddress: expected.property_address ?? "", suburb: expected.suburb ?? "", state: expected.state ?? "", postcode: expected.postcode ?? "" });
   } else {
-    const query = [expected.property_address, expected.suburb, expected.state, expected.postcode].filter(Boolean).join(" ");
+    const query = [normalizeAuUnitAddress(expected.property_address ?? ""), expected.suburb, expected.state, expected.postcode].filter(Boolean).join(" ");
     const candidate = selectedCandidate?.source === "domain" ? selectedCandidate : selectProfileCandidate(await searchDomainProperties(query), expected);
     if (!candidate) throw new Error("No matching property profile was found.");
     imported = await lookupDomainProperty(candidate);

@@ -7,6 +7,87 @@ import { calculatorPropertyReviewKey } from "@/lib/str-calculator/propertyReview
 import { StrPropertyStep, type StrPropertyHandle } from "./StrPropertyStep";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+function verifiedStudio() {
+  const { listing, report } = createLintRegressionFixtures();
+  report.user_overrides_json = null;
+  const matchedAt = new Date().toISOString();
+  Object.assign(listing, {
+    property_address: "Unit 4, 28 Example Street, Manly", bedrooms: 0, bathrooms: 1, accommodates: null,
+    scraped_listing_json: { ...listing.scraped_listing_json, propertyLookup: {
+      source: "domain", matchedAt, media: [], advertisedSalePrice: null, features: ["Pool", "Garage"],
+    }, domainAvm: { matchedAt, urlSlug: "unit-4", address: "4/28 Example Street", comparableSales: [],
+      valuation: { lowerPrice: 600000, midPrice: 650000, upperPrice: 700000, confidence: "medium" },
+      rentalEstimate: { weeklyRent: 595, confidence: "medium" } } },
+  });
+  return { listing, report };
+}
+
+it("prefills a newly verified studio without a second fetch or an automatic estimate", async () => {
+  const { listing, report } = verifiedStudio();
+  const ref = createRef<StrPropertyHandle>();
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ listing }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<StrPropertyStep ref={ref} listing={listing} report={report} busy={false} onContinue={vi.fn()} />);
+  expect(screen.getByRole("heading", { name: "Unit 4, 28 Example Street" })).toBeTruthy();
+  expect(screen.getByLabelText("Bedrooms")).toHaveProperty("value", "0");
+  expect(screen.getByLabelText("Guest capacity")).toHaveProperty("value", "2");
+  expect(screen.getByLabelText("Long-term rent ($ / week)")).toHaveProperty("value", "595");
+  expect(screen.getByLabelText("Estimated property value ($)")).toHaveProperty("value", "650000");
+  fireEvent.change(screen.getByLabelText("Guest capacity"), { target: { value: "3" } });
+  fireEvent.change(screen.getByLabelText("Long-term rent ($ / week)"), { target: { value: "615" } });
+  fireEvent.click(screen.getByRole("tab", { name: "Amenities" }));
+  expect(screen.getByRole("button", { name: "Pool" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Pool" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Property details" }));
+  expect(fetcher).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh property details" }));
+  await waitFor(() => expect(screen.queryByText("Checking property…")).toBeNull());
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ refresh: true });
+  await act(async () => {
+    expect((await ref.current!.read())?.values).toMatchObject({
+      bedrooms: 0, bathrooms: 1, accommodates: 3, weeklyRent: 615, propertyValue: 650000, amenities: ["free_parking_on_premises"],
+    });
+  });
+});
+
+it("preserves explicitly cleared values when reopening a recently verified STR draft", async () => {
+  const { listing, report } = verifiedStudio();
+  report.user_overrides_json = { strProperty: { propertyValue: null, weeklyRent: null, amenities: [], additionalAmenities: [] } };
+  const ref = createRef<StrPropertyHandle>();
+  vi.stubGlobal("fetch", vi.fn());
+  render(<StrPropertyStep ref={ref} listing={listing} report={report} busy={false} onContinue={vi.fn()} />);
+  await act(async () => {
+    expect((await ref.current!.read())?.values).toMatchObject({ weeklyRent: null, propertyValue: null, amenities: [] });
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("still verifies a recently matched calculator enquiry before continuing", async () => {
+  const { listing, report } = verifiedStudio();
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ listing }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<StrPropertyStep listing={listing} report={report} busy={false} onContinue={vi.fn()} deferProfileRefresh calculatorReview />);
+  await waitFor(() => expect(screen.getAllByRole("button", { name: "Continue to review estimate" })[0]).toHaveProperty("disabled", false));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({ calculatorReview: true, reportId: report.id });
+});
+it("keeps a failed finder lookup manual until retry, preserving the agent’s edits", async () => {
+  const { listing, report } = verifiedStudio();
+  const saved = { ...listing, scraped_listing_json: null };
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ listing }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<StrPropertyStep listing={saved} report={report} busy={false} onContinue={vi.fn()} deferProfileRefresh />);
+  expect(screen.getByText(/couldn’t refresh this property/)).toBeTruthy();
+  expect(fetcher).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Long-term rent ($ / week)"), { target: { value: "610" } });
+  fireEvent.click(screen.getByRole("button", { name: "Refresh property details" }));
+  await waitFor(() => expect(screen.queryByText("Checking property…")).toBeNull());
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(screen.getByLabelText("Long-term rent ($ / week)")).toHaveProperty("value", "610");
+  expect(screen.getByLabelText("Estimated property value ($)")).toHaveProperty("value", "650000");
+});
 it("continues from the bottom property actions and keeps pending controls disabled", async () => {
   const { listing, report } = createLintRegressionFixtures();
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ listing })));

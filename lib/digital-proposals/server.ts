@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { calculatorPropertyReviewRequired } from "@/lib/str-calculator/propertyReviewRequired";
 import { z } from "zod";
 import { requireAppraisalAccess } from "@/lib/appraisals/workspace";
+import { reviewedStrAddressChanged } from "@/lib/appraisals/workspaceInputs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadAgencyAgentProfiles } from "@/lib/reports/loadReportAgent";
 import { reportForProposal } from "./fromAppraisal";
@@ -39,6 +40,11 @@ export async function proposalContext(reportId: string, request?: Request) {
   if (!z.uuid().safeParse(reportId).success) throw new ProposalError("Appraisal not found.", 404);
   const context = await requireProposalAppraisalAccess(reportId, request);
   if (context.report.status === "archived" || context.listing.status === "archived") throw new ProposalError("Restore this appraisal before editing its proposal.", 409);
+  // Discarding only the initial gallery would leave the old unit's saved
+  // draft selections and estimate available for the new address.
+  if (reviewedStrAddressChanged(context.listing, context.appraisal)) {
+    throw new ProposalError("The saved address changed. Check the property or start a new appraisal for the new address.", 409);
+  }
   const [agencyAgents, assigned] = await Promise.all([
     loadAgencyAgentProfiles(context.supabase, context.agency.id),
     context.supabase.from("digital_proposal_assignments").select("name,version,defaults").eq("agency_id", context.agency.id).eq("kind", context.appraisal.kind).maybeSingle(),
@@ -47,17 +53,18 @@ export async function proposalContext(reportId: string, request?: Request) {
   const assignment = assigned.data ? assignmentSchema.parse(assigned.data) : defaultAssignment(context.agency, context.appraisal.kind);
   const kind = context.appraisal.kind;
   if (kind !== "str" && !context.appraisal.document_json) throw new ProposalError("Review the evidence and prepare this proposal before continuing.", 409);
-  const document = kind === "str" ? reportForProposal({ ...context, agencyAgents, editable: true })
+  const reviewedPhotos = kind === "str" ? context.appraisal.inputs_json?.listing : context.workingListing;
+  const document = kind === "str" ? reportForProposal({ ...context, agencyAgents, editable: true, reviewedPhotos })
     : context.appraisal.inputs_json?.photosCleared ? context.appraisal.document_json!
     : withAppraisalDocumentPhotos(context.appraisal.document_json!, context.workingListing);
   const recipient = context.appraisal.recipient_mode === "named" ? context.appraisal.recipient_name : null;
   const data = kind === "str" ? proposalFromReport(document, recipient) : proposalFromAppraisalReport(document, kind, recipient, assignment.defaults.templateId);
   const pdfReport = buildProposalPdfReport(document, data.recipient?.displayName);
   const availableAgents = proposalAgentOptions(agencyAgents, context.agency.id);
-  const availablePhotos = availableProposalPhotos(context.listing, data, kind === "str" ? undefined : context.workingListing);
+  const availablePhotos = availableProposalPhotos(context.listing, data, reviewedPhotos);
   const needsEvidenceReview = kind !== "str" && context.appraisal.document_revision !== context.appraisal.input_revision;
   const sourceFingerprint = createHash("sha256").update(JSON.stringify({ data, assignment, availableAgents, availablePhotos, pdfReport, ...(kind !== "str" ? { inputRevision: context.appraisal.input_revision, documentRevision: context.appraisal.document_revision } : {}) })).digest("hex");
-  return { ...context, data, sourceFingerprint, assignment, availableAgents, availablePhotos, pdfReport, needsEvidenceReview };
+  return { ...context, data, sourceFingerprint, assignment, availableAgents, availablePhotos, reviewedPhotos, pdfReport, needsEvidenceReview };
 }
 type Context = Awaited<ReturnType<typeof proposalContext>>;
 const STABLE_LINK_UPDATE_REQUIRED = "Stable link updates are not available yet. Ask your administrator to apply the proposal-link database update. Existing links still work.";
@@ -125,7 +132,7 @@ export async function loadProposalWorkspace(context: Context): Promise<ProposalW
     currentAgentId: linked ?? currentProposalAgentId(context.availableAgents, context.user?.email),
     defaultAgentId: linked,
     sourceFingerprint: context.sourceFingerprint, assignment: context.assignment, data: context.data, availableAgents: context.availableAgents, availablePhotos: context.availablePhotos, needsEvidenceReview: context.needsEvidenceReview,
-    ...(context.appraisal.kind !== "str" && { photoHistory: proposalPhotoHistory(context.workingListing) }),
+    ...(context.reviewedPhotos && { photoHistory: proposalPhotoHistory(context.reviewedPhotos) }),
   };
 }
 async function selectedAttachments(context: Context, ids: string[]) {

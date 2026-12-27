@@ -7,13 +7,14 @@ import type { Listing } from "@/lib/types";
 import type { AppraisalInputs, AppraisalPhotoChoice, WorkspaceAppraisal } from "./workspaceTypes";
 import { appraisalPhotoGallery, withAppraisalPhotoDefaults } from "@/lib/listings/appraisalPhotos";
 import { ProposalError } from "@/lib/digital-proposals/errors";
+import { sameReviewedProperty } from "@/lib/str-calculator/propertyReviewIdentity";
 
 export function captureAppraisalInputs(listing: Listing): AppraisalInputs {
   return { version: 1, listing: structuredClone(listing) };
 }
 /** Only apply the agent's choices to the private copy. The server reloads and
  * classifies the property before accepting any URLs from the browser. */
-export function initialAppraisalInputs(listing: Listing, photos?: AppraisalPhotoChoice): AppraisalInputs {
+export function initialAppraisalInputs({ strProfileAttemptedAt, ...listing }: Listing & Pick<AppraisalInputs, "strProfileAttemptedAt">, photos?: AppraisalPhotoChoice): AppraisalInputs {
   if (!photos) return captureAppraisalInputs(withAppraisalPhotoDefaults(listing));
   const { latest, older, additional } = appraisalPhotoGallery(listing);
   const available = new Set([...latest, ...older, ...additional].map(item => item.url));
@@ -21,13 +22,41 @@ export function initialAppraisalInputs(listing: Listing, photos?: AppraisalPhoto
     throw new ProposalError("The available property photos changed. Reopen the property and review the photos.", 409);
   }
   const inputs = captureAppraisalInputs({ ...listing, hero_image_url: photos.cover, selected_image_urls: photos.selected });
+  if (strProfileAttemptedAt !== undefined) inputs.strProfileAttemptedAt = strProfileAttemptedAt;
   if (!photos.selected.length && available.size) inputs.photosCleared = true;
   return inputs;
 }
+/** A property can be corrected to another unit without its database ID changing. */
+export function reviewedStrAddressChanged(listing: Listing, appraisal: WorkspaceAppraisal) {
+  const reviewed = appraisal.inputs_json?.listing;
+  return appraisal.kind === "str" && !!reviewed && (listing.id !== reviewed.id ||
+    listing.agency_id !== reviewed.agency_id || !sameReviewedProperty(listing, reviewed));
+}
+
 /** A private working copy; IDs, tenancy and archive state always come from the real property. */
 export function appraisalListing(listing: Listing, appraisal: WorkspaceAppraisal): Listing {
   const source = appraisal.inputs_json?.listing ?? listing;
-  const saved = appraisal.kind !== "str" && !source.hero_image_url && !appraisal.inputs_json?.photosCleared
+  if (appraisal.kind === "str") {
+    // The STR editor still uses the live property and its concurrency token.
+    // Only the photo review is private. Keep any newer property facts and uploads.
+    if (!appraisal.inputs_json || reviewedStrAddressChanged(listing, appraisal)) return listing;
+    const current = listing.scraped_listing_json;
+    const reviewed = source.scraped_listing_json?.propertyLookup;
+    return {
+      ...listing, hero_image_url: source.hero_image_url, selected_image_urls: source.selected_image_urls,
+      listing_image_meta: { ...listing.listing_image_meta, ...source.listing_image_meta },
+      // A manual property may have no parsed record. Expose the classified
+      // gallery without making an old private valuation look fresh.
+      scraped_listing_json: reviewed ? {
+        ...(current ?? { images: [], agents: [], warnings: [], confidence: "low" }),
+        propertyLookup: {
+          ...(current?.propertyLookup ?? { source: reviewed.source, matchedAt: reviewed.matchedAt }),
+          media: reviewed.media,
+        },
+      } : current,
+    };
+  }
+  const saved = !source.hero_image_url && !appraisal.inputs_json?.photosCleared
     ? withAppraisalPhotoDefaults(source) : source;
   return { ...saved, id: listing.id, agency_id: listing.agency_id, status: listing.status, updated_at: appraisal.updated_at };
 }

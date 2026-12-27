@@ -8,6 +8,7 @@ import { fetchDomainJson } from "./client";
 import {
   lookupDomainProperty,
   normalizePropertyLookup,
+  searchDomainProperties,
 } from "./propertyLookup";
 import { createListingSchema } from "@/lib/validation/schemas";
 import {
@@ -287,11 +288,16 @@ const rangeProfile = {
 const rangeCandidate = { ...candidate, slug: "14a-18-aubrey-street-surfers-paradise-qld-4217", streetAddress: "14A/18-24 Aubrey Street", address: rangeProfile.listings[0].address.displayAddress, suburb: "Surfers Paradise", state: "QLD", postcode: "4217" };
 const rangeActive = { ...active, metadata: { address_components: { unit_number: "14A", street_number: "18-24", street: "Aubrey Street", suburb: "Surfers Paradise", state_short: "QLD", postcode: "4217" } }, features: ["Balcony"], car_space_count: 1 };
 
-it("imports a range alias only when the profile explicitly links the requested address", async () => {
+it("searches the full address with an explicit trailing unit and preserves range and locality", async () => {
+  vi.mocked(fetchDomainJson).mockResolvedValueOnce({ data: [] });
+  await searchDomainProperties("18-24 Aubrey Street, Unit 14A, Surfers Paradise QLD 4217");
+  expect(vi.mocked(fetchDomainJson).mock.calls[0][1].get("query")).toBe("14A/18-24 Aubrey Street, Surfers Paradise QLD 4217");
+});
+it.each([rangeCandidate.streetAddress, "Unit 14A, 18-24 Aubrey Street", "18-24 Aubrey Street, Unit 14A"])("keeps the verified listing alias including the full unit in %s", async streetAddress => {
   vi.mocked(fetchDomainJson)
     .mockResolvedValueOnce({ data: { propertyDetails: rangeProfile } })
     .mockResolvedValueOnce({ data: rangeActive });
-  const result = await lookupDomainProperty(rangeCandidate);
+  const result = await lookupDomainProperty({ ...rangeCandidate, streetAddress });
   expect(result).toMatchObject({ property_address: "14A/18-24 Aubrey Street", car_spaces: 1 });
   expect(result.scraped_listing_json?.propertyLookup).toMatchObject({ activeListingId: active.id, features: ["Air Conditioning", "Pool", "Balcony"] });
   expect(result.selected_image_urls).toEqual(["https://example.com/current.jpg"]);
