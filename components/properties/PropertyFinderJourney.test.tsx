@@ -33,6 +33,40 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); sessionStorage.clear(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
+it.each(["sales", "lease", "str"] as const)("keeps the %s address without announcing a draft on Change property", async kind => {
+  request.mockImplementation(async (path: string) => path.startsWith("/api/properties?")
+    ? Response.json({ properties: [listing] }) : Response.json({ listing }));
+  render(<NewStrAppraisalFlow initialListing={null} kind={kind} storageKey="test" />);
+  fireEvent.change(await screen.findByRole("combobox", { name: /Property address/ }), { target: { value: address } });
+  fireEvent.click(await screen.findByRole("button", { name: "Use saved property" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Change property" }));
+  expect(await screen.findByRole("combobox", { name: /Property address/ })).toHaveProperty("value", address);
+  expect(screen.queryByText(/unfinished listing has been restored/)).toBeNull();
+});
+
+it("restores a real appraisal review on reload but keeps it optional when changing a preselected property", async () => {
+  request.mockImplementation(async (path: string, body) => {
+    if (path.startsWith("/api/properties?")) return Response.json({ properties: [] });
+    return Response.json(body.action === "search" ? { candidates: [candidate] } : { draft: listing });
+  });
+  const flow = <NewStrAppraisalFlow initialListing={null} storageKey="test" />;
+  const first = render(flow);
+  fireEvent.change(await screen.findByRole("combobox", { name: /Property address/ }), { target: { value: address } });
+  fireEvent.click(button("Find property"));
+  await screen.findByText(/Studio/);
+  first.unmount();
+  const resumed = render(flow);
+  await screen.findByText(/unfinished listing has been restored/);
+  expect(screen.getByAltText("Selected cover").getAttribute("src")).toBe(cover);
+  resumed.unmount();
+  render(<NewStrAppraisalFlow initialListing={{ ...listing, id: "other", property_address: "1 Other Street" }} storageKey="test" />);
+  fireEvent.click(button("Change property"));
+  const resume = await screen.findByRole("button", { name: "Continue this draft" });
+  expect(screen.queryByText(/unfinished listing has been restored/)).toBeNull();
+  fireEvent.click(resume);
+  expect(screen.getByLabelText("Street address")).toHaveProperty("value", street);
+});
+
 it.each([undefined, "str"] as const)("opens a saved studio, preserving the reviewed photo token with route kind %s", async kind => {
   request.mockImplementation(async (path: string) => {
     if (path.startsWith("/api/properties?")) return Response.json({ properties: [listing] });

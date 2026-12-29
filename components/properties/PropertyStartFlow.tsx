@@ -26,6 +26,7 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
   const [review, setReview] = useState<Listing | null>(null);
   const listing = review ?? (appraisalKind && property ? withAppraisalPhotoDefaults(property) : property);
   const [search, setSearch] = useState("");
+  const [changingProperty, setChangingProperty] = useState(false);
   const [loading, setLoading] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -64,6 +65,7 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
     {error && <p role="alert" className="du-alert du-alert-error">{error}</p>}
     {!listing ? <fieldset className="min-w-0" disabled={disabled}>
       <NewListingFlow appraisalKind={appraisalKind} storageKey={appraisalKind ? storageKey + ":" + appraisalKind : storageKey}
+        startInSearch={changingProperty && Boolean(appraisalKind)}
         includeAgents={false} initialQuery={search} onQueryChange={setSearch} onSaved={select}
         onPropertyCreated={async created => {
           // Keep the saved property available for retry even if draft creation fails.
@@ -91,7 +93,10 @@ export function PropertyStartFlow({ initialListing, storageKey, minimumPhotos = 
         </> : <PropertyContext listing={listing} onEdit={() => setEditing(true)} />}
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
           {!appraisalKind && <p className="text-base-content/65">{photoCount} photo{photoCount === 1 ? "" : "s"} · {listing.bedrooms ?? "—"} bed · {listing.bathrooms ?? "—"} bath</p>}
-          <button type="button" disabled={dirty} className="du-btn du-btn-sm du-btn-ghost min-h-11" onClick={() => { setReview(null); setListing(null); setEditing(false); setError(""); updateLocation(null); }}>Change property</button>
+          <button type="button" disabled={dirty} className="du-btn du-btn-sm du-btn-ghost min-h-11" onClick={() => {
+            setChangingProperty(true);
+            setReview(null); setListing(null); setEditing(false); setError(""); updateLocation(null);
+          }}>Change property</button>
         </div>
         {photoCount < minimumPhotos && <p role="status" className="du-alert">Add and save at least {minimumPhotos} property photo{minimumPhotos === 1 ? "" : "s"} below before preparing a new document.</p>}
         {(editing || photoCount < minimumPhotos) && <PropertySetup key={listing.id} listing={listing} onUpdated={setListing} onDirtyChange={setDirty} />}

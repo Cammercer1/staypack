@@ -38,6 +38,7 @@ type NewListingFlowProps = {
   agencyAgents?: AgentProfile[];
   storageKey?: string;
   initialQuery?: string;
+  startInSearch?: boolean;
   onQueryChange?: (query: string) => void;
   appraisalKind?: WorkspaceAppraisalKind;
   onPropertyCreated?: (listing: Listing) => Promise<void>;
@@ -52,6 +53,7 @@ function CountryListingFlow({
   agencyAgents = [],
   storageKey: storageKeyPrefix = "staypacks:new-listing",
   initialQuery = "",
+  startInSearch = false,
   onQueryChange,
   onSaved,
   appraisalKind,
@@ -90,10 +92,12 @@ function CountryListingFlow({
     try {
       const saved = restoreNewListingDraft(sessionStorage.getItem(storageKey));
       if (saved) {
-        const newSearch = Boolean(incomingQuery && (incomingQuery !== saved.query || saved.mode !== "address"));
+        // Changing property returns to search even if this tab has a review to resume.
+        const newSearch = startInSearch || Boolean(incomingQuery && (incomingQuery !== saved.query || saved.mode !== "address"));
+        const restoredStep = newSearch || !saved.draft ? "find" : saved.step;
         const restoredQuery = incomingQuery || (rental && saved.mode === "url" ? saved.url : saved.query);
         /* eslint-disable react-hooks/set-state-in-effect */
-        setStep(newSearch ? "find" : saved.draft ? saved.step : "find");
+        setStep(restoredStep);
         setMode(newSearch || rental ? "address" : saved.mode);
         setQuery(restoredQuery);
         onQueryChange?.(restoredQuery);
@@ -101,7 +105,7 @@ function CountryListingFlow({
         setDraft(appraisalKind && saved.draft && !saved.photosReviewed
           ? withAppraisalPhotoDefaults(saved.draft) : saved.draft);
         setAgents(includeAgents ? saved.agents : []);
-        setRestored(!newSearch);
+        setRestored(appraisalKind ? restoredStep === "review" : !newSearch);
         reset(saved.values);
       }
     } catch {
@@ -109,7 +113,7 @@ function CountryListingFlow({
     }
     setReady(true);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [storageKey, reset, includeAgents, incomingQuery, onQueryChange, rental, appraisalKind]);
+  }, [storageKey, reset, includeAgents, incomingQuery, startInSearch, onQueryChange, rental, appraisalKind]);
 
   useEffect(() => {
     if (!ready || completed.current) return;
