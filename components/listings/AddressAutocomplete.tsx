@@ -157,7 +157,8 @@ export function AddressAutocomplete({ country: requestedCountry, allowListingUrl
   return (
     <div className="relative min-w-0 flex-1">
       {/* The submit button must not move between blur and click when suggestions close. */}
-      <div className={action ? "flex flex-col gap-2 sm:flex-row sm:items-start" : "contents"}>
+      <div className={action ? cn("flex flex-col gap-2 sm:flex-row sm:items-start",
+        appraisal && expanded && "max-lg:focus-within:sticky max-lg:top-16 max-lg:z-10 max-lg:-my-2 max-lg:bg-base-100 max-lg:py-2") : "contents"}>
         <div className={action ? "relative min-w-0 flex-1" : "contents"}>
           <div className={compact ? cn("group du-input du-input-sm min-h-12 w-full gap-3 rounded-xl bg-base-content/[0.025] px-4 shadow-none transition-colors focus-within:bg-base-100 focus-within:outline-none focus-within:ring-4 motion-reduce:transition-none", error ? "du-input-error border-error focus-within:ring-error/10" : "border-base-300/80 hover:border-base-content/25 focus-within:border-primary focus-within:ring-primary/10") : undefined}>
             {compact && <MapPin className="size-4.5 shrink-0 text-base-content/60 transition-colors group-focus-within:text-base-content" aria-hidden="true" />}
@@ -169,7 +170,7 @@ export function AddressAutocomplete({ country: requestedCountry, allowListingUrl
               aria-describedby={`${id}-status${error ? ` ${id}-error` : ""}`} value={value} disabled={disabled || resolving}
               autoComplete="off" required minLength={5} maxLength={allowListingUrl ? 2000 : 300}
               enterKeyHint={appraisal ? "search" : undefined}
-              placeholder={appraisal ? (country === "US" ? "e.g. 120 Main St, Apt 4" : "e.g. 7/19 Pine Street") : compact ? "Property address" : allowListingUrl ? country === "US" ? "Type an address or paste a Zillow link…" : "Type an address or paste a listing link…" : "Start typing a property address…"} className={compact ? "min-w-0 grow text-base" : appraisal ? "h-12 scroll-mt-20 border-base-content/50 pr-12 focus-visible:border-primary focus-visible:ring-primary/20" : "pr-10"}
+              placeholder={appraisal ? (country === "US" ? "e.g. 120 Main St, Apt 4" : "e.g. 7/19 Pine Street") : compact ? "Property address" : allowListingUrl ? country === "US" ? "Type an address or paste a Zillow link…" : "Type an address or paste a listing link…" : "Start typing a property address…"} className={compact ? "min-w-0 grow text-base" : appraisal ? "h-12 scroll-mt-18 lg:scroll-mt-20 border-base-content/50 pr-12 focus-visible:border-primary focus-visible:ring-primary/20" : "pr-10"}
               onChange={(event) => search(event.target.value)}
               onFocus={() => { focused.current = true; if (suggestions.length) setOpen(true); }}
               onBlur={() => { focused.current = false; setOpen(false); onBlur?.(); }}
@@ -209,7 +210,9 @@ export function AddressAutocomplete({ country: requestedCountry, allowListingUrl
           <ul id={`${id}-suggestions`} role="listbox" aria-label="Address suggestions" className="max-h-72 overflow-y-auto p-1">
             {suggestions.map((suggestion, index) => (
               <li key={suggestion.placeId} id={`${id}-suggestion-${index}`} role="option" aria-selected={active === index}
-                className={cn("flex cursor-pointer items-start gap-3 rounded-lg px-3 py-3 text-sm", compact ? active === index ? "bg-primary/10" : "hover:bg-primary/10" : active === index ? "bg-muted" : "hover:bg-muted")}
+                className={cn("flex cursor-pointer items-start gap-3 rounded-lg px-3 py-3 text-sm",
+                  appraisal && "max-sm:scroll-mt-48 sm:max-lg:scroll-mt-34",
+                  compact ? active === index ? "bg-primary/10" : "hover:bg-primary/10" : active === index ? "bg-muted" : "hover:bg-muted")}
                 onMouseDown={(event) => event.preventDefault()} onClick={() => void select(suggestion)}>
                 <MapPin aria-hidden className={cn("mt-0.5 h-4 w-4 shrink-0", compact ? "text-base-content/60" : "text-muted-foreground")} />
                 <div className="min-w-0 break-words"><p className="font-medium">{suggestion.mainText}</p><p className={cn("mt-0.5", appraisal ? "text-sm" : "text-xs", compact ? "text-base-content/65" : "text-muted-foreground")}>{suggestion.secondaryText}</p></div>

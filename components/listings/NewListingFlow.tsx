@@ -265,7 +265,9 @@ function CountryListingFlow({
     </>
   );
   return (
-    <div className="mx-auto max-w-4xl space-y-5 lg:mx-0">
+    // Keep the page scrollable above the phone keyboard when typing replaces
+    // the recent properties with a much shorter loading state.
+    <div className="mx-auto max-w-4xl space-y-5 max-lg:has-[#new-property-search:focus]:min-h-dvh lg:mx-0">
       <UnsavedListingGuard dirty={storageFailed && Boolean(draft) && !saved} />
       {!appraisalKind && <div className="flex items-center gap-3 text-sm">
         <span

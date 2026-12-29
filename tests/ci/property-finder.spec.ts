@@ -39,7 +39,56 @@ for (const screen of ["listing-finder", "brochure-finder", "social-finder"]) {
 
 test.describe("Mobile touch", () => {
   test.use({ isMobile: true, hasTouch: true });
+
+  test("the first character keeps the field in place when the keyboard only shrinks the visual viewport", async ({ page }) => {
+    const input = await openFinder(page, "str-journey", 390);
+    await input.tap();
+    // Desktop emulation has no soft keyboard. Keep the layout viewport tall
+    // and simulate the smaller, panned area above an iPhone keyboard.
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperties(viewport, { height: { value: 335 }, offsetTop: { value: 146 } });
+      viewport.dispatchEvent(new Event("resize"));
+    });
+    const top = () => input.evaluate(el => el.getBoundingClientRect().top - window.visualViewport!.offsetTop);
+    await expect.poll(top).toBeLessThanOrEqual(335 - 48);
+    const start = await top();
+    expect(start).toBeGreaterThanOrEqual(64);
+    // Type without a locator so Playwright doesn't scroll the input into view for us.
+    await page.keyboard.type("7");
+    await expect(page.getByText("Recently used properties")).toHaveCount(0);
+    expect(await top()).toBeCloseTo(start, 0);
+    await page.keyboard.type("8 Sa");
+    await expect(page.getByRole("listbox")).toBeVisible();
+    expect(await top()).toBeCloseTo(start, 0);
+    await expect(input).toBeFocused();
+  });
+
   for (const kind of ["str", "rental", "sales"]) {
+    test(`${kind} keeps typing and the active suggestion clear of the mobile header`, async ({ page }) => {
+      const input = await openFinder(page, kind + "-journey", 390);
+      await input.tap();
+      await page.setViewportSize({ width: 390, height: 300 });
+      const visible = () => input.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.top >= 64 && rect.bottom <= innerHeight;
+      });
+      await expect.poll(visible).toBe(true);
+      await page.keyboard.type("21 S");
+      await expect(page.getByRole("heading", { name: "Saved properties" })).toBeVisible();
+      const option = page.getByRole("option", { name: /78 Sample Street/ });
+      await expect(option).toBeVisible();
+      await page.keyboard.press("ArrowDown");
+      await expect(option).toHaveAttribute("aria-selected", "true");
+      await expect(option).toBeInViewport({ ratio: 0.95 });
+      expect(await visible()).toBe(true);
+      await page.keyboard.type("a");
+      await expect(input).toHaveValue("21 Sa");
+      await expect(option).toBeVisible();
+      await expect(input).toBeFocused();
+      expect(await visible()).toBe(true);
+    });
+
     test(`${kind} opens the exact apartment on the first tap near the end of the page`, async ({ page }) => {
       const input = await openFinder(page, kind + "-journey", 390);
       await input.fill("34/10-12 Sample Street, Manly NSW 2095");
