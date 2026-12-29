@@ -43,6 +43,45 @@ type LookupRequest =
   | { action: "select"; candidate: PropertyCandidate }
   | { action: "import"; url: string };
 
+// The iOS keyboard can pan and shrink the visible area without resizing the
+// layout viewport. Only correct a clipped field, never follow manual scrolling.
+function useAddressViewport() {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const input = ref.current;
+    if (!input) return;
+    const viewport = window.visualViewport;
+    let frame = 0;
+    const check = () => {
+      if (document.activeElement !== input || window.innerWidth >= 1024) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (document.activeElement !== input) return;
+        const { top, height } = input.getBoundingClientRect();
+        const y = top - (viewport?.offsetTop ?? 0);
+        const visible = viewport?.height ?? window.innerHeight;
+        const inset = parseFloat(getComputedStyle(input).scrollMarginTop) || 0;
+        if (visible < height || (y >= inset && y + height <= visible - 8)) return;
+        // Leave room for the label above and the first result below.
+        const target = Math.min(Math.max(inset + 24, (visible - height) / 3), visible - height);
+        window.scrollBy({ top: y - target, behavior: "instant" });
+      });
+    };
+    input.addEventListener("focus", check);
+    input.addEventListener("input", check);
+    viewport?.addEventListener("resize", check);
+    window.addEventListener("resize", check);
+    return () => {
+      cancelAnimationFrame(frame);
+      input.removeEventListener("focus", check);
+      input.removeEventListener("input", check);
+      viewport?.removeEventListener("resize", check);
+      window.removeEventListener("resize", check);
+    };
+  }, []);
+  return ref;
+}
+
 /** The same agency-scoped search for every creator. The caller owns review,
  * validation and writes. Finding a new address never creates a record. */
 export function PropertyFinder({
@@ -64,6 +103,7 @@ export function PropertyFinder({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [addressResolving, setAddressResolving] = useState(false);
+  const addressRef = useAddressViewport();
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -227,7 +267,7 @@ export function PropertyFinder({
             {searchButton}
           </div>
         ) : (
-          <AddressAutocomplete country={country} protectUnits={protectUnits} action={searchButton}
+          <AddressAutocomplete country={country} protectUnits={protectUnits} action={searchButton} inputRef={addressRef}
             savedMatch={Boolean(saved.match)} appearance="appraisal" savedResults={query.trim() ? savedResults : undefined}
             allowListingUrl id="new-property-search" value={query} disabled={busy}
             onResolvingChange={setAddressResolving} onChange={change}
