@@ -65,6 +65,18 @@ test.describe("Mobile touch", () => {
   });
 
   for (const kind of ["str", "rental", "sales"]) {
+    test(`${kind} changes a saved property without a draft recovery notice`, async ({ page }) => {
+      const input = await openFinder(page, kind + "-journey", 390);
+      const address = "21 Sample Avenue, Manly NSW 2095";
+      await input.fill(address);
+      await page.getByRole("button", { name: "Use saved property" }).tap();
+      await page.getByRole("button", { name: "Change property" }).tap();
+      await expect(input).toHaveValue(address);
+      await expect(page.getByText(/unfinished listing has been restored/)).toHaveCount(0);
+      await page.getByRole("button", { name: "Clear property search" }).tap();
+      await expect(page.getByRole("heading", { name: "Recently used properties" })).toBeVisible();
+    });
+
     test(`${kind} keeps typing and the active suggestion clear of the mobile header`, async ({ page }) => {
       const input = await openFinder(page, kind + "-journey", 390);
       await input.tap();
